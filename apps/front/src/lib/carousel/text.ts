@@ -179,16 +179,30 @@ function hexToRgb(hex: string): [number, number, number] {
 }
 
 /**
- * The candidate colour that reads best on the given RGBA pixels. A raster is busy, so
- * the score is the contrast the text keeps on its weakest tenth of the background,
- * not the average; the average only breaks ties.
+ * The candidate colour that reads best on the given RGBA pixels (row width `width`).
+ * A raster is read the way the eye sees it: its dots blend, so the pixels are first
+ * averaged into blocks about the size of a letter stroke (in linear light, which is
+ * how halftone dots mix). A colour is then scored by the contrast it keeps on its
+ * weakest tenth of those blocks; the average contrast only breaks ties.
  */
-export function bestTextColor(pixels: ArrayLike<number>, candidates: string[], step = 4): string {
+export function bestTextColor(pixels: ArrayLike<number>, width: number, candidates: string[], block = 24): string {
   const first = candidates[0]
   if (first === undefined) throw new Error('no candidates')
+  const height = Math.floor(pixels.length / 4 / Math.max(1, width))
   const lums: number[] = []
-  for (let i = 0; i + 2 < pixels.length; i += 4 * step) {
-    lums.push(luminance(pixels[i] ?? 0, pixels[i + 1] ?? 0, pixels[i + 2] ?? 0))
+  for (let by = 0; by < height; by += block) {
+    for (let bx = 0; bx < width; bx += block) {
+      let sum = 0
+      let n = 0
+      for (let y = by; y < Math.min(by + block, height); y++) {
+        for (let x = bx; x < Math.min(bx + block, width); x++) {
+          const i = (y * width + x) * 4
+          sum += luminance(pixels[i] ?? 0, pixels[i + 1] ?? 0, pixels[i + 2] ?? 0)
+          n++
+        }
+      }
+      if (n) lums.push(sum / n)
+    }
   }
   if (!lums.length) return first
   let best = first

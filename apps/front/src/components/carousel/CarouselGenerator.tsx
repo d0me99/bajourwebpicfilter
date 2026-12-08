@@ -386,7 +386,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y))
       const w0 = Math.min(W - x0, Math.round(w)), h0 = Math.min(H - y0, Math.round(h))
       if (w0 < 1 || h0 < 1) return
-      tc = bestTextColor(ctx.getImageData(x0, y0, w0, h0).data, TEXT_COLORS.map((c) => resolve(c.v)), 7)
+      // Pink is a mid-tone: on a raster it never reads well, so «Auto» leaves it out.
+      tc = bestTextColor(ctx.getImageData(x0, y0, w0, h0).data, w0, TEXT_COLORS.filter((c) => c.id !== 'pink').map((c) => resolve(c.v)), Math.round(W / 45))
     }
     const paint = (rect, w, h, look, rg, mode, band, k, x, y, o) => {
       if (img) ctx.putImageData(self.rasterLayer(photo, rect, w, h, look, rg, mode, band, k, o), x || 0, y || 0)

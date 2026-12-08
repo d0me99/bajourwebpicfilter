@@ -21,7 +21,6 @@ import {
   LOGO_WHERE,
   TEXT_COLORS,
   clamp01,
-  dotFade,
   drawLines,
   drawLogo,
   findSalient,
@@ -119,7 +118,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     super(props)
     this.state = {
       sel: -1, arts: [], decks: [], listStatus: 'Artikel werden geladen …', loadingArt: -1,
-      format: '45', single: false, fade: true, cell: 6, bright: 0, seed: 1,
+      format: '45', single: false, cell: 6, bright: 0, seed: 1,
       ink1: '#770A6A', ink2: '#FF0D63', paper: '#FDDDD2',
       canSample: false, canImages: false, generating: false, detecting: false, quoting: false, quoteStatus: '',
       link: '', linkStatus: '', editKey: null, logoOn: true, logoPos: 'tr', logoColor: 'schwarz', logoWhere: 'alle',
@@ -349,7 +348,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   drawSlide(el, slide, idx, total) {
     const st = this.state, art = this.art(), photo = slide.photoObj, img = photo ? this.ready(this.imgs[photo.img]) : null
     const f = this.fmt(), W = f.w, H = f.h
-    const key = JSON.stringify([slide.tstyle, st.logoOn, st.logoPos, st.logoColor, st.logoWhere, st.sel, slide.kind, slide.text, slide.head, st.fade, slide.author, slide.region, slide.spec, slide.photo, photo, !!img, idx, total, f.id, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, art.pre, this.fontKey])
+    const key = JSON.stringify([slide.tstyle, st.logoOn, st.logoPos, st.logoColor, st.logoWhere, st.sel, slide.kind, slide.text, slide.head, slide.author, slide.region, slide.spec, slide.photo, photo, !!img, idx, total, f.id, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, art.pre, this.fontKey])
     if (el.dataset.key === key) return
     el.dataset.key = key
     el.width = W; el.height = H
@@ -360,9 +359,6 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const ts = slide.tstyle || {}, free = ts.mode === 'frei', onTop = ts.pos === 'oben'
     let tc = (TEXT_COLORS.filter((c) => c.id === (ts.color || 'weiss'))[0] || TEXT_COLORS[0]).v
     tc = tc === 'paper' ? PA : tc === 'ink1' ? I1 : tc === 'ink2' ? I2 : tc
-    // A barely visible seam: dots as fine as the fine raster, over a narrow band.
-    const cell = Math.max(3, ((st.cell * W) / 1200) * 1.05), fadeH = Math.round(H * 0.03)
-    const fade = (x, y, w, h, color, towardsTop) => { if (st.fade && img) dotFade(ctx, x, y, w, h, color, cell, towardsTop) }
     const paint = (rect, w, h, look, rg, mode, band, k, x, y, o) => {
       if (img) ctx.putImageData(self.rasterLayer(photo, rect, w, h, look, rg, mode, band, k, o), x || 0, y || 0)
       else { ctx.fillStyle = I1; ctx.fillRect(x || 0, y || 0, w, h) }
@@ -389,9 +385,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       this.credit(ctx, photo, W, onTop ? H - pad - bb : pad + lt + 36, pad)
     } else if (slide.kind === 'cover') {
       const panelTop = 0.6
-      rasterSpec(slide.spec || { cx: 0.5, cy: 0.5, hN: 1, mode: 'collage', regions: [] }, { kind: 'motiv', label: 'Text', x: 0, y: panelTop - 0.12, w: 1, h: 1.12 - panelTop }, 'cover')
+      rasterSpec(slide.spec || { cx: 0.5, cy: 0.5, hN: 1, mode: 'collage', regions: [] }, { kind: 'motiv', label: 'Text', x: 0, y: panelTop, w: 1, h: 1 - panelTop }, 'cover')
       const py = Math.round(H * panelTop)
-      fade(0, py - fadeH, W, fadeH, PA, false)
       ctx.fillStyle = PA; ctx.fillRect(0, py, W, H - py)
       ctx.fillStyle = I1; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(String(art.pre || '').toUpperCase(), pad, py + 64)
       ctx.fillStyle = '#1a1a1a'
@@ -401,7 +396,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       if (photo) this.credit(ctx, photo, W, py - 16, pad)
     } else if (slide.kind === 'detail' || slide.kind === 'foto') {
       const sp2 = slide.spec || { cx: 0.5, cy: 0.45, hN: 1, mode: 'collage', regions: [] }
-      rasterSpec(sp2, onTop ? { kind: 'motiv', label: 'Text', x: 0, y: 0, w: 1, h: 0.5 } : { kind: 'motiv', label: 'Text', x: 0, y: 0.5, w: 1, h: 0.5 }, 'img')
+      rasterSpec(sp2, onTop ? { kind: 'motiv', label: 'Text', x: 0, y: 0, w: 1, h: 0.38 } : { kind: 'motiv', label: 'Text', x: 0, y: 0.62, w: 1, h: 0.38 }, 'img')
       const head = String(slide.head || '').trim(), headH = head ? 46 : 0
       if (free) {
         const fitF = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.4 - (onTop ? lt : bb) - headH, 64, 36, 1.15)
@@ -415,8 +410,6 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         ctx.font = '900 50px Roboto, sans-serif'
         const fit2 = fitText(ctx, slide.text, '900', W - pad * 4, H * 0.4 - headH, 58, 34, 1.15)
         const boxH = fit2.lines.length * fit2.size * 1.15 + pad * 1.4 + headH, by = onTop ? pad + lt : H - pad - boxH - bb
-        if (onTop) fade(pad, by + boxH, W - pad * 2, fadeH, PA, true)
-        else fade(pad, by - fadeH, W - pad * 2, fadeH, PA, false)
         ctx.fillStyle = PA; ctx.fillRect(pad, by, W - pad * 2, boxH)
         ctx.fillStyle = I2; ctx.fillRect(pad, by, 14, boxH)
         if (head) { ctx.fillStyle = I1; ctx.font = '700 28px Roboto, sans-serif'; ctx.fillText(head.toUpperCase(), pad * 2, by + pad * 0.7 + 22) }
@@ -430,7 +423,6 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         const ph = Math.round(H * 0.42)
         ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
         rasterSpec(slide.spec, { kind: 'motiv', x: 0, y: 1, w: 0, h: 0 }, 'quote', W, ph)
-        fade(0, ph - fadeH, W, fadeH, PA, false)
         this.credit(ctx, photo, W, ph - 14, pad)
         ctx.fillStyle = I2; ctx.font = '900 220px Roboto, sans-serif'; ctx.fillText('«', pad - 10, ph + 190)
         ctx.fillStyle = '#1a1a1a'
@@ -456,7 +448,6 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
       const rect3 = fr ? this.cropRect(fr, 0.5, 0.45, 1, W / stripH) : null
       paint(rect3, W, stripH, 'duotone', [], 'ort', false, 'strip')
-      fade(0, stripH - fadeH, W, fadeH, I1, false)
       const head3 = String(slide.head || '').trim(), headH3 = head3 ? 50 : 0
       if (head3) { ctx.fillStyle = I2; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(head3.toUpperCase(), pad, stripH + pad * 1.2 + 26) }
       ctx.fillStyle = PA
@@ -884,7 +875,6 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
               </div>
             ) : null}
           </div>
-          <button type="button" className="btn" onClick={() => this.setState({ fade: !st.fade })} aria-pressed={st.fade} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: ${st.fade ? '#770A6A' : 'transparent'}; color: ${st.fade ? '#ffffff' : '#770A6A'}; font: 500 14px 'Roboto', sans-serif; cursor: pointer`)}>{st.fade ? 'Punkte-Verlauf zur Textbox ✓' : 'Punkte-Verlauf zur Textbox: aus'}</button>
           <button type="button" className="btn" onClick={() => this.setState({ seed: st.seed + 1 })} style={css("min-height: 40px; border-radius: 8px; border: 2px solid #FF0D63; background: #FF0D63; color: #ffffff; font: 700 14px 'Roboto', sans-serif; cursor: pointer")}>Raster neu würfeln</button>
         </div>
       </>

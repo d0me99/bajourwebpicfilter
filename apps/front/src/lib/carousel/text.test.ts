@@ -1,4 +1,4 @@
-import { bareQuote, creditLine, creditText, fallbackCaption, findQuotes, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
+import { bareQuote, bestTextColor, contrastRatio, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -83,5 +83,23 @@ describe('shortenTo', () => {
   it('keeps whole sentences and cuts a long one at a word', () => {
     expect(shortenTo('Eins zwei drei. Vier fünf sechs sieben.', 20)).toBe('Eins zwei drei.')
     expect(shortenTo('Ein sehr langer Satz ohne Ende in Sicht', 20)).toBe('Ein sehr langer …')
+  })
+})
+
+describe('bestTextColor', () => {
+  const fill = (rgb: number[], n: number) => Array.from({ length: n }, () => [...rgb, 255]).flat()
+  const CANDIDATES = ['#ffffff', '#1a1a1a', '#FDDDD2', '#FF0D63', '#770A6A']
+
+  it('knows the WCAG extremes', () => {
+    expect(contrastRatio(luminance(255, 255, 255), luminance(0, 0, 0))).toBeCloseTo(21, 5)
+  })
+  it('picks a light colour on a dark background and a dark one on a light background', () => {
+    expect(['#ffffff', '#FDDDD2']).toContain(bestTextColor(fill([119, 10, 106], 400), CANDIDATES, 1))
+    expect(bestTextColor(fill([253, 221, 210], 400), CANDIDATES, 1)).toBe('#1a1a1a')
+  })
+  it('judges a mixed raster by its weak spots, not its average', () => {
+    // 70 % dark purple, 30 % pale paper: white fails on the paper, black survives both.
+    const px = [...fill([119, 10, 106], 70), ...fill([253, 221, 210], 30)]
+    expect(bestTextColor(px, ['#ffffff', '#1a1a1a'], 1)).toBe('#1a1a1a')
   })
 })

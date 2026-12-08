@@ -95,7 +95,9 @@ picker for any paragraph); articles whose sub-headings each have a picture are
 treated as listicles (`sections`, `listicle` in the article payload) and get one
 slide per section with its title and photo. A single-picture post («Einzelbild»)
 is an option in the UI. The cover puts the title straight on the full photo by
-default («Mit Balken» in the slide editor brings the box back). «+ Leerer Post»
+default («Mit Balken» in the slide editor brings the box back); text without a box
+takes the colour with the most contrast to the rastered pixels beneath it
+(`bestTextColor` in `text.ts`, «Auto», overridable). «+ Leerer Post»
 starts a post by hand: no article, uploaded photos, typed texts and Dachzeile.
 Nothing is stored. Every Claude feature has a no-AI fallback, and the AI buttons
 hide themselves when `ANTHROPIC_API_KEY` is not set (`GET /carousel/status`).

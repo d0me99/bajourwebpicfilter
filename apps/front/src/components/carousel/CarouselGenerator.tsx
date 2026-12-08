@@ -29,7 +29,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { bareQuote, creditLine, creditText, fallbackCaption, findQuotes, normText, paragraphs, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
+import { bareQuote, bestTextColor, creditLine, creditText, fallbackCaption, findQuotes, normText, paragraphs, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -377,8 +377,17 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const showLogo = st.logoOn && (st.logoWhere === 'alle' || idx === 0 || (st.logoWhere === 'rand' && idx === total - 1))
     const bb = showLogo && st.logoPos.charAt(0) === 'b' ? Math.round(W * 0.11) + 24 : 0, lt = showLogo && st.logoPos.charAt(0) === 't' ? Math.round(W * 0.11) + 24 : 0
     const ts = slide.tstyle || {}, free = ts.mode === 'frei', onTop = ts.pos === 'oben'
-    let tc = (TEXT_COLORS.filter((c) => c.id === (ts.color || 'weiss'))[0] || TEXT_COLORS[0]).v
-    tc = tc === 'paper' ? PA : tc === 'ink1' ? I1 : tc === 'ink2' ? I2 : tc
+    const resolve = (v) => (v === 'paper' ? PA : v === 'ink1' ? I1 : v === 'ink2' ? I2 : v)
+    const autoColor = !ts.color || ts.color === 'auto'
+    let tc = resolve((TEXT_COLORS.filter((c) => c.id === ts.color)[0] || TEXT_COLORS[0]).v)
+    // «Auto»: read the rastered pixels under the text block and take the colour with the most contrast.
+    const pickColor = (x, y, w, h) => {
+      if (!autoColor) return
+      const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y))
+      const w0 = Math.min(W - x0, Math.round(w)), h0 = Math.min(H - y0, Math.round(h))
+      if (w0 < 1 || h0 < 1) return
+      tc = bestTextColor(ctx.getImageData(x0, y0, w0, h0).data, TEXT_COLORS.map((c) => resolve(c.v)), 7)
+    }
     const paint = (rect, w, h, look, rg, mode, band, k, x, y, o) => {
       if (img) ctx.putImageData(self.rasterLayer(photo, rect, w, h, look, rg, mode, band, k, o), x || 0, y || 0)
       else { ctx.fillStyle = I1; ctx.fillRect(x || 0, y || 0, w, h) }
@@ -399,6 +408,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       rasterSpec(slide.spec || { cx: 0.5, cy: 0.5, hN: 1, mode: 'collage', regions: [] }, zone, 'cover')
       const fitC = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.34 - (onTop ? lt : bb), 84, 44, 1.08)
       const blockC = 60 + fitC.lines.length * fitC.size * 1.08, yC = onTop ? pad + lt : H - pad - bb - blockC
+      pickColor(pad, yC, W - pad * 2, blockC + fitC.size * 0.3)
       ctx.fillStyle = tc; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(String(art.pre || '').toUpperCase(), pad, yC + 30)
       ctx.font = '900 ' + fitC.size + 'px Roboto, sans-serif'
       drawLines(ctx, fitC, pad, yC + 60 + fitC.size * 0.85, 1.08)
@@ -420,6 +430,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       if (free) {
         const fitF = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.4 - (onTop ? lt : bb) - headH, 64, 36, 1.15)
         const blockF = fitF.lines.length * fitF.size * 1.15 + headH, yF = onTop ? pad + lt : H - pad - bb - blockF
+        pickColor(pad, yF, W - pad * 2, blockF + fitF.size * 0.3)
         ctx.fillStyle = tc
         if (head) { ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(head.toUpperCase(), pad, yF + 26) }
         ctx.font = '900 ' + fitF.size + 'px Roboto, sans-serif'
@@ -1002,7 +1013,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
                   {v.textColorShow ? (
                     <div style={css('display: flex; flex-wrap: wrap; gap: 8px; align-items: center')}>
                       <span style={css('font-size: 13px; font-weight: 500')}>Textfarbe</span>
-                      {v.textColors.map((tcl) => <button key={tcl.name} type="button" className="btn" onClick={tcl.pick} aria-pressed={tcl.pressed} aria-label={'Textfarbe ' + tcl.name} title={tcl.name} style={css(`width: 40px; height: 40px; padding: 0; border-radius: 8px; border: 3px solid ${tcl.border}; background: #8a8a8a; color: ${tcl.v}; font: 900 20px 'Roboto', sans-serif; cursor: pointer`)}>A</button>)}
+                      {v.textColors.map((tcl) => <button key={tcl.name} type="button" className="btn" onClick={tcl.pick} aria-pressed={tcl.pressed} aria-label={'Textfarbe ' + tcl.name} title={tcl.name} style={css(tcl.v === 'auto' ? `height: 40px; padding: 0 10px; border-radius: 8px; border: 3px solid ${tcl.border}; background: #ffffff; color: #770A6A; font: 700 13px 'Roboto', sans-serif; cursor: pointer` : `width: 40px; height: 40px; padding: 0; border-radius: 8px; border: 3px solid ${tcl.border}; background: #8a8a8a; color: ${tcl.v}; font: 900 20px 'Roboto', sans-serif; cursor: pointer`)}>{tcl.v === 'auto' ? 'Auto' : 'A'}</button>)}
                     </div>
                   ) : null}
                 </div>
@@ -1223,8 +1234,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         return { name: m[1], on: cur === m[0], pick: () => self.setTStyle({ pos: m[0] }) }
       }),
       textColorShow: !!(es && es.s.tstyle && es.s.tstyle.mode === 'frei'),
-      textColors: TEXT_COLORS.map((c) => {
-        const cur = (es && es.s.tstyle && es.s.tstyle.color) || 'weiss', on = cur === c.id
+      textColors: [{ id: 'auto', name: 'Auto (bester Kontrast)', v: 'auto' }].concat(TEXT_COLORS).map((c) => {
+        const cur = (es && es.s.tstyle && es.s.tstyle.color) || 'auto', on = cur === c.id
         const v = c.v === 'paper' ? st.paper : c.v === 'ink1' ? st.ink1 : c.v === 'ink2' ? st.ink2 : c.v
         return { name: c.name, v, border: on ? '#FF0D63' : '#c9b2aa', pressed: on, pick: () => self.setTStyle({ color: c.id }) }
       }),

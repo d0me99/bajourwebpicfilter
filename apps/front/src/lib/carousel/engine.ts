@@ -582,7 +582,7 @@ var LOGO_COLORS = [
   { id: 'lila', name: 'Lila', circle: 'ink1', b: 'paper' },
   { id: 'papier', name: 'Papier', circle: 'paper', b: 'ink1' }
 ];
-var LOGO_POS = [{ id: 'tl', name: 'Oben links' }, { id: 'tr', name: 'Oben rechts' }, { id: 'bl', name: 'Unten links' }, { id: 'br', name: 'Unten rechts' }, { id: 'bc', name: 'Unten Mitte' }];
+var LOGO_POS = [{ id: 'tl', name: 'Oben links' }, { id: 'tr', name: 'Oben rechts' }, { id: 'tc', name: 'Oben Mitte' }, { id: 'bl', name: 'Unten links' }, { id: 'br', name: 'Unten rechts' }, { id: 'bc', name: 'Unten Mitte' }];
 var LOGO_WHERE = [{ id: 'alle', name: 'Alle Slides' }, { id: 'erste', name: 'Nur Titel' }, { id: 'rand', name: 'Titel & Schluss' }];
 function drawLogo(ctx, x, y, size, circleCol, bCol) {
   ctx.save();

@@ -156,3 +156,55 @@ export function slidesFromArticle(a: {
   if (!texts.length) texts.push('Text der ersten Slide hier eingeben.')
   return { texts, heads: texts.map(() => ''), pick: {} }
 }
+
+/** WCAG relative luminance of an sRGB colour (0–255 channels). */
+export function luminance(r: number, g: number, b: number): number {
+  const lin = (c: number) => {
+    const s = c / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+/** WCAG contrast ratio between two luminances, 1–21. */
+export function contrastRatio(a: number, b: number): number {
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const h = hex.replace('#', '')
+  const full = h.length === 3 ? h.replace(/./g, (c) => c + c) : h
+  const n = parseInt(full.slice(0, 6), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+/**
+ * The candidate colour that reads best on the given RGBA pixels. A raster is busy, so
+ * the score is the contrast the text keeps on its weakest tenth of the background,
+ * not the average; the average only breaks ties.
+ */
+export function bestTextColor(pixels: ArrayLike<number>, candidates: string[], step = 4): string {
+  const first = candidates[0]
+  if (first === undefined) throw new Error('no candidates')
+  const lums: number[] = []
+  for (let i = 0; i + 2 < pixels.length; i += 4 * step) {
+    lums.push(luminance(pixels[i] ?? 0, pixels[i + 1] ?? 0, pixels[i + 2] ?? 0))
+  }
+  if (!lums.length) return first
+  let best = first
+  let bestScore = -1
+  let bestMean = -1
+  for (const c of candidates) {
+    const [r, g, b] = hexToRgb(c)
+    const lc = luminance(r, g, b)
+    const ratios = lums.map((l) => contrastRatio(lc, l)).sort((x, y) => x - y)
+    const score = ratios[Math.floor(ratios.length * 0.1)] ?? 1
+    const mean = ratios.reduce((s, x) => s + x, 0) / ratios.length
+    if (score > bestScore + 1e-9 || (Math.abs(score - bestScore) <= 1e-9 && mean > bestMean)) {
+      best = c
+      bestScore = score
+      bestMean = mean
+    }
+  }
+  return best
+}

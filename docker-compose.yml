@@ -11,8 +11,8 @@
 # written to — that is the "no persistent file storage outside Directus" rule.
 #
 # ---------------------------------------------------------------------------------
-# RENAME `appname-` BEFORE YOU DEPLOY. It is a placeholder, and leaving it is not a
-# cosmetic mistake.
+# The services carry the `carousel-` prefix on purpose: the names must stay unique
+# on the deploy host. Never rename them back to a bare `directus`, `postgres` or `front`.
 #
 # Compose gives every service a network alias equal to its own name, and a PaaS that
 # hosts several stacks (Dokploy, Coolify, Caprover) puts every stack that owns a
@@ -27,10 +27,10 @@
 # The names have to be unique across the whole deploy host, not just within this
 # file. See "Starting a new project from this template" in CLAUDE.md.
 # ---------------------------------------------------------------------------------
-name: app
+name: carousel
 
 services:
-  appname-postgres:
+  carousel-postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: ${DB_DATABASE:-directus}
@@ -45,11 +45,11 @@ services:
       retries: 20
     restart: unless-stopped
 
-  appname-directus:
+  carousel-directus:
     build:
       context: ./apps/directus
     depends_on:
-      appname-postgres:
+      carousel-postgres:
         condition: service_healthy
     environment:
       # The entrypoint uses these to create the first admin on an empty database.
@@ -60,7 +60,7 @@ services:
       SECRET: ${SECRET:?set SECRET in .env — openssl rand -hex 32}
 
       DB_CLIENT: pg
-      DB_HOST: appname-postgres
+      DB_HOST: carousel-postgres
       DB_PORT: '5432'
       DB_DATABASE: ${DB_DATABASE:-directus}
       DB_USER: ${DB_USER:-postgres}
@@ -112,16 +112,16 @@ services:
       start_period: 40s
     restart: unless-stopped
 
-  appname-front:
+  carousel-front:
     build:
       context: ./apps/front
     depends_on:
-      appname-directus:
+      carousel-directus:
         condition: service_healthy
     environment:
       # Inside the compose network, not localhost. The browser never uses this URL —
       # it only talks to this app's own /api routes.
-      DIRECTUS_URL: http://appname-directus:8055
+      DIRECTUS_URL: http://carousel-directus:8055
       NODE_ENV: production
     healthcheck:
       test:

@@ -612,8 +612,8 @@ function dotFade(ctx, x, y, w, h, color, cell, towardsTop) {
     var cy = towardsTop ? y + r * rowH : y + h - r * rowH;
     var t = 1 - (r * rowH) / h;
     if (t <= 0) continue;
-    var rad = cell * 0.62 * Math.pow(t, 1.35);
-    if (rad < 0.4) continue;
+    var rad = cell * 0.6 * Math.pow(t, 2);
+    if (rad < 0.3) continue;
     var off = (r % 2) * cell / 2;
     for (var cx = x - cell + off; cx < x + w + cell; cx += cell) { ctx.moveTo(cx + rad, cy); ctx.arc(cx, cy, rad, 0, Math.PI * 2); }
   }

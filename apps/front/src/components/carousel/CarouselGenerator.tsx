@@ -360,7 +360,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const ts = slide.tstyle || {}, free = ts.mode === 'frei', onTop = ts.pos === 'oben'
     let tc = (TEXT_COLORS.filter((c) => c.id === (ts.color || 'weiss'))[0] || TEXT_COLORS[0]).v
     tc = tc === 'paper' ? PA : tc === 'ink1' ? I1 : tc === 'ink2' ? I2 : tc
-    const cell = Math.max(10, Math.round(W / 54)), fadeH = Math.round(H * 0.12)
+    // A barely visible seam: dots as fine as the fine raster, over a narrow band.
+    const cell = Math.max(3, ((st.cell * W) / 1200) * 1.05), fadeH = Math.round(H * 0.03)
     const fade = (x, y, w, h, color, towardsTop) => { if (st.fade && img) dotFade(ctx, x, y, w, h, color, cell, towardsTop) }
     const paint = (rect, w, h, look, rg, mode, band, k, x, y, o) => {
       if (img) ctx.putImageData(self.rasterLayer(photo, rect, w, h, look, rg, mode, band, k, o), x || 0, y || 0)
@@ -429,7 +430,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         const ph = Math.round(H * 0.42)
         ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
         rasterSpec(slide.spec, { kind: 'motiv', x: 0, y: 1, w: 0, h: 0 }, 'quote', W, ph)
-        fade(0, ph - Math.round(fadeH * 0.8), W, Math.round(fadeH * 0.8), PA, false)
+        fade(0, ph - fadeH, W, fadeH, PA, false)
         this.credit(ctx, photo, W, ph - 14, pad)
         ctx.fillStyle = I2; ctx.font = '900 220px Roboto, sans-serif'; ctx.fillText('«', pad - 10, ph + 190)
         ctx.fillStyle = '#1a1a1a'
@@ -455,7 +456,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
       const rect3 = fr ? this.cropRect(fr, 0.5, 0.45, 1, W / stripH) : null
       paint(rect3, W, stripH, 'duotone', [], 'ort', false, 'strip')
-      fade(0, stripH - Math.round(fadeH * 0.7), W, Math.round(fadeH * 0.7), I1, false)
+      fade(0, stripH - fadeH, W, fadeH, I1, false)
       const head3 = String(slide.head || '').trim(), headH3 = head3 ? 50 : 0
       if (head3) { ctx.fillStyle = I2; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(head3.toUpperCase(), pad, stripH + pad * 1.2 + 26) }
       ctx.fillStyle = PA

@@ -392,7 +392,6 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       ctx.fillStyle = '#1a1a1a'
       const fit = fitText(ctx, slide.text, '900', W - pad * 2, H - py - 64 - 130 - bb, 84, 44, 1.08)
       drawLines(ctx, fit, pad, py + 64 + 30 + fit.size, 1.08)
-      ctx.fillStyle = I2; ctx.font = '900 56px Roboto, sans-serif'; if (total > 1 && !(bb && st.logoPos !== 'bl')) ctx.fillText('→', W - pad - 56, H - 52)
       if (photo) this.credit(ctx, photo, W, py - 16, pad)
     } else if (slide.kind === 'detail' || slide.kind === 'foto') {
       const sp2 = slide.spec || { cx: 0.5, cy: 0.45, hN: 1, mode: 'collage', regions: [] }
@@ -411,7 +410,6 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         const fit2 = fitText(ctx, slide.text, '900', W - pad * 4, H * 0.4 - headH, 58, 34, 1.15)
         const boxH = fit2.lines.length * fit2.size * 1.15 + pad * 1.4 + headH, by = onTop ? pad + lt : H - pad - boxH - bb
         ctx.fillStyle = PA; ctx.fillRect(pad, by, W - pad * 2, boxH)
-        ctx.fillStyle = I2; ctx.fillRect(pad, by, 14, boxH)
         if (head) { ctx.fillStyle = I1; ctx.font = '700 28px Roboto, sans-serif'; ctx.fillText(head.toUpperCase(), pad * 2, by + pad * 0.7 + 22) }
         ctx.fillStyle = '#1a1a1a'; ctx.font = '900 ' + fit2.size + 'px Roboto, sans-serif'
         drawLines(ctx, fit2, pad * 2, by + pad * 0.7 + headH + fit2.size * 0.85, 1.15)
@@ -438,7 +436,6 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         ctx.fillStyle = PA
         const fq2 = fitText(ctx, qt, '900', W - pad * 2, H - 360 - qo - 160 - bb, 76, 34, 1.15)
         drawLines(ctx, fq2, pad, 360 + qo + fq2.size, 1.15)
-        ctx.fillStyle = I2; ctx.fillRect(pad, H - pad - bb - 110, 120, 12)
         ctx.fillStyle = PA; ctx.font = '700 32px Roboto, sans-serif'
         const al2 = wrapLines(ctx, au, W - pad * 2).slice(0, 2)
         for (let aj = 0; aj < al2.length; aj++) ctx.fillText(al2[aj], pad, H - pad - bb - (al2.length - 1 - aj) * 40)
@@ -453,7 +450,6 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       ctx.fillStyle = PA
       const fit3 = fitText(ctx, slide.text, '900', W - pad * 2, H - stripH - pad * 3 - bb - headH3, 64, 36, 1.15)
       drawLines(ctx, fit3, pad, stripH + pad * 1.2 + headH3 + fit3.size, 1.15)
-      ctx.fillStyle = I2; ctx.fillRect(pad, stripH + pad * 0.5, 120, 12)
       if (img) this.credit(ctx, photo, W, stripH - 12, pad)
     } else {
       ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)

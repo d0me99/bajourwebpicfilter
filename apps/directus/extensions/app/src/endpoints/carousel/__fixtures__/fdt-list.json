@@ -1,0 +1,54 @@
+{
+ "articles": {
+  "nodes": [
+   {
+    "slug": "soll-der-import-von-foie-gras-verboten-werden",
+    "url": "https://bajour.ch/a/soll-der-import-von-foie-gras-verboten-werden",
+    "latest": {
+     "preTitle": "Frage des Tages",
+     "title": "Soll der Import von Foie Gras verboten werden?",
+     "image": {
+      "transformURL": "https://media-bajour.wepublish.cloud/01a23c8e-a2ed-742e-af38-ca71ae90bffa?resize=%7B%22width%22:800,%22withoutEnlargement%22:true,%22fit%22:%22cover%22%7D&quality=80&sig=LjSekA0jc5O1v6kU9O1-YREbNG3W9l8dnfFhSAZJ0BRI0PxJl_JjAeeruxjF8mhL1F1-7wxL8qpPoSfha_EOAA"
+     },
+     "blocks": [
+      {
+       "__typename": "PollBlock"
+      }
+     ]
+    }
+   },
+   {
+    "slug": "ansprechversuche-bei-kindern-haeufen-sich-wie-weiter",
+    "url": "https://bajour.ch/a/ansprechversuche-bei-kindern-haeufen-sich-wie-weiter",
+    "latest": {
+     "preTitle": "Frage des Tages",
+     "title": "Ansprechversuche bei Kindern häufen sich. Wie weiter?",
+     "image": {
+      "transformURL": "https://media-bajour.wepublish.cloud/01a22bea-dc24-74a6-8f68-747cf501f00a?resize=%7B%22width%22:800,%22withoutEnlargement%22:true,%22fit%22:%22cover%22%7D&quality=80&sig=Wo14rEAhYw8wscqhgCrOFiNqH3VyB0jOsRaZckAmukguPLZ744CKcRGCvnsoT-XRI7ShzbGtKH9TQToFvPKiBw"
+     },
+     "blocks": [
+      {
+       "__typename": "PollBlock"
+      }
+     ]
+    }
+   },
+   {
+    "slug": "bagatellgrenze-fluch-oder-segen",
+    "url": "https://bajour.ch/a/bagatellgrenze-fluch-oder-segen",
+    "latest": {
+     "preTitle": "Frage des Tages",
+     "title": "Bagatellgrenze: Fluch oder Segen?",
+     "image": {
+      "transformURL": "https://media-bajour.wepublish.cloud/01a21816-1934-70a9-bf9e-3f4bb34d84d5?resize=%7B%22width%22:800,%22withoutEnlargement%22:true,%22fit%22:%22cover%22%7D&quality=80&sig=9ZkuRczUFk5Ipfti8n0Gn8YaqHC9LhM1Lg4nYF09O4TfTawv14bhmR0mD0vY_GHwiy74cvPSPV3z1G3jKHnFDg"
+     },
+     "blocks": [
+      {
+       "__typename": "PollBlock"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

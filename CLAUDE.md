@@ -100,6 +100,10 @@ takes the colour with the most contrast to the rastered pixels beneath it, read
 as blended blocks (pink left out)
 (`bestTextColor` in `text.ts`, «Auto», overridable). «+ Leerer Post»
 starts a post by hand: no article, uploaded photos, typed texts and Dachzeile.
+«Frage des Tages» (WePublish tag `frage-des-tages`, a PollBlock plus reader
+comments) has its own list: question as cover, context, a result slide
+(`umfrage`), then the answers as quote slides — invited voices (comment author type
+`team`) first, then readers by rating; the first four are switched on.
 Nothing is stored. Every Claude feature has a no-AI fallback, and the AI buttons
 hide themselves when `ANTHROPIC_API_KEY` is not set (`GET /carousel/status`).
 

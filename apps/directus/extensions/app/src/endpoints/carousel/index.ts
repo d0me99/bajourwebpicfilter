@@ -18,10 +18,16 @@ import {
 } from './prompts'
 import {
   ARTICLE_QUERY,
+  COMMENTS_QUERY,
   DEFAULT_WEPUBLISH_API,
+  FDT_TAG,
   LIST_QUERY,
   normalizeArticle,
+  normalizeComments,
   normalizeSummaries,
+  TAG_QUERY,
+  TAGGED_LIST_QUERY,
+  tagIdOf,
   withPhotos,
   slugFromLink,
   wepublishClient
@@ -31,7 +37,9 @@ import {
 //
 //   GET  /carousel/status          → { ai }: whether Claude is configured
 //   GET  /carousel/articles        → latest bajour.ch articles that have photos
-//   GET  /carousel/article?link=…  → one article: text, photos with credits, quotes
+//   GET  /carousel/fdt             → latest «Frage des Tages» posts
+//   GET  /carousel/article?link=…  → one article: text, photos with credits, quotes;
+//                                    for a «Frage des Tages» also poll and answers
 //   POST /carousel/slides          → slide texts and caption, written by Claude
 //   POST /carousel/quotes          → verbatim quotes found by Claude
 //   POST /carousel/detect          → faces and details in one photo, found by Claude
@@ -73,6 +81,19 @@ export default defineEndpoint((router, { logger }) => {
     }
   })
 
+  let fdtTagId: string | null = null
+  router.get('/fdt', async (_req: ApiRequest, res: Response, next: NextFunction) => {
+    try {
+      fdtTagId = fdtTagId ?? tagIdOf(await wepublish(TAG_QUERY, { tag: FDT_TAG }), FDT_TAG)
+      if (fdtTagId === null) return res.json({ data: [] })
+      const data = await wepublish(TAGGED_LIST_QUERY, { take: 30, tags: [fdtTagId] })
+      return res.json({ data: normalizeSummaries(data) })
+    } catch (error) {
+      logger.error(error, 'carousel: fdt list failed')
+      return next(new SourceError())
+    }
+  })
+
   router.get('/article', async (req: ApiRequest, res: Response, next: NextFunction) => {
     const slug = slugFromLink(String(req.query['link'] ?? ''))
     if (slug === null) return next(new BadLinkError())
@@ -84,6 +105,14 @@ export default defineEndpoint((router, { logger }) => {
       return next(new SourceError())
     }
     if (article === null) return next(new NotFoundError())
+    if (article.poll && article.id !== '') {
+      try {
+        article.comments = normalizeComments(await wepublish(COMMENTS_QUERY, { id: article.id }))
+      } catch (error) {
+        // The poll still makes a carousel without the answers.
+        logger.warn(error, `carousel: comments of ${slug} failed`)
+      }
+    }
     return res.json({ data: article })
   })
 

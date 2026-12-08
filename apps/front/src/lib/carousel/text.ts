@@ -222,3 +222,58 @@ export function bestTextColor(pixels: ArrayLike<number>, width: number, candidat
   }
   return best
 }
+
+// --- Frage des Tages ------------------------------------------------------------
+
+export interface PollAnswer {
+  answer: string
+  votes: number
+}
+
+/**
+ * Whole percentages of the votes that add up to exactly 100 (largest remainder), so a
+ * slide never shows 81 % and 20 %. All zero when nobody has voted.
+ */
+export function pollShares(answers: PollAnswer[]): number[] {
+  const total = answers.reduce((s, a) => s + Math.max(0, a.votes), 0)
+  if (total === 0) return answers.map(() => 0)
+  const exact = answers.map((a) => (Math.max(0, a.votes) * 100) / total)
+  const shares = exact.map(Math.floor)
+  let left = 100 - shares.reduce((s, x) => s + x, 0)
+  const order = exact.map((x, i) => ({ i, rest: x - Math.floor(x) })).sort((a, b) => b.rest - a.rest)
+  for (const { i } of order) {
+    if (left <= 0) break
+    shares[i] = (shares[i] ?? 0) + 1
+    left--
+  }
+  return shares
+}
+
+/** The context of the question as at most `slides` slide texts of whole sentences. */
+export function contextSlides(context: string, slides = 2, max = 240): string[] {
+  const sentences = splitLead(context.replace(/\s+/g, ' ').trim())
+  const out: string[] = []
+  let cur = ''
+  for (const s of sentences) {
+    if (cur && (cur + ' ' + s).length > max) {
+      out.push(shortenTo(cur, max))
+      cur = ''
+      if (out.length === slides) break
+    }
+    cur = cur ? cur + ' ' + s : s
+  }
+  if (cur && out.length < slides) out.push(shortenTo(cur, max))
+  return out
+}
+
+/** Caption for a «Frage des Tages» carousel: question, current result, call to join. */
+export function pollCaption(question: string, answers: PollAnswer[]): string {
+  const shares = pollShares(answers)
+  const total = answers.reduce((s, a) => s + Math.max(0, a.votes), 0)
+  const result = total
+    ? 'Bisher: ' + answers.map((a, i) => `${shares[i]} % ${a.answer}`).join(', ') + ` (${total} Stimmen).`
+    : ''
+  return [question, result, 'Stimm ab und diskutiere mit auf bajour.ch – Link in der Bio.', '#FrageDesTages #Basel #Bajour']
+    .filter(Boolean)
+    .join('\n\n')
+}

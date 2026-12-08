@@ -57,6 +57,36 @@ export interface Article {
   sections: ArticleSection[]
   /** Several sections with their own picture: one slide per section. */
   listicle: boolean
+  /** WePublish id, needed to read the comments of a «Frage des Tages». */
+  id: string
+  /** The poll of a «Frage des Tages», or null for an ordinary article. */
+  poll: ArticlePoll | null
+  /** Readers' answers to the poll (top-level comments), best rated first. */
+  comments: ArticleComment[]
+}
+
+export interface PollAnswer {
+  answer: string
+  votes: number
+}
+
+export interface ArticlePoll {
+  question: string
+  /** The context text shown with the question. */
+  context: string
+  answers: PollAnswer[]
+}
+
+export interface ArticleComment {
+  title: string
+  text: string
+  author: string
+  /** Mean of the readers' star ratings, 0 when nobody rated it. */
+  rating: number
+  /** How many readers rated it (the largest count over the rating dimensions). */
+  ratings: number
+  /** Written by someone Bajour invited to answer (WePublish author type «team»). */
+  invited: boolean
 }
 
 export const LIST_QUERY = `query List($take: Int) {
@@ -78,7 +108,7 @@ export const LIST_QUERY = `query List($take: Int) {
 
 export const ARTICLE_QUERY = `query Article($slug: String) {
   article(slug: $slug) {
-    slug url
+    id slug url
     latest {
       preTitle title lead publishedAt
       authors { author { name } }
@@ -90,10 +120,76 @@ export const ARTICLE_QUERY = `query Article($slug: String) {
         ... on QuoteBlock { quote author image { id source title description transformURL(input: { width: ${PHOTO_WIDTH} }) } }
         ... on ListicleBlock { items { title richText image { id source title description transformURL(input: { width: ${PHOTO_WIDTH} }) } } }
         ... on RichTextBlock { richText }
+        ... on PollBlock { poll { question infoText answers { answer votes } } }
       }
     }
   }
 }`
+
+export const FDT_TAG = 'frage-des-tages'
+
+export const TAG_QUERY = `query Tag($tag: String) {
+  tags(filter: { tag: $tag, type: Article }) { nodes { id tag } }
+}`
+
+/** Latest articles with one tag, in the shape of LIST_QUERY. */
+export const TAGGED_LIST_QUERY = `query Tagged($take: Int, $tags: [String!]) {
+  articles(take: $take, filter: { tags: $tags }, sort: PublishedAt, order: Descending) {
+    nodes {
+      slug url
+      latest {
+        preTitle title
+        image { transformURL(input: { width: ${THUMB_WIDTH} }) }
+        blocks { __typename }
+      }
+    }
+  }
+}`
+
+/** Public comments of one article: the readers' answers to a «Frage des Tages». */
+export const COMMENTS_QUERY = `query Comments($id: String!) {
+  commentsForItem(itemId: $id, itemType: article) {
+    title text guestUsername authorType
+    user { name firstName }
+    calculatedRatings { mean count }
+  }
+}`
+
+/** The id of a tag by its name, or null. */
+export function tagIdOf(data: unknown, tag: string): string | null {
+  for (const node of list(obj(obj(data)?.['tags'])?.['nodes'])) {
+    const n = obj(node)
+    if (n && str(n['tag']) === tag && str(n['id']) !== '') return str(n['id'])
+  }
+  return null
+}
+
+/**
+ * The answers, best first. Invited voices come first, as Bajour chose them; then the
+ * readers' answers by rating: a comment many readers rated well comes before one two
+ * people loved — the mean is pulled towards a neutral 3 stars until about five people
+ * have rated it. Empty comments are left out.
+ */
+export function normalizeComments(data: unknown): ArticleComment[] {
+  const out: (ArticleComment & { score: number })[] = []
+  for (const raw of list(obj(data)?.['commentsForItem'])) {
+    const c = obj(raw)
+    if (!c) continue
+    const text = richTextToPlain(c['text'])
+    const title = str(c['title'])
+    if (text === '' && title === '') continue
+    const user = obj(c['user'])
+    const author = user ? [str(user['firstName']), str(user['name'])].filter(Boolean).join(' ') : str(c['guestUsername'])
+    const ratings = list(c['calculatedRatings']).map(obj).filter((r): r is Json => r !== null)
+    const counted = ratings.filter((r) => Number(r['count']) > 0)
+    const rating = counted.length ? counted.reduce((sum, r) => sum + Number(r['mean']), 0) / counted.length : 0
+    const count = ratings.reduce((m, r) => Math.max(m, Number(r['count']) || 0), 0)
+    const score = (rating * count + 3 * 5) / (count + 5)
+    const invited = str(c['authorType']) === 'team'
+    out.push({ title, text, author, rating: Math.round(rating * 10) / 10, ratings: count, invited, score })
+  }
+  return out.sort((a, b) => Number(b.invited) - Number(a.invited) || b.score - a.score).map(({ score: _score, ...c }) => c)
+}
 
 /**
  * The slug of a bajour.ch article link (`https://bajour.ch/a/<slug>`), or of a bare
@@ -267,6 +363,7 @@ export function normalizeArticle(data: unknown): Article | null {
     if (current && current.photo < 0 && index >= 0) current.photo = index
   }
   const blocks = list(latest['blocks'])
+  let poll: ArticlePoll | null = null
 
   // The lead image comes first, with the caption of the image block that shows it.
   const leadId = str(obj(latest['image'])?.['id'])
@@ -299,6 +396,20 @@ export function normalizeArticle(data: unknown): Article | null {
           if (e) addPhoto(e['image'], str(e['caption']), false)
         }
         break
+      case 'PollBlock': {
+        const p = obj(block['poll'])
+        if (!p || poll) break
+        poll = {
+          question: str(p['question']),
+          context: richTextToPlain(p['infoText']),
+          answers: list(p['answers'])
+            .map(obj)
+            .filter((a): a is Json => a !== null)
+            .map((a) => ({ answer: str(a['answer']), votes: Math.max(0, Number(a['votes']) || 0) }))
+            .filter((a) => a.answer !== '')
+        }
+        break
+      }
       case 'QuoteBlock': {
         const text = str(block['quote'])
         if (text === '') break
@@ -338,7 +449,10 @@ export function normalizeArticle(data: unknown): Article | null {
     photos,
     quotes,
     sections,
-    listicle: sections.filter((x) => x.photo >= 0).length >= 3
+    listicle: sections.filter((x) => x.photo >= 0).length >= 3,
+    id: str(article['id']),
+    poll,
+    comments: []
   }
 }
 

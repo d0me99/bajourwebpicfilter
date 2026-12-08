@@ -1,4 +1,4 @@
-import { bareQuote, bestTextColor, contrastRatio, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
+import { bareQuote, bestTextColor, contextSlides, contrastRatio, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -115,5 +115,26 @@ describe('bestTextColor', () => {
     expect(bestTextColor(px, 48, ['#FDDDD2', '#1a1a1a'], 8)).toBe('#1a1a1a')
     // The same with white versus black: white vanishes on the pale two thirds.
     expect(bestTextColor(px, 48, ['#ffffff', '#1a1a1a'], 8)).toBe('#1a1a1a')
+  })
+})
+
+describe('Frage des Tages', () => {
+  it('turns votes into whole percentages that add up to 100', () => {
+    expect(pollShares([{ answer: 'Ja', votes: 1091 }, { answer: 'Nein', votes: 257 }])).toEqual([81, 19])
+    expect(pollShares([{ answer: 'A', votes: 1 }, { answer: 'B', votes: 1 }, { answer: 'C', votes: 1 }])).toEqual([34, 33, 33])
+    expect(pollShares([{ answer: 'Ja', votes: 0 }, { answer: 'Nein', votes: 0 }])).toEqual([0, 0])
+  })
+  it('splits the context into at most two slides of whole sentences', () => {
+    const ctx = 'Erster Satz mit etwas Inhalt. ' .repeat(6) + 'Zweiter Teil folgt hier. '.repeat(6) + 'Rest. '.repeat(30)
+    const out = contextSlides(ctx)
+    expect(out.length).toBe(2)
+    expect(out.every((t) => t.length <= 240 && /[.!?»…]$/.test(t))).toBe(true)
+    expect(contextSlides('Kurz.')).toEqual(['Kurz.'])
+    expect(contextSlides('')).toEqual([])
+  })
+  it('writes a caption with the result and a call to join', () => {
+    const c = pollCaption('Soll der Import verboten werden?', [{ answer: 'Ja', votes: 3 }, { answer: 'Nein', votes: 1 }])
+    expect(c).toContain('Bisher: 75 % Ja, 25 % Nein (4 Stimmen).')
+    expect(c).toContain('diskutiere mit auf bajour.ch')
   })
 })

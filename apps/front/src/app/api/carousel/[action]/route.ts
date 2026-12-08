@@ -3,8 +3,9 @@ import { problem, proxyToDirectus } from '@/lib/proxy.server'
 // /api/carousel/<action> → Directus extension endpoint /carousel/<action>
 // (apps/directus/extensions/app/src/endpoints/carousel). Reading bajour.ch, the
 // prompts and the Claude calls all happen there; this handler only forwards.
+// GET: status, articles, fdt (Frage des Tages), article?link=…
 
-const GET_ACTIONS = new Set(['status', 'articles', 'article'])
+const GET_ACTIONS = new Set(['status', 'articles', 'fdt', 'article'])
 const POST_ACTIONS = new Set(['slides', 'quotes', 'detect'])
 
 export async function GET(request: Request, { params }: { params: Promise<{ action: string }> }) {

@@ -1,0 +1,86 @@
+{
+ "article": {
+  "id": "01a23c8e-a2c1-7b98-aee1-92b97eaf1418",
+  "slug": "soll-der-import-von-foie-gras-verboten-werden",
+  "url": "https://bajour.ch/a/soll-der-import-von-foie-gras-verboten-werden",
+  "latest": {
+   "preTitle": "Frage des Tages",
+   "title": "Soll der Import von Foie Gras verboten werden?",
+   "lead": "",
+   "publishedAt": "2026-12-04T01:00:00.000Z",
+   "authors": [
+    {
+     "author": {
+      "name": "Shahed Staub"
+     }
+    }
+   ],
+   "image": {
+    "id": "01a23c8e-a2ed-742e-af38-ca71ae90bffa",
+    "source": "Adobe Stock / Collage: Bajour",
+    "title": "Soll der Import von Foie Gras verboten werden?",
+    "description": null,
+    "transformURL": "https://media-bajour.wepublish.cloud/01a23c8e-a2ed-742e-af38-ca71ae90bffa?resize=%7B%22width%22:1500,%22withoutEnlargement%22:true,%22fit%22:%22cover%22%7D&quality=80&sig=1lb-jB4elzayFXjU-AGMVqwpNd1cKybjNKE3bq5_Hc_tpBhJUPVThSxMfGKzm0XM1v5lqK0wpycet2ORxEExCQ"
+   },
+   "blocks": [
+    {
+     "__typename": "PollBlock",
+     "poll": {
+      "question": "Soll der Import von Foie Gras verboten werden?",
+      "infoText": {
+       "type": "doc",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null
+         },
+         "content": [
+          {
+           "text": "Das Hotel Trois Rois hat seit dieser Woche kein Foie Gras mehr auf der Speisekarte. Um die Stopfleber, für die Gänse mittels Schlauch zwangsüberfüttert werden, gibt es immer wieder Diskussionen. Deshalb hatte die Tierrechtsorganisation Basel Animal Save einen bewilligten Protest vor dem Trois Rois geplant. Die Organisation vermeldet nun, dass man sich wegen der Anpassung der Speisekarte im Luxushotel nun auf eine Menschenkette in der Basler Innenstadt fokussiert. National wird Foie Gras sowieso bald zum Politikum: Am 28. Februar wird darüber abgestimmt, ob der Import von Foie Gras verboten werden soll. Denn seit vielen Jahren ist zwar schon das Stopfen in der Schweiz verboten, aber nicht der Import – beispielsweise aus Frankreich, wo ein Verbot wegen des Status der Speise als Kulturerbe trotz Tierschutzbedenken nicht möglich ist. Die von einer Tierschutzorganisation koordinierte ",
+           "type": "text"
+          },
+          {
+           "text": "Umfrage",
+           "type": "text",
+           "marks": [
+            {
+             "type": "link",
+             "attrs": {
+              "rel": "noopener noreferrer nofollow",
+              "href": "https://www.stopgavagesuisse.ch/post/la-r%C3%A9alit%C3%A9-du-foie-gras-en-suisse",
+              "class": null,
+              "title": null,
+              "target": "_blank",
+              "variant": null
+             }
+            },
+            {
+             "type": "underline"
+            }
+           ]
+          },
+          {
+           "text": " mit rund 1000 Teilnehmer*innen von 2018 ergab, dass nur 30 Prozent der Schweizer*innen überhaupt je Foie Gras essen. In der Romandie gaben allerdings etwa 70 Prozent an, zu besonderen Anlässen (wie beispielsweise an Weihnachten) die Stopfleber zu schätzen.",
+           "type": "text"
+          }
+         ]
+        }
+       ]
+      },
+      "answers": [
+       {
+        "answer": "Ja",
+        "votes": 1091
+       },
+       {
+        "answer": "Nein",
+        "votes": 257
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

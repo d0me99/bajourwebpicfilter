@@ -30,7 +30,7 @@ apps/front/src/
 │       ├── auth/{login,logout,session}/
 │       ├── graphql/         the browser's only data endpoint
 │       ├── notes/[id]/summary/   calls the extension endpoint
-│       ├── carousel/[action]/    status|articles|article (GET), slides|quotes|detect (POST)
+│       ├── carousel/[action]/    status|articles|fdt|article (GET), slides|quotes|detect (POST)
 │       └── health/          docker healthcheck
 ├── components/              MUI components; *.test.tsx next to them
 │   └── carousel/CarouselGenerator.tsx   the carousel tool (see below)

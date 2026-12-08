@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import fixture from './__fixtures__/article.json'
+import fdtArticle from './__fixtures__/fdt-article.json'
+import fdtComments from './__fixtures__/fdt-comments.json'
+import fdtList from './__fixtures__/fdt-list.json'
 import {
   buildSlidesPrompt,
   EmptyMaterialError,
@@ -9,7 +12,15 @@ import {
   parseRegions,
   parseSlides
 } from './prompts'
-import { normalizeArticle, normalizeSummaries, richTextToPlain, slugFromLink, withPhotos } from './wepublish'
+import {
+  normalizeArticle,
+  normalizeComments,
+  normalizeSummaries,
+  richTextToPlain,
+  slugFromLink,
+  tagIdOf,
+  withPhotos
+} from './wepublish'
 
 describe('slugFromLink', () => {
   it('reads bajour.ch article links and bare slugs', () => {
@@ -183,5 +194,50 @@ describe('parseImageDataUrl', () => {
     expect(parseImageDataUrl('data:image/jpeg;base64,AAAA')).toEqual({ mediaType: 'image/jpeg', data: 'AAAA' })
     expect(parseImageDataUrl('data:text/html;base64,AAAA')).toBeNull()
     expect(parseImageDataUrl('data:image/png;base64,' + 'A'.repeat(100), 10)).toBeNull()
+  })
+})
+
+describe('Frage des Tages', () => {
+  it('reads the poll with its question, context and votes', () => {
+    const a = normalizeArticle(fdtArticle)
+    expect(a?.pre).toBe('Frage des Tages')
+    expect(a?.id).not.toBe('')
+    expect(a?.poll?.question).toBe('Soll der Import von Foie Gras verboten werden?')
+    expect(a?.poll?.context).toMatch(/^Das Hotel Trois Rois hat seit dieser Woche kein Foie Gras mehr/)
+    expect(a?.poll?.answers.map((x) => x.answer)).toEqual(['Ja', 'Nein'])
+    expect(a?.poll?.answers.every((x) => x.votes > 0)).toBe(true)
+    expect(a?.comments).toEqual([])
+  })
+
+  it('has no poll for an ordinary article', () => {
+    expect(normalizeArticle(fixture)?.poll).toBeNull()
+  })
+
+  it('puts invited voices first, then the readers by a rating that needs some raters', () => {
+    const c = normalizeComments(fdtComments)
+    expect(c.length).toBe(7)
+    const firstReader = c.findIndex((x) => !x.invited)
+    expect(c.slice(0, firstReader).every((x) => x.invited)).toBe(true)
+    expect(c.slice(firstReader).every((x) => !x.invited)).toBe(true)
+    // 4.0 stars from 13 readers beats 5 stars from 2.
+    const readers = c.filter((x) => !x.invited).map((x) => x.title)
+    expect(readers.indexOf('Ja! Als Engagement für das Tierwohl.')).toBeLessThan(readers.indexOf('Foie fin sans gavage'))
+    // Unrated comes last.
+    expect(c[c.length - 1]?.ratings).toBeLessThanOrEqual(1)
+  })
+
+  it('names the author from the account or the guest name', () => {
+    const c = normalizeComments(fdtComments)
+    expect(c.map((x) => x.author)).toContain('Vera Muster 3')
+    expect(c.map((x) => x.author)).toContain('Gast 1')
+    expect(c.every((x) => x.text !== '')).toBe(true)
+  })
+
+  it('finds the tag id and lists the tagged posts', () => {
+    expect(tagIdOf({ tags: { nodes: [{ id: 't1', tag: 'frage-des-tages' }] } }, 'frage-des-tages')).toBe('t1')
+    expect(tagIdOf({ tags: { nodes: [] } }, 'frage-des-tages')).toBeNull()
+    const list = normalizeSummaries(fdtList)
+    expect(list.length).toBe(3)
+    expect(list[0]?.pre).toBe('Frage des Tages')
   })
 })

@@ -29,7 +29,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { bareQuote, bestTextColor, creditLine, creditText, fallbackCaption, findQuotes, normText, paragraphs, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
+import { bareQuote, bestTextColor, contextSlides, creditLine, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -93,6 +93,7 @@ const HINT = 'font-size: 12px; line-height: 1.4; color: #3d3d3d'
 const STATUS = 'font-size: 13px; line-height: 1.4; color: #3d3d3d'
 
 function makeDeck(art) {
+  if (art.poll) return makePollDeck(art)
   const auto = slidesFromArticle(art)
   return {
     texts: auto.texts,
@@ -113,13 +114,41 @@ function makeDeck(art) {
   }
 }
 
+/**
+ * «Frage des Tages»: question on the cover, its context, the result of the vote, then
+ * the answers as quote slides. Invited voices and the best rated answers come first;
+ * the first four are switched on, the rest can be switched on under «4 · Antworten».
+ */
+function makePollDeck(art) {
+  const poll = art.poll, context = contextSlides(poll.context)
+  return {
+    ...makeDeck({ ...art, poll: null, quotes: [] }),
+    texts: context.length ? context : ['Worum es geht: hier eintippen.'],
+    heads: context.map((_, i) => (i === 0 ? 'Darum geht es' : '')),
+    pick: {},
+    cover: poll.question || art.title,
+    end: 'Stimm ab und diskutiere mit auf bajour.ch',
+    caption: pollCaption(poll.question || art.title, poll.answers),
+    body: poll.context,
+    source: 'frage',
+    poll: { answers: poll.answers, head: 'Zwischenstand der Abstimmung' },
+    quotes: (art.comments || []).map((c, k) => ({
+      on: k < 4,
+      text: '«' + shortenTo(c.text || c.title, 200) + '»',
+      author: c.author,
+      photo: -1,
+      meta: (c.invited ? 'Eingeladen · ' : '') + (c.title ? '«' + c.title + '»' : '') + (c.ratings ? ' · ' + String(c.rating).replace('.', ',') + ' Sterne von ' + c.ratings : ' · noch nicht bewertet')
+    }))
+  }
+}
+
 // ---------------------------------------------------------------------------------
 
 export class CarouselGenerator extends Component<Record<string, never>, any> {
   constructor(props) {
     super(props)
     this.state = {
-      sel: -1, arts: [], decks: [], listStatus: 'Artikel werden geladen …', loadingArt: -1,
+      sel: -1, arts: [], decks: [], listStatus: 'Artikel werden geladen …', loadingArt: -1, listMode: 'artikel', fdtStatus: '', fdtLoaded: false,
       format: '45', single: false, cell: 6, bright: 0, seed: 1,
       ink1: '#770A6A', ink2: '#FF0D63', paper: '#FDDDD2',
       canSample: false, canImages: false, generating: false, detecting: false, quoting: false, quoteStatus: '',
@@ -157,6 +186,21 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       .catch((e) => this.setState({ listStatus: e.message }))
   }
 
+  /** The latest «Frage des Tages» posts, loaded when that list is opened the first time. */
+  loadFdt() {
+    this.setState({ listMode: 'fdt' })
+    if (this.state.fdtLoaded) return
+    this.setState({ fdtStatus: 'Fragen des Tages werden geladen …' })
+    api('fdt')
+      .then((list) => {
+        const known = new Set(this.state.arts.map((a) => a.slug))
+        const arts = this.state.arts.map((a) => ((list || []).some((f) => f.slug === a.slug) ? { ...a, fdt: true } : a))
+        const add = (list || []).filter((a) => !known.has(a.slug)).map((a) => ({ ...a, loaded: false, fdt: true }))
+        this.setState({ arts: arts.concat(add), decks: this.state.decks.concat(add.map(() => null)), fdtStatus: '', fdtLoaded: true })
+      })
+      .catch((e) => this.setState({ fdtStatus: e.message }))
+  }
+
   /** Opens article n; loads its text, photos and quotes from bajour.ch the first time. */
   pickArticle(n) {
     const st = this.state
@@ -177,7 +221,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const noPhoto = !art.photos.length
     this.setState({
       arts, decks, sel: n, loadingArt: -1, editKey: null, saveStatus: '', quoteStatus: '',
-      genStatus: (art.listicle ? 'Listicle erkannt: eine Slide pro Abschnitt mit seinem Foto. ' : 'Die Slides nehmen Lead und Absätze aus dem Artikel. ') + (this.state.canSample ? 'Mit Claude werden die Texte runder.' : 'Passe die Texte direkt unter den Slides an.'),
+      genStatus: art.poll ? 'Frage des Tages: Frage, Kontext, Resultat und ' + Math.min(4, (art.comments || []).length) + ' Antworten. Wähle unter 4 weitere Antworten aus.' : (art.listicle ? 'Listicle erkannt: eine Slide pro Abschnitt mit seinem Foto. ' : 'Die Slides nehmen Lead und Absätze aus dem Artikel. ') + (this.state.canSample ? 'Mit Claude werden die Texte runder.' : 'Passe die Texte direkt unter den Slides an.'),
       detectStatus: noPhoto ? 'Dieser Artikel hat keine Fotos. Lade Fotos hoch, jeweils mit Credit.' : ''
     })
   }
@@ -282,9 +326,13 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       else if (typeof p === 'number' && d.photos[p]) v = { kind: 'foto', photo: p }
       else v = queue[i] || { kind: 'text', photo: cp }
       out.push({ text: d.texts[i], head: (d.heads || [])[i] || '', field: i, region: null, ...v })
-      if (qa[i]) out.push(qa[i])
+      if (qa[i] && !d.poll) out.push(qa[i])
     }
-    for (let qi = d.texts.length; qi < qa.length; qi++) out.push(qa[qi])
+    if (d.poll) {
+      // Frage des Tages: the result of the vote, then all answers that are switched on.
+      if (d.poll.answers.length) out.push({ kind: 'umfrage', text: d.poll.head, field: 'poll', photo: -1, answers: d.poll.answers })
+      qa.forEach((q) => out.push(q))
+    } else for (let qi = d.texts.length; qi < qa.length; qi++) out.push(qa[qi])
     out.push({ kind: 'end', text: d.end, field: 'end', photo: cp })
     // Einzelbild: only the title slide, as a single picture post.
     if (this.state.single) out.length = 1
@@ -472,6 +520,31 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         const al2 = wrapLines(ctx, au, W - pad * 2).slice(0, 2)
         for (let aj = 0; aj < al2.length; aj++) ctx.fillText(al2[aj], pad, H - pad - bb - (al2.length - 1 - aj) * 40)
       }
+    } else if (slide.kind === 'umfrage') {
+      const answers = slide.answers || [], shares = pollShares(answers), top = Math.max(...shares)
+      const total = answers.reduce((sum, a) => sum + a.votes, 0)
+      ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
+      let y = pad + lt + 30
+      ctx.fillStyle = I2; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(String(art.pre || 'Frage des Tages').toUpperCase(), pad, y)
+      ctx.fillStyle = PA
+      const fitH = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.22, 64, 36, 1.12)
+      drawLines(ctx, fitH, pad, y + 30 + fitH.size, 1.12)
+      const size = answers.length <= 2 ? 170 : answers.length === 3 ? 130 : 90, rowH = size * 1.08
+      const yEnd = H - pad - bb - 60
+      let ry = yEnd - rowH * answers.length + size * 0.85
+      answers.forEach((a, k) => {
+        const pct = shares[k] + '%'
+        ctx.font = '900 ' + size + 'px Roboto, sans-serif'
+        ctx.fillStyle = shares[k] === top ? I2 : PA
+        ctx.fillText(pct, pad, ry)
+        const nx = pad + ctx.measureText(pct).width + 28
+        ctx.fillStyle = PA; ctx.font = '700 ' + Math.round(size * 0.32) + 'px Roboto, sans-serif'
+        const al = wrapLines(ctx, a.answer, W - pad - nx).slice(0, 2)
+        al.forEach((line, li) => ctx.fillText(line, nx, ry - (al.length - 1 - li) * size * 0.36))
+        ry += rowH
+      })
+      ctx.fillStyle = PA; ctx.font = '500 28px Roboto, sans-serif'
+      ctx.fillText(total.toLocaleString('de-CH') + ' Stimmen · Stand ' + new Date().toLocaleDateString('de-CH', { day: 'numeric', month: 'long' }), pad, H - pad - bb)
     } else if (slide.kind === 'text') {
       const stripH = Math.round(H * 0.36)
       ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
@@ -714,8 +787,13 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
             <input id="sc-pre" type="text" value={this.art().pre} onChange={(e) => this.setPre(e.target.value)} placeholder="z.B. Basel" style={css("min-height: 40px; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 400 13px 'Roboto', sans-serif")} />
           </div>
         ) : null}
+        <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
+          {[['artikel', 'Neuste Artikel'], ['fdt', 'Frage des Tages']].map(([mode, name]) => (
+            <button key={mode} type="button" className="btn" onClick={() => (mode === 'fdt' ? this.loadFdt() : this.setState({ listMode: 'artikel' }))} aria-pressed={st.listMode === mode} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: ${st.listMode === mode ? '#770A6A' : 'transparent'}; color: ${st.listMode === mode ? '#ffffff' : '#770A6A'}; font: 500 14px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
+          ))}
+        </div>
         <div style={css('display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow: auto; padding-right: 4px')}>
-          {st.arts.map((a, n) => (
+          {st.arts.map((a, n) => ((st.listMode === 'fdt') !== !!(a.fdt || a.pre === 'Frage des Tages') ? null : (
             <button key={a.slug} type="button" className="btn" onClick={() => this.pickArticle(n)} aria-pressed={st.sel === n} disabled={st.loadingArt === n} style={css(`display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 8px; border: 2px solid ${st.sel === n ? '#FF0D63' : '#ffffff'}; background: #ffffff; text-align: left; cursor: pointer; font-family: 'Roboto', sans-serif; color: #1a1a1a`)}>
               <img src={a.img || BLANK} alt="" style={css('flex: 0 0 72px; width: 72px; height: 48px; object-fit: cover; border-radius: 4px; background: #c9b2aa')} />
               <span style={css('display: flex; flex-direction: column; gap: 2px; min-width: 0')}>
@@ -724,10 +802,11 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
                 <span style={css('font-size: 11px; color: #3d3d3d')}>{st.loadingArt === n ? 'Wird geladen …' : a.manual ? 'Von Hand' : typeof a.photos === 'number' ? (a.photos === 0 ? 'Ohne Foto' : a.photos === 1 ? '1 Foto' : a.photos + ' Fotos') : a.photos.length + ' Fotos'}</span>
               </span>
             </button>
-          ))}
-          {st.listStatus ? <div role="status" style={css(STATUS)}>{st.listStatus}</div> : null}
+          )))}
+          {st.listMode === 'artikel' && st.listStatus ? <div role="status" style={css(STATUS)}>{st.listStatus}</div> : null}
+          {st.listMode === 'fdt' && st.fdtStatus ? <div role="status" style={css(STATUS)}>{st.fdtStatus}</div> : null}
         </div>
-        <div style={css(HINT)}>Die neusten 30 Artikel von bajour.ch mit Fotos. Ältere Artikel oder solche ohne Foto holst du mit ihrem Link.</div>
+        <div style={css(HINT)}>{st.listMode === 'fdt' ? 'Die neusten 30 Fragen des Tages. Das Carousel zeigt Frage, Kontext, Resultat und ausgewählte Antworten aus der Community.' : 'Die neusten 30 Artikel von bajour.ch mit Fotos. Ältere Artikel oder solche ohne Foto holst du mit ihrem Link.'}</div>
       </div>
     )
   }
@@ -831,11 +910,12 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         </div>
 
         <div style={css('display: flex; flex-direction: column; gap: 8px')}>
-          <div style={css(SECTION_HEAD)}>4 · Zitate</div>
-          <div style={css(HINT)}>{v.quoteCount} Jedes eingeschaltete Zitat wird eine eigene Slide, mit Porträt, wenn der Artikel eines hat.</div>
+          <div style={css(SECTION_HEAD)}>{v.isPoll ? '4 · Antworten aus der Community' : '4 · Zitate'}</div>
+          <div style={css(HINT)}>{v.isPoll ? v.quoteCount + ' Eingeladene Stimmen stehen zuoberst, dann die Antworten nach Bewertung der Leser*innen. Jede eingeschaltete Antwort wird eine eigene Slide. Achte auf eine ausgewogene Auswahl.' : v.quoteCount + ' Jedes eingeschaltete Zitat wird eine eigene Slide, mit Porträt, wenn der Artikel eines hat.'}</div>
           <div style={css('display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow: auto; padding-right: 4px')}>
             {v.quotes.map((q) => (
               <div key={q.authorId} style={css('display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: #ffffff')}>
+                {q.meta ? <div style={css('font-size: 12px; font-weight: 500; color: #770A6A')}>{q.meta}</div> : null}
                 <div className="clamp4" style={css('font-size: 13px; font-weight: 700; line-height: 1.35')}>{q.text}</div>
                 <label htmlFor={q.authorId} style={css('font-size: 12px; font-weight: 500')}>Wer spricht</label>
                 <input id={q.authorId} type="text" value={q.author} onChange={q.onAuthor} placeholder="Name, Funktion" style={css(`min-height: 34px; box-sizing: border-box; border: 2px solid ${q.authorBorder}; border-radius: 6px; padding: 0 8px; font: 400 13px 'Roboto', sans-serif`)} />
@@ -1075,7 +1155,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   vals() {
     const self = this, st = this.state, d = this.deck(), it = this.art(), plan = this.plan(), f = this.fmt()
     const match = COMBOS.filter((c) => c.c[0] === st.ink1 && c.c[1] === st.ink2 && c.c[2] === st.paper)[0]
-    const kinds = { cover: 'Titel', detail: 'Bild-Detail', foto: 'Foto', text: 'Text', zitat: 'Zitat', end: 'Schluss' }
+    const kinds = { cover: 'Titel', detail: 'Bild-Detail', foto: 'Foto', text: 'Text', zitat: 'Zitat', umfrage: 'Resultat', end: 'Schluss' }
     const ep = d.photos[d.editPhoto]
     const credits = creditLine(plan.filter((s) => s.photoObj).map((s) => s.photoObj.credit))
     const missing = d.photos.some((p) => p.use && !String(p.credit || '').trim())
@@ -1099,7 +1179,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       quotes: d.quotes.map((q, k) => {
         const hasAuthor = !!String(q.author || '').trim()
         return {
-          text: q.text, author: q.author, authorId: 'sc-qa-' + k,
+          text: q.text, author: q.author, authorId: 'sc-qa-' + k, meta: q.meta || '',
           onAuthor: (e) => self.setQuote(k, { author: e.target.value }),
           authorBorder: hasAuthor ? '#c9b2aa' : '#FF0D63', authorHint: hasAuthor ? '' : 'Wer spricht? Bitte eintragen.',
           photoInfo: q.photo >= 0 && d.photos[q.photo] ? 'Mit Foto ' + (q.photo + 1) : 'Ohne Foto',
@@ -1112,7 +1192,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           }
         }
       }),
-      quoteCount: d.quotes.length ? d.quotes.length + (d.quotes.length === 1 ? ' Zitat.' : ' Zitate.') : 'Noch keine Zitate.',
+      isPoll: !!d.poll,
+      quoteCount: d.poll ? (d.quotes.length ? d.quotes.length + (d.quotes.length === 1 ? ' Antwort.' : ' Antworten.') : 'Noch keine Antworten.') : d.quotes.length ? d.quotes.length + (d.quotes.length === 1 ? ' Zitat.' : ' Zitate.') : 'Noch keine Zitate.',
       onFindQuotesPlain: () => {
         if (!d.body) { self.setState({ quoteStatus: 'Füge zuerst den Artikeltext unter 2 ein.' }); return }
         const have = d.quotes.map((q) => normText(q.text))
@@ -1295,7 +1376,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           ratio: f.w + ' / ' + f.h, text: s.text, num: i + 1,
           head: s.head || '', headable: typeof s.field === 'number',
           onHead: (e) => { const h = d.texts.map((_, k) => (d.heads || [])[k] || ''); h[s.field] = e.target.value; self.setDeck({ heads: h }) },
-          editable: s.kind !== 'end',
+          editable: s.kind !== 'end' && s.kind !== 'umfrage',
           editLabel: isOpen ? 'Wird bearbeitet' : 'Bild & Ausschnitte bearbeiten',
           editBg: isOpen ? '#FF0D63' : '#ffffff', editFg: isOpen ? '#ffffff' : '#770A6A', editPressed: isOpen,
           openEdit: () => {
@@ -1307,6 +1388,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
             if (s.kind === 'zitat') { self.setQuote(s.qi, { text: v }); return }
             if (s.field === 'cover') patch.cover = v
             else if (s.field === 'end') patch.end = v
+            else if (s.field === 'poll') patch.poll = { ...d.poll, head: v }
             else { const t = d.texts.slice(); t[s.field] = v; patch.texts = t }
             self.setDeck(patch)
           },

@@ -1,0 +1,120 @@
+{
+ "article": {
+  "slug": "bankverein-basel-durchfahrtsverbot-fuer-autos-beim-kunstmuseum",
+  "url": "https://bajour.ch/a/bankverein-basel-durchfahrtsverbot-fuer-autos-beim-kunstmuseum",
+  "latest": {
+   "preTitle": "Bankverein",
+   "title": "Durchfahrtsverbot in Kraft – aber noch nicht in den Köpfen",
+   "lead": "Am Kunstmuseum-Kreisel weist neu ein Schild darauf hin, dass Autos nur noch in Ausnahmefällen Richtung Bankverein fahren dürfen. Das ist noch nicht allen Autofahrer*innen bewusst.",
+   "publishedAt": "2026-12-07T10:58:19.478Z",
+   "authors": [
+    {
+     "author": {
+      "name": "David Rutschmann"
+     }
+    },
+    {
+     "author": {
+      "name": "Dominik Asche"
+     }
+    }
+   ],
+   "image": {
+    "id": "01a2500e-bf78-71c9-bd41-2820890dc934",
+    "source": "Dominik Asche",
+    "title": "Bankverein Schild Durchfahrt Autofrei",
+    "description": null,
+    "transformURL": "https://media-bajour.wepublish.cloud/01a2500e-bf78-71c9-bd41-2820890dc934?resize=%7B%22width%22:1500,%22withoutEnlargement%22:true,%22fit%22:%22cover%22%7D&quality=80&sig=OKOZG1bAYAbq9B7BzdHQsWJ7KjO8v47Ht_sW2E1FXrWKEJGki4r-46A4ZR9zuWFTjUhBhMyLAQXEue3yXqBUAw"
+   },
+   "blocks": [
+    {
+     "__typename": "TitleBlock"
+    },
+    {
+     "__typename": "ImageBlock",
+     "caption": "Das Schild steht, wird aber noch nicht von allen Autofahrer*innen wahrgenommen.",
+     "image": {
+      "id": "01a2500e-bf78-71c9-bd41-2820890dc934",
+      "source": "Dominik Asche",
+      "title": "Bankverein Schild Durchfahrt Autofrei",
+      "description": null,
+      "transformURL": "https://media-bajour.wepublish.cloud/01a2500e-bf78-71c9-bd41-2820890dc934?resize=%7B%22width%22:1500,%22withoutEnlargement%22:true,%22fit%22:%22cover%22%7D&quality=80&sig=OKOZG1bAYAbq9B7BzdHQsWJ7KjO8v47Ht_sW2E1FXrWKEJGki4r-46A4ZR9zuWFTjUhBhMyLAQXEue3yXqBUAw"
+     }
+    },
+    {
+     "__typename": "RichTextBlock",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Anfang November teilte der Kanton mit, dass der St. Alban-Graben in Richtung Bahnhof SBB für den Autoverkehr gesperrt wird. Von der Wettsteinbrücke aus muss man nun via Dufourstrasse zum Bahnhof fahren. Ausnahmen gelten fürs Kunstmuseum-Parking sowie für Reisecars, Taxis und Anlieferungen bis zum Steinenberg. Der Kanton begründet die Entscheidung damit, dass die Strasse für Fuss- und Veloverkehr sicherer wird.",
+          "type": "text"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Mittlerweile hat der Kanton das entsprechende Verkehrsschild vor Ort installiert, womit das neue Verkehrsregime offiziell in Kraft ist. Beim Kreisel weist ein Verbotsschild darauf hin, dass die Durchfahrt nur in den genannten Ausnahmefälle möglich ist. An allen Strassen, die zum Kreisel führen, gibt es zudem orange Informationsschilder, die Autofahrer*innen darauf aufmerksam machen sollen, dass es neue Verkehrsregeln hat und man entsprechend genau auf die Schilder achten soll.",
+          "type": "text"
+         }
+        ]
+       },
+       {
+        "type": "heading",
+        "attrs": {
+         "id": "polizei-noch-zurueckhaltend-mit-bussen",
+         "level": 5,
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Polizei noch zurückhaltend mit Bussen",
+          "type": "text"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Aktuell fahren noch viele Autos die Strecke am Bankverein entlang. Nicole Ryf-Stocker, Mediensprecherin des Bau- und Verkehrsdepartements, sagt: «Wir stellen das auch fest. Wir überprüfen die Verkehrslage immer wieder und haben auch einzelne Meldungen erhalten.» Doch vorerst ist die Kantonspolizei wegen der Umgewöhnungsphase noch zurückhaltend mit Bussen und wolle die Situation beobachten. ",
+          "type": "text"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Wie Nicole Ryf-Stocker zudem erläutert, kann es sein, dass die Navigationssysteme Autofahrer*innen trotzdem noch via Bankverein zum Bahnhof führen wollen. Ein Meldesystem für Navi-Anbieter*innen, an das sich der Kanton wegen der neuen Verkehrsregelung wenden könnte, gibt es nicht. Entsprechend sollten Autofahrer*innen nicht blind aufs Navi vertrauen und die Signalisation vor Ort beachten.",
+          "type": "text"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "__typename": "BreakBlock"
+    }
+   ]
+  }
+ }
+}

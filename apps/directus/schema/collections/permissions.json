@@ -1,1 +1,21 @@
-[]
+[
+  {
+    "collection": "directus_users",
+    "action": "read",
+    "permissions": {
+      "id": {
+        "_eq": "$CURRENT_USER"
+      }
+    },
+    "validation": null,
+    "presets": null,
+    "fields": [
+      "id",
+      "email",
+      "first_name",
+      "last_name"
+    ],
+    "policy": "97edbe28-1292-4676-8c89-6151a595f2c1",
+    "_syncId": "b461a728-7d54-4b57-b66f-f172428ea0cc"
+  }
+]

@@ -151,6 +151,10 @@ export default defineEndpoint((router, { services, getSchema, logger }) => {
   their own 4xx (see `EmptyNoteBodyError` in `notes-summary`) and keep the generic
   5xx for what really is a fault.
 - Working example: `src/endpoints/notes-summary/`.
+- `src/endpoints/carousel/` — the carousel backend: one `router.use` guard for
+  sign-in, WePublish reads (`wepublish.ts`, `WEPUBLISH_API_URL`), Claude calls for
+  slides, quotes (kept only if verbatim in the article) and face/detail regions
+  (image sent as base64 via `ClaudeRequest.images`). No collection, nothing stored.
 
 ### Hook — react to a write, from any source
 

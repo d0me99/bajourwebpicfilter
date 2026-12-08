@@ -54,8 +54,11 @@ them is wrong even if it works.
    of the checklist below. Never rename one back to a bare `directus`, `postgres` or
    `front`.
 4. **Self-contained.** Postgres, Directus and the frontend are the only services. No
-   Redis, no queue broker, no external cron host, no side-car. The Claude API is the
-   single outbound dependency; a new one needs a deliberate decision, not a commit.
+   Redis, no queue broker, no external cron host, no side-car. Outbound dependencies
+   are the Claude API and — a deliberate decision for this project — the public,
+   read-only WePublish API of bajour.ch (`WEPUBLISH_API_URL`), which the carousel
+   reads articles, photos and credits from. A further one needs a deliberate
+   decision, not a commit.
 5. **No persistent file storage outside Directus.** Application code never writes to
    the filesystem — no temp caches, no JSON state files, no log files, no
    `./data`. State goes into a Directus collection; binaries go through Directus
@@ -78,6 +81,28 @@ them is wrong even if it works.
    `npm run schema:dump` (directus-sync → `apps/directus/schema/`). A migration must
    never create or alter structure; `apps/directus/migrations/` is a last resort for
    row data — see [apps/directus/CLAUDE.md](apps/directus/CLAUDE.md).
+
+## What this project is
+
+**Bajour Carousel** — a Social-Media carousel generator for bajour.ch in the new
+image language «Basler Rasterfilm» (after Wolfgang Weingart). A signed-in editor
+picks a bajour.ch article (latest 30, or by link); the backend reads text, photos,
+credits and quote blocks from WePublish; Claude writes slide texts and caption,
+finds verbatim quotes and marks faces/details in photos; the browser rasters the
+photos, renders 1080 px slides on canvas, offers a slide editor and PNG export.
+Nothing is stored. Every Claude feature has a no-AI fallback, and the AI buttons
+hide themselves when `ANTHROPIC_API_KEY` is not set (`GET /carousel/status`).
+
+- Backend: `apps/directus/extensions/app/src/endpoints/carousel/` (routes, WePublish
+  client + normaliser, prompts + answer validation, tests with a real API fixture).
+- Frontend: `apps/front/src/components/carousel/CarouselGenerator.tsx` (UI, state,
+  canvas), `src/lib/carousel/engine.ts` (raster looks), `src/lib/carousel/text.ts`
+  (typed, tested helpers), proxy `src/app/api/carousel/[action]/route.ts`.
+- Access: Directus users. Role **Redaktion** (in `schema/`) may only read its own
+  profile — enough to sign in and use the generator. Create colleagues in the
+  Directus admin with that role.
+- The `notes` example of the template is still in the backend and schema; the
+  frontend no longer shows it.
 
 ## Where does this feature go?
 

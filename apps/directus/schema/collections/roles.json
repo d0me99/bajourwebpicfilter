@@ -5,5 +5,12 @@
     "description": "$t:admin_description",
     "parent": null,
     "_syncId": "_sync_default_admin_role"
+  },
+  {
+    "name": "Redaktion",
+    "icon": "photo_library",
+    "description": "Nutzt den Carousel-Generator.",
+    "parent": null,
+    "_syncId": "3aa55b72-b985-4fb0-851c-ac0400921c54"
   }
 ]

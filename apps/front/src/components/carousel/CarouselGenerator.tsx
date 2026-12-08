@@ -1,0 +1,1264 @@
+// @ts-nocheck
+'use client'
+
+// The Social-Media carousel generator, ported from the design prototype
+// («Bajour Bild-Looks – Spielwiese», Social.dc.html). Everything visual happens here
+// in the browser — canvas rendering, the slide editor, PNG export. Everything else
+// goes through /api/carousel/* to the Directus extension: reading bajour.ch articles,
+// prompts and Claude calls, validation of Claude's answers.
+//
+// The state model and the drawing code are the prototype's, kept as one class so
+// they stay comparable with it; type checking is off for this file for that reason.
+// Pure helpers with rules live typed and tested in src/lib/carousel/text.ts.
+
+import { Component, type ReactNode } from 'react'
+import {
+  BLANK,
+  COMBOS,
+  FORMATS,
+  LOGO_COLORS,
+  LOGO_POS,
+  LOGO_WHERE,
+  TEXT_COLORS,
+  clamp01,
+  drawLines,
+  drawLogo,
+  findSalient,
+  fitText,
+  hexRgb,
+  renderLook,
+  wrapLines
+} from '@/lib/carousel/engine'
+import { bareQuote, creditLine, creditText, fallbackCaption, findQuotes, normText, slideFileName, splitLead } from '@/lib/carousel/text'
+
+// ---------------------------------------------------------------------------------
+// Small helpers
+
+/** Inline style from a CSS string, so the prototype's styles carry over verbatim. */
+const cssCache = new Map()
+function css(text) {
+  let hit = cssCache.get(text)
+  if (hit) return hit
+  hit = {}
+  for (const decl of text.split(';')) {
+    const i = decl.indexOf(':')
+    if (i < 0) continue
+    const prop = decl.slice(0, i).trim()
+    const value = decl.slice(i + 1).trim()
+    if (!prop) continue
+    hit[prop.startsWith('--') ? prop : prop.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = value
+  }
+  if (cssCache.size > 3000) cssCache.clear()
+  cssCache.set(text, hit)
+  return hit
+}
+
+async function api(action, { query, body } = {}) {
+  const res = await fetch(`/api/carousel/${action}${query ? `?${new URLSearchParams(query)}` : ''}`, {
+    method: body ? 'POST' : 'GET',
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+    cache: 'no-store'
+  })
+  let payload = null
+  try {
+    payload = await res.json()
+  } catch {
+    payload = null
+  }
+  if (!res.ok) {
+    const err = new Error(payload?.errors?.[0]?.message || 'Das hat nicht geklappt. Versuche es noch einmal.')
+    err.status = res.status
+    throw err
+  }
+  return payload?.data
+}
+
+const GLOBAL_CSS = `
+@font-face { font-family: 'Roboto'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('/fonts/roboto-latin.woff2') format('woff2'); }
+.bjc { font-family: 'Roboto', sans-serif; color: #1a1a1a; }
+.bjc a { color: #770A6A } .bjc a:hover { color: #4a0642 }
+.bjc input[type=range] { accent-color: #FF0D63; width: 100% }
+.bjc .btn:focus-visible, .bjc .btn:focus-within, .bjc textarea:focus-visible, .bjc input:focus-visible { outline: 3px solid #FF0D63; outline-offset: 2px }
+.bjc .btn:disabled { opacity: 0.6; cursor: progress }
+.bjc .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.bjc .clamp4 { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden }
+`
+
+const SECTION_HEAD = "font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #770A6A"
+const BTN_MAIN = "min-height: 44px; border-radius: 8px; border: 2px solid #770A6A; background: #770A6A; color: #ffffff; font: 700 15px 'Roboto', sans-serif; cursor: pointer"
+const BTN_MAIN_SM = "min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: #770A6A; color: #ffffff; font: 700 14px 'Roboto', sans-serif; cursor: pointer"
+const BTN_OUTLINE = "min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer"
+const HINT = 'font-size: 12px; line-height: 1.4; color: #3d3d3d'
+const STATUS = 'font-size: 13px; line-height: 1.4; color: #3d3d3d'
+
+function makeDeck(art) {
+  const src = art.lead || String(art.body || '').slice(0, 600)
+  const texts = splitLead(src)
+  return {
+    texts: texts.length ? texts : ['Text der ersten Slide hier eingeben.'],
+    cover: art.title,
+    end: 'Den ganzen Artikel liest du auf bajour.ch',
+    caption: art.title ? fallbackCaption(art) : '',
+    body: art.body || '',
+    source: art.lead ? 'lead' : 'eigen',
+    photos: (art.photos || []).map((p) => ({ ...p, full: true, use: !p.portrait, regions: [] })),
+    coverPhoto: 0,
+    editPhoto: 0,
+    pick: {},
+    cfg: {},
+    quotes: (art.quotes || []).map((q) => ({ on: true, ...q }))
+  }
+}
+
+// ---------------------------------------------------------------------------------
+
+export class CarouselGenerator extends Component<Record<string, never>, any> {
+  constructor(props) {
+    super(props)
+    this.state = {
+      sel: -1, arts: [], decks: [], listStatus: 'Artikel werden geladen …', loadingArt: -1,
+      format: '45', cell: 6, bright: 0, seed: 1,
+      ink1: '#770A6A', ink2: '#FF0D63', paper: '#FDDDD2',
+      canSample: false, canImages: false, generating: false, detecting: false, quoting: false, quoteStatus: '',
+      link: '', linkStatus: '', editKey: null, logoOn: true, logoPos: 'tr', logoColor: 'schwarz', logoWhere: 'alle',
+      genStatus: '', detectStatus: '', saveStatus: '', copied: false
+    }
+    this.imgs = {}
+    this.slideEls = {}
+    this.layerCache = {}
+    this.raf = 0
+  }
+
+  componentDidMount() {
+    if (document.fonts && document.fonts.load) {
+      Promise.all([document.fonts.load('900 60px Roboto'), document.fonts.load('700 30px Roboto'), document.fonts.load('500 30px Roboto')])
+        .then(() => { this.fontKey = 'ready'; this.forceAll() })
+        .catch(() => {})
+    }
+    api('status').then((s) => this.setState({ canSample: !!s?.ai, canImages: !!s?.ai })).catch(() => {})
+    this.loadList()
+  }
+  componentDidUpdate() { this.schedule() }
+  componentWillUnmount() { if (this.raf) cancelAnimationFrame(this.raf) }
+
+  // --- Articles -------------------------------------------------------------------
+
+  loadList() {
+    this.setState({ listStatus: 'Artikel werden geladen …' })
+    api('articles')
+      .then((list) => {
+        const known = new Set(this.state.arts.map((a) => a.slug))
+        const add = (list || []).filter((a) => !known.has(a.slug)).map((a) => ({ ...a, loaded: false }))
+        this.setState({ arts: this.state.arts.concat(add), decks: this.state.decks.concat(add.map(() => null)), listStatus: '' })
+      })
+      .catch((e) => this.setState({ listStatus: e.message }))
+  }
+
+  /** Opens article n; loads its text, photos and quotes from bajour.ch the first time. */
+  pickArticle(n) {
+    const st = this.state
+    if (st.decks[n]) { this.setState({ sel: n, saveStatus: '', editKey: null }); return }
+    const a = st.arts[n]
+    this.setState({ loadingArt: n, linkStatus: '' })
+    api('article', { query: { link: a.slug } })
+      .then((full) => this.installArticle(n, full))
+      .catch((e) => this.setState({ loadingArt: -1, linkStatus: e.message }))
+  }
+
+  installArticle(n, full) {
+    const arts = this.state.arts.slice(), decks = this.state.decks.slice()
+    const art = { ...arts[n], ...full, loaded: true }
+    arts[n] = art
+    decks[n] = makeDeck(art)
+    art.photos.forEach((p) => this.loadImg(p.img))
+    const noPhoto = !art.photos.length
+    this.setState({
+      arts, decks, sel: n, loadingArt: -1, editKey: null, saveStatus: '', quoteStatus: '',
+      genStatus: this.state.canSample ? 'Die Slides sind vorerst aus dem Lead erstellt. Mit Claude werden sie besser.' : 'Die Slides sind aus dem Lead erstellt. Passe die Texte direkt unter den Slides an.',
+      detectStatus: noPhoto ? 'Dieser Artikel hat keine Fotos. Lade Fotos hoch, jeweils mit Credit.' : ''
+    })
+  }
+
+  loadLink() {
+    const st = this.state, raw = String(st.link || '').trim()
+    if (!raw) { this.setState({ linkStatus: 'Füge zuerst einen Link auf einen bajour.ch-Artikel ein.' }); return }
+    this.setState({ linkStatus: 'Artikel wird geladen …' })
+    api('article', { query: { link: raw } })
+      .then((full) => {
+        const n = this.state.arts.findIndex((a) => a.slug === full.slug)
+        if (n >= 0 && this.state.decks[n]) { this.setState({ sel: n, link: '', editKey: null, linkStatus: 'Diesen Artikel hast du schon geöffnet. Er ist ausgewählt.' }); return }
+        if (n >= 0) { this.installArticle(n, full); this.setState({ link: '', linkStatus: 'Text, Fotos und Credits sind geladen.' }); return }
+        const arts = this.state.arts.concat([{ slug: full.slug, url: full.url, pre: full.pre, title: full.title, img: full.photos[0]?.img || null, photos: full.photos.length }])
+        this.setState({ arts, decks: this.state.decks.concat([null]), link: '' }, () => {
+          this.installArticle(arts.length - 1, full)
+          this.setState({ linkStatus: 'Text, Fotos und Credits sind geladen.' })
+        })
+      })
+      .catch((e) => this.setState({ linkStatus: e.message }))
+  }
+
+  // --- Images and drawing -----------------------------------------------------------
+
+  loadImg(url) {
+    if (!url || this.imgs[url] !== undefined) return
+    this.imgs[url] = null
+    const im = new Image()
+    // The media server sends CORS headers; without this the canvas would be tainted
+    // and neither the raster nor the PNG export would work.
+    if (!url.startsWith('blob:') && !url.startsWith('data:')) im.crossOrigin = 'anonymous'
+    im.onload = () => { this.imgs[url] = im; this.forceAll() }
+    im.onerror = () => { this.imgs[url] = false }
+    im.src = url
+  }
+  ready(img) { return img && img !== true ? img : null }
+  forceAll() { for (const k in this.slideEls) if (this.slideEls[k]) this.slideEls[k].dataset.key = ''; this.schedule() }
+  schedule() {
+    if (this.raf) return
+    this.raf = requestAnimationFrame(() => { this.raf = 0; if (this.deck()) this.draw() })
+  }
+  art() { return this.state.arts[this.state.sel] }
+  deck() { return this.state.sel >= 0 ? this.state.decks[this.state.sel] : null }
+  setDeck(patch, extra) {
+    const st = this.state, sel = st.sel
+    const decks = st.decks.map((d, i) => (i === sel ? { ...d, ...patch } : d))
+    this.setState({ decks, ...(extra || {}) })
+  }
+  setPhoto(j, patch, extra) {
+    const d = this.deck()
+    this.setDeck({ photos: d.photos.map((p, k) => (k === j ? { ...p, ...patch } : p)) }, extra)
+  }
+  setTStyle(patch) {
+    const d = this.deck(), k = this.state.editKey, all = { ...(d.tstyle || {}) }
+    if (k === null || k === undefined) return
+    all[k] = { ...(all[k] || {}), ...patch }
+    this.setDeck({ tstyle: all })
+  }
+  setQuote(k, patch) {
+    const d = this.deck()
+    this.setDeck({ quotes: d.quotes.map((q, j) => (j === k ? { ...q, ...patch } : q)) })
+  }
+  fmt() { const id = this.state.format; return FORMATS.filter((f) => f.id === id)[0] }
+  onRegs(p) { return (p && p.regions ? p.regions : []).filter((r) => r.on) }
+
+  // The slide list. Content slides get a picture automatically: further article photos
+  // and details of the cover photo take turns. Each slide can be overridden.
+  plan() {
+    const d = this.deck(), self = this, cp = d.coverPhoto, cov = d.photos[cp], regs = this.onRegs(cov), out = []
+    out.push({ kind: 'cover', text: d.cover, field: 'cover', photo: cov ? cp : -1 })
+    const others = [], details = [], queue = []
+    d.photos.forEach((p, j) => { if (j !== cp && p.use) others.push({ kind: 'foto', photo: j }) })
+    const dRegs = regs.length > 1 ? regs.slice(1) : regs
+    dRegs.forEach((r) => details.push({ kind: 'detail', photo: cp, region: r }))
+    while (others.length || details.length) { if (others.length) queue.push(others.shift()); if (details.length) queue.push(details.shift()) }
+    const qa = []
+    ;(d.quotes || []).forEach((q, k) => {
+      if (q.on) qa.push({ kind: 'zitat', text: q.text, author: q.author, field: 'q' + k, qi: k, photo: q.photo >= 0 && d.photos[q.photo] ? q.photo : -1 })
+    })
+    for (let i = 0; i < d.texts.length; i++) {
+      const p = d.pick[i]
+      let v
+      if (p === 'none') v = { kind: 'text', photo: cp }
+      else if (typeof p === 'number' && d.photos[p]) v = { kind: 'foto', photo: p }
+      else v = queue[i] || { kind: 'text', photo: cp }
+      out.push({ text: d.texts[i], field: i, region: null, ...v })
+      if (qa[i]) out.push(qa[i])
+    }
+    for (let qi = d.texts.length; qi < qa.length; qi++) out.push(qa[qi])
+    out.push({ kind: 'end', text: d.end, field: 'end', photo: cp })
+    const A = this.fmt().w / this.fmt().h, cfg = d.cfg || {}
+    return out.map((s) => {
+      s.photoObj = d.photos[s.photo] || null
+      s.tstyle = (d.tstyle || {})[String(s.field)] || null
+      if (s.photoObj && (s.kind === 'cover' || s.kind === 'detail' || s.kind === 'foto' || s.kind === 'zitat')) {
+        const c = cfg[String(s.field)]
+        s.spec = c && c.photo === s.photo ? c : self.autoSpec(s, A)
+        s.custom = !!(c && c.photo === s.photo)
+      }
+      return s
+    })
+  }
+  autoSpec(s, A) {
+    const regs = this.onRegs(s.photoObj).map((r) => ({ ...r }))
+    if (s.kind === 'detail') {
+      const r = s.region, hN = Math.max(0.28, Math.min(1, Math.max(r.h, (r.w / A) * 1.5) * 1.6))
+      return { cx: r.x + r.w / 2, cy: r.y + r.h / 2, hN, mode: 'ganz', regions: [{ ...r, on: true }] }
+    }
+    const r0 = regs[0]
+    if (s.kind === 'zitat') return { cx: r0 ? r0.x + r0.w / 2 : 0.5, cy: r0 ? r0.y + r0.h / 2 : 0.35, hN: 1, mode: regs.length ? 'ort' : 'ganz', regions: regs }
+    return { cx: r0 ? r0.x + r0.w / 2 : 0.5, cy: s.kind === 'cover' ? 0.5 : r0 ? r0.y + r0.h / 2 : 0.45, hN: 1, mode: regs.length ? 'lupe' : 'collage', regions: regs }
+  }
+  frame(img, full) {
+    const iw = img.naturalWidth, ih = img.naturalHeight
+    if (full) return { ox: 0, oy: 0, sw: iw, sh: ih }
+    let sw = iw, sh = iw / 1.5
+    if (sh > ih) { sh = ih; sw = ih * 1.5 }
+    return { ox: (iw - sw) / 2, oy: (ih - sh) / 2, sw, sh }
+  }
+  cropRect(fr, cx, cy, hN, aspect) {
+    let hPx = Math.min(fr.sh, hN * fr.sh), wPx = hPx * aspect
+    if (wPx > fr.sw) { wPx = fr.sw; hPx = wPx / aspect }
+    let x = cx * fr.sw - wPx / 2, y = cy * fr.sh - hPx / 2
+    x = Math.max(0, Math.min(fr.sw - wPx, x)); y = Math.max(0, Math.min(fr.sh - hPx, y))
+    return { x: x / fr.sw, y: y / fr.sh, w: wPx / fr.sw, h: hPx / fr.sh }
+  }
+  rasterLayer(photo, rect, W, H, look, regions, mode, band, key, o) {
+    const st = this.state
+    o = o || {}
+    const cell = o.cell != null ? o.cell : st.cell, bright = o.bright != null ? o.bright : st.bright, rseed = st.seed + (o.seedOff || 0)
+    const cacheKey = key + '|' + photo.img + '|' + JSON.stringify([rect, W, H, look, regions, mode, band, cell, bright, o.coarse, o.zoom, st.ink1, st.ink2, st.paper, rseed])
+    if (this.layerCache[cacheKey]) return this.layerCache[cacheKey]
+    const img = this.imgs[photo.img], fr = this.frame(img, photo.full)
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H
+    const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, fr.ox + rect.x * fr.sw, fr.oy + rect.y * fr.sh, rect.w * fr.sw, rect.h * fr.sh, 0, 0, W, H)
+    const data = ctx.getImageData(0, 0, W, H), s = Math.max(1.5, (cell * W) / 1200)
+    const sw = Math.max(1, Math.round(W / s)), sh = Math.max(1, Math.round(H / s))
+    const small = document.createElement('canvas'); small.width = sw; small.height = sh
+    small.getContext('2d').drawImage(cv, 0, 0, sw, sh)
+    const big = document.createElement('canvas'); big.width = W; big.height = H
+    const bc = big.getContext('2d', { willReadFrequently: true }); bc.imageSmoothingQuality = 'high'; bc.drawImage(small, 0, 0, W, H)
+    const pal = { i1: hexRgb(st.ink1), i2: hexRgb(st.ink2), pa: hexRgb(st.paper) }
+    const ex = { regions, mode, band, bright: (bright / 100) * 0.6 }
+    if (o.coarse) ex.coarse = o.coarse
+    if (o.zoom) ex.zoom = o.zoom
+    let seed = 0
+    for (let i = 0; i < photo.img.length; i++) seed = (seed * 31 + photo.img.charCodeAt(i)) % 9973
+    const res = renderLook(look, data, bc.getImageData(0, 0, W, H), W, H, s, 1, pal, { x: 0.5, y: 0.45 }, rseed * 31 + seed, ex)
+    if (Object.keys(this.layerCache).length > 80) this.layerCache = {}
+    this.layerCache[cacheKey] = res
+    return res
+  }
+  mapRegions(regs, rect) {
+    return regs
+      .map((r) => ({ kind: r.kind, label: r.label, x: (r.x - rect.x) / rect.w, y: (r.y - rect.y) / rect.h, w: r.w / rect.w, h: r.h / rect.h }))
+      .filter((r) => r.x + r.w > 0 && r.y + r.h > 0 && r.x < 1 && r.y < 1)
+  }
+  credit(ctx, photo, W, yBottom, pad) {
+    if (!photo) return
+    const t = creditText(photo.credit), size = 22
+    ctx.font = '500 ' + size + 'px Roboto, sans-serif'
+    const w = ctx.measureText(t).width + 20, h = size + 14
+    ctx.fillStyle = photo.credit ? 'rgba(26,26,26,0.72)' : '#FF0D63'
+    ctx.fillRect(W - pad - w, yBottom - h, w, h)
+    ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'middle'; ctx.fillText(t, W - pad - w + 10, yBottom - h / 2); ctx.textBaseline = 'alphabetic'
+  }
+  drawSlide(el, slide, idx, total) {
+    const st = this.state, art = this.art(), photo = slide.photoObj, img = photo ? this.ready(this.imgs[photo.img]) : null
+    const f = this.fmt(), W = f.w, H = f.h
+    const key = JSON.stringify([slide.tstyle, st.logoOn, st.logoPos, st.logoColor, st.logoWhere, st.sel, slide.kind, slide.text, slide.author, slide.region, slide.spec, slide.photo, photo, !!img, idx, total, f.id, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, art.pre, this.fontKey])
+    if (el.dataset.key === key) return
+    el.dataset.key = key
+    el.width = W; el.height = H
+    const ctx = el.getContext('2d'), fr = img ? this.frame(img, photo.full) : null, regs = this.onRegs(photo)
+    const I1 = st.ink1, I2 = st.ink2, PA = st.paper, pad = 64, self = this
+    const showLogo = st.logoOn && (st.logoWhere === 'alle' || idx === 0 || (st.logoWhere === 'rand' && idx === total - 1))
+    const bb = showLogo && st.logoPos.charAt(0) === 'b' ? Math.round(W * 0.11) + 24 : 0, lt = showLogo && st.logoPos.charAt(0) === 't' ? Math.round(W * 0.11) + 24 : 0
+    const ts = slide.tstyle || {}, free = ts.mode === 'frei', onTop = ts.pos === 'oben'
+    let tc = (TEXT_COLORS.filter((c) => c.id === (ts.color || 'weiss'))[0] || TEXT_COLORS[0]).v
+    tc = tc === 'paper' ? PA : tc === 'ink1' ? I1 : tc === 'ink2' ? I2 : tc
+    const paint = (rect, w, h, look, rg, mode, band, k, x, y, o) => {
+      if (img) ctx.putImageData(self.rasterLayer(photo, rect, w, h, look, rg, mode, band, k, o), x || 0, y || 0)
+      else { ctx.fillStyle = I1; ctx.fillRect(x || 0, y || 0, w, h) }
+    }
+    const rasterSpec = (sp, textZone, k, w, h) => {
+      w = w || W; h = h || H
+      const rect = fr ? self.cropRect(fr, sp.cx, sp.cy, sp.hN, w / h) : null
+      const mapped = rect ? self.mapRegions(sp.regions.filter((r) => r.on), rect) : []
+      let rg = [], mode = 'collage', band = true
+      if (sp.mode === 'lupe' && mapped.length) { rg = mapped.concat([textZone]); mode = 'lupe' }
+      else if (sp.mode === 'ort' && mapped.length) { rg = mapped; mode = 'ort'; band = false }
+      else if (sp.mode === 'ganz') { rg = [{ kind: 'motiv', x: 0, y: 0, w: 1, h: 1 }]; mode = 'ort'; band = false }
+      if (sp.band === false) band = false
+      paint(rect, w, h, 'weingart', rg, mode, band, k, 0, 0, { cell: sp.cell, bright: sp.bright, seedOff: sp.seedOff, coarse: sp.coarse, zoom: sp.lzoom })
+    }
+    if (slide.kind === 'cover' && free) {
+      const zone = onTop ? { kind: 'motiv', label: 'Text', x: 0, y: 0, w: 1, h: 0.45 } : { kind: 'motiv', label: 'Text', x: 0, y: 0.55, w: 1, h: 0.45 }
+      rasterSpec(slide.spec || { cx: 0.5, cy: 0.5, hN: 1, mode: 'collage', regions: [] }, zone, 'cover')
+      const fitC = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.34 - (onTop ? lt : bb), 84, 44, 1.08)
+      const blockC = 60 + fitC.lines.length * fitC.size * 1.08, yC = onTop ? pad + lt : H - pad - bb - blockC
+      ctx.fillStyle = tc; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(String(art.pre || '').toUpperCase(), pad, yC + 30)
+      ctx.font = '900 ' + fitC.size + 'px Roboto, sans-serif'
+      drawLines(ctx, fitC, pad, yC + 60 + fitC.size * 0.85, 1.08)
+      this.credit(ctx, photo, W, onTop ? H - pad - bb : pad + lt + 36, pad)
+    } else if (slide.kind === 'cover') {
+      const panelTop = 0.6
+      rasterSpec(slide.spec || { cx: 0.5, cy: 0.5, hN: 1, mode: 'collage', regions: [] }, { kind: 'motiv', label: 'Text', x: 0, y: panelTop, w: 1, h: 1 - panelTop }, 'cover')
+      const py = Math.round(H * panelTop)
+      ctx.fillStyle = PA; ctx.fillRect(0, py, W, H - py)
+      ctx.fillStyle = I1; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(String(art.pre || '').toUpperCase(), pad, py + 64)
+      ctx.fillStyle = '#1a1a1a'
+      const fit = fitText(ctx, slide.text, '900', W - pad * 2, H - py - 64 - 130 - bb, 84, 44, 1.08)
+      drawLines(ctx, fit, pad, py + 64 + 30 + fit.size, 1.08)
+      ctx.fillStyle = I2; ctx.font = '900 56px Roboto, sans-serif'; if (!(bb && st.logoPos !== 'bl')) ctx.fillText('→', W - pad - 56, H - 52)
+      if (photo) this.credit(ctx, photo, W, py - 16, pad)
+    } else if (slide.kind === 'detail' || slide.kind === 'foto') {
+      const sp2 = slide.spec || { cx: 0.5, cy: 0.45, hN: 1, mode: 'collage', regions: [] }
+      rasterSpec(sp2, onTop ? { kind: 'motiv', label: 'Text', x: 0, y: 0, w: 1, h: 0.38 } : { kind: 'motiv', label: 'Text', x: 0, y: 0.62, w: 1, h: 0.38 }, 'img')
+      if (free) {
+        const fitF = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.4 - (onTop ? lt : bb), 64, 36, 1.15)
+        const blockF = fitF.lines.length * fitF.size * 1.15, yF = onTop ? pad + lt : H - pad - bb - blockF
+        ctx.fillStyle = tc; ctx.font = '900 ' + fitF.size + 'px Roboto, sans-serif'
+        drawLines(ctx, fitF, pad, yF + fitF.size * 0.85, 1.15)
+        this.credit(ctx, photo, W, onTop ? H - pad - bb : yF - 14, pad)
+      } else {
+        ctx.font = '900 50px Roboto, sans-serif'
+        const fit2 = fitText(ctx, slide.text, '900', W - pad * 4, H * 0.4, 58, 34, 1.15)
+        const boxH = fit2.lines.length * fit2.size * 1.15 + pad * 1.4, by = onTop ? pad + lt : H - pad - boxH - bb
+        ctx.fillStyle = PA; ctx.fillRect(pad, by, W - pad * 2, boxH)
+        ctx.fillStyle = I2; ctx.fillRect(pad, by, 14, boxH)
+        ctx.fillStyle = '#1a1a1a'; ctx.font = '900 ' + fit2.size + 'px Roboto, sans-serif'
+        drawLines(ctx, fit2, pad * 2, by + pad * 0.7 + fit2.size * 0.85, 1.15)
+        this.credit(ctx, photo, W, onTop ? H - pad - bb : by - 14, pad)
+      }
+    } else if (slide.kind === 'zitat') {
+      const qt = bareQuote(slide.text), au = String(slide.author || '').trim()
+      if (img && slide.spec) {
+        const ph = Math.round(H * 0.42)
+        ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
+        rasterSpec(slide.spec, { kind: 'motiv', x: 0, y: 1, w: 0, h: 0 }, 'quote', W, ph)
+        this.credit(ctx, photo, W, ph - 14, pad)
+        ctx.fillStyle = I2; ctx.font = '900 220px Roboto, sans-serif'; ctx.fillText('«', pad - 10, ph + 190)
+        ctx.fillStyle = '#1a1a1a'
+        const fq = fitText(ctx, qt, '900', W - pad * 2, H - ph - 230 - 110 - bb, 60, 30, 1.18)
+        drawLines(ctx, fq, pad, ph + 200 + fq.size, 1.18)
+        ctx.fillStyle = I1; ctx.font = '700 30px Roboto, sans-serif'
+        const al = wrapLines(ctx, au ? '— ' + au : '', W - pad * 2).slice(0, 2)
+        for (let ai = 0; ai < al.length; ai++) ctx.fillText(al[ai], pad, H - pad - bb - (al.length - 1 - ai) * 38)
+      } else {
+        const qo = st.logoOn && st.logoPos === 'tl' ? Math.round(W * 0.11) + 10 : 0
+        ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
+        ctx.fillStyle = I2; ctx.font = '900 320px Roboto, sans-serif'; ctx.fillText('«', pad - 14, pad + 260 + qo)
+        ctx.fillStyle = PA
+        const fq2 = fitText(ctx, qt, '900', W - pad * 2, H - 360 - qo - 160 - bb, 76, 34, 1.15)
+        drawLines(ctx, fq2, pad, 360 + qo + fq2.size, 1.15)
+        ctx.fillStyle = I2; ctx.fillRect(pad, H - pad - bb - 110, 120, 12)
+        ctx.fillStyle = PA; ctx.font = '700 32px Roboto, sans-serif'
+        const al2 = wrapLines(ctx, au, W - pad * 2).slice(0, 2)
+        for (let aj = 0; aj < al2.length; aj++) ctx.fillText(al2[aj], pad, H - pad - bb - (al2.length - 1 - aj) * 40)
+      }
+    } else if (slide.kind === 'text') {
+      const stripH = Math.round(H * 0.36)
+      ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
+      const rect3 = fr ? this.cropRect(fr, 0.5, 0.45, 1, W / stripH) : null
+      paint(rect3, W, stripH, 'duotone', [], 'ort', false, 'strip')
+      ctx.fillStyle = PA
+      const fit3 = fitText(ctx, slide.text, '900', W - pad * 2, H - stripH - pad * 3 - bb, 64, 36, 1.15)
+      drawLines(ctx, fit3, pad, stripH + pad * 1.2 + fit3.size, 1.15)
+      ctx.fillStyle = I2; ctx.fillRect(pad, stripH + pad * 0.5, 120, 12)
+      if (img) this.credit(ctx, photo, W, stripH - 12, pad)
+    } else {
+      ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
+      const sq = Math.round(Math.min(W - pad * 2, H * 0.5))
+      const rect4 = fr ? this.cropRect(fr, regs[0] ? regs[0].x + regs[0].w / 2 : 0.5, 0.5, 1, 1) : null
+      paint(rect4, sq, sq, 'duotone', [], 'ort', false, 'end', pad, pad + 70)
+      if (img) this.credit(ctx, photo, W - (W - pad - sq) + pad, pad + 70 + sq - 10, pad + 10)
+      ctx.fillStyle = '#FF0D63'
+      const fit4 = fitText(ctx, slide.text, '900', W - pad * 2, H - (pad + 70 + sq) - pad * 2.6 - bb, 76, 40, 1.08)
+      drawLines(ctx, fit4, pad, pad + 70 + sq + pad + fit4.size, 1.08)
+      ctx.fillStyle = I1; ctx.font = '700 36px Roboto, sans-serif'; ctx.fillText('Link in Bio', pad, H - pad - bb)
+    }
+    if (showLogo) {
+      const lc = LOGO_COLORS.filter((c) => c.id === st.logoColor)[0] || LOGO_COLORS[0]
+      const col = (v) => (v === 'ink1' ? I1 : v === 'ink2' ? I2 : v === 'paper' ? PA : v)
+      const ls = Math.round(W * 0.11), lx = st.logoPos.charAt(1) === 'l' ? pad : st.logoPos.charAt(1) === 'c' ? Math.round((W - ls) / 2) : W - pad - ls, ly = st.logoPos.charAt(0) === 't' ? pad : H - pad - ls
+      drawLogo(ctx, lx, ly, ls, col(lc.circle), col(lc.b))
+    }
+  }
+  draw() {
+    const plan = this.plan()
+    for (let i = 0; i < plan.length; i++) {
+      const el = this.slideEls[i]
+      if (el) this.drawSlide(el, plan[i], i, plan.length)
+    }
+    const es = this.editSlide(plan)
+    if (es) {
+      if (this.editPrevEl) this.drawSlide(this.editPrevEl, es.s, es.i, plan.length)
+      if (this.editSrcEl) this.drawEditSrc(this.editSrcEl, es.s)
+    }
+  }
+  editSlide(plan) {
+    const k = this.state.editKey
+    if (k === null || k === undefined) return null
+    for (let i = 0; i < plan.length; i++) if (String(plan[i].field) === k) return { s: plan[i], i }
+    return null
+  }
+  drawEditSrc(el, s) {
+    const photo = s.photoObj, img = photo ? this.ready(this.imgs[photo.img]) : null
+    if (!img) { el.width = 720; el.height = 480; const c0 = el.getContext('2d'); c0.fillStyle = '#f2ebe8'; c0.fillRect(0, 0, 720, 480); el.dataset.key = ''; return }
+    const fr = this.frame(img, photo.full), W = 900, H = Math.round((W * fr.sh) / fr.sw), sp = s.spec, f = this.fmt()
+    const key = JSON.stringify([photo.img, sp, f.id, W])
+    if (el.dataset.key === key) return
+    el.dataset.key = key; el.width = W; el.height = H
+    const ctx = el.getContext('2d')
+    ctx.drawImage(img, fr.ox, fr.oy, fr.sw, fr.sh, 0, 0, W, H)
+    if (!sp) return
+    const rc = this.cropRect(fr, sp.cx, sp.cy, sp.hN, s.kind === 'zitat' ? f.w / (f.h * 0.42) : f.w / f.h)
+    ctx.fillStyle = 'rgba(26,26,26,0.55)'
+    ctx.fillRect(0, 0, W, rc.y * H); ctx.fillRect(0, (rc.y + rc.h) * H, W, H - (rc.y + rc.h) * H)
+    ctx.fillRect(0, rc.y * H, rc.x * W, rc.h * H); ctx.fillRect((rc.x + rc.w) * W, rc.y * H, W - (rc.x + rc.w) * W, rc.h * H)
+    ctx.lineWidth = 3; ctx.setLineDash([12, 8]); ctx.strokeStyle = '#ffffff'; ctx.strokeRect(rc.x * W, rc.y * H, rc.w * W, rc.h * H); ctx.setLineDash([])
+    sp.regions.forEach((r, k) => {
+      const col = r.kind === 'gesicht' ? '#FF0D63' : '#770A6A'
+      ctx.globalAlpha = r.on ? 1 : 0.45
+      ctx.lineWidth = 5; ctx.strokeStyle = '#ffffff'; ctx.strokeRect(r.x * W, r.y * H, r.w * W, r.h * H)
+      ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.strokeRect(r.x * W, r.y * H, r.w * W, r.h * H)
+      ctx.fillStyle = col; ctx.fillRect(r.x * W, r.y * H, 30, 30)
+      ctx.fillStyle = '#ffffff'; ctx.font = '700 20px Roboto, sans-serif'; ctx.textBaseline = 'middle'; ctx.fillText(String(k + 1), r.x * W + 9, r.y * H + 16); ctx.textBaseline = 'alphabetic'
+      ctx.globalAlpha = 1
+    })
+  }
+  updSlide(patch) {
+    const es = this.editSlide(this.plan())
+    if (!es || !es.s.spec) return
+    const d = this.deck(), cfg = { ...(d.cfg || {}) }
+    cfg[String(es.s.field)] = { photo: es.s.photo, ...es.s.spec, regions: es.s.spec.regions.slice(), ...patch }
+    this.setDeck({ cfg })
+  }
+  previewToFrame(p) {
+    const es = this.editSlide(this.plan())
+    if (!es || !es.s.spec) return null
+    const photo = es.s.photoObj, img = photo ? this.ready(this.imgs[photo.img]) : null
+    if (!img) return null
+    const f = this.fmt()
+    let A = f.w / f.h, py = p.y
+    if (es.s.kind === 'zitat') { if (p.y > 0.42) return null; py = p.y / 0.42; A = f.w / (f.h * 0.42) }
+    const rc = this.cropRect(this.frame(img, photo.full), es.s.spec.cx, es.s.spec.cy, es.s.spec.hN, A)
+    return { x: rc.x + p.x * rc.w, y: rc.y + py * rc.h }
+  }
+  bindEditDrag(el, preview) {
+    if (el._dragBound) return
+    el._dragBound = true
+    const self = this
+    const pos = (e) => {
+      const rc = el.getBoundingClientRect()
+      return { x: clamp01((e.clientX - rc.left) / rc.width), y: clamp01((e.clientY - rc.top) / rc.height) }
+    }
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      if (el.setPointerCapture) el.setPointerCapture(e.pointerId)
+      const p0 = pos(e)
+      self.drag = { x0: p0.x, y0: p0.y, x1: p0.x, y1: p0.y }
+      self.dragSnap = el.getContext('2d').getImageData(0, 0, el.width, el.height)
+    })
+    el.addEventListener('pointermove', (e) => {
+      if (!self.drag) return
+      const p1 = pos(e), d = self.drag, ctx = el.getContext('2d')
+      d.x1 = p1.x; d.y1 = p1.y
+      ctx.putImageData(self.dragSnap, 0, 0)
+      const x = Math.min(d.x0, d.x1) * el.width, y = Math.min(d.y0, d.y1) * el.height
+      const w = Math.abs(d.x1 - d.x0) * el.width, h = Math.abs(d.y1 - d.y0) * el.height
+      ctx.save(); ctx.lineWidth = 4; ctx.strokeStyle = '#1a1a1a'; ctx.strokeRect(x, y, w, h)
+      ctx.strokeStyle = '#FF0D63'; ctx.setLineDash([12, 8]); ctx.strokeRect(x, y, w, h); ctx.restore()
+    })
+    const finish = () => {
+      const d = self.drag
+      if (!d) return
+      self.drag = null; self.dragSnap = null; el.dataset.key = ''
+      const es = self.editSlide(self.plan())
+      if (!es || !es.s.spec) { self.schedule(); return }
+      let a0 = { x: d.x0, y: d.y0 }, a1 = { x: d.x1, y: d.y1 }
+      if (preview) {
+        const tiny = Math.abs(d.x1 - d.x0) < 0.02 && Math.abs(d.y1 - d.y0) < 0.02
+        a0 = self.previewToFrame(a0); a1 = self.previewToFrame({ x: d.x1, y: Math.min(d.y1, es.s.kind === 'zitat' ? 0.42 : 1) })
+        if (tiny || !a0 || !a1) { self.schedule(); return }
+      }
+      const x = Math.min(a0.x, a1.x), y = Math.min(a0.y, a1.y), w = Math.abs(a1.x - a0.x), h = Math.abs(a1.y - a0.y)
+      if (w < 0.01 && h < 0.01 && !preview) { self.updSlide({ cx: a1.x, cy: a1.y }); return }
+      if (w < 0.01 || h < 0.01) { self.schedule(); return }
+      const sp = es.s.spec, regs = sp.regions, n = regs.filter((r) => r.manual).length + 1
+      const own = { kind: 'motiv', label: 'Eigener Ausschnitt ' + n, manual: true, on: true, x, y, w, h }
+      const patch = { regions: [own].concat(regs), mode: sp.mode === 'collage' || sp.mode === 'ganz' ? 'lupe' : sp.mode }
+      const photo = es.s.photoObj, img = photo ? self.ready(self.imgs[photo.img]) : null
+      if (img) {
+        const f = self.fmt(), A = es.s.kind === 'zitat' ? f.w / (f.h * 0.42) : f.w / f.h, fr = self.frame(img, photo.full)
+        const rc = self.cropRect(fr, sp.cx, sp.cy, sp.hN, A)
+        if (x < rc.x || y < rc.y || x + w > rc.x + rc.w || y + h > rc.y + rc.h) {
+          const need = Math.min(1, Math.max(h, (w * fr.sw) / (A * fr.sh)) * 1.8)
+          patch.cx = x + w / 2; patch.cy = y + h / 2; patch.hN = Math.max(sp.hN, need)
+        }
+      }
+      self.updSlide(patch)
+    }
+    el.addEventListener('pointerup', finish)
+    el.addEventListener('pointercancel', finish)
+  }
+  saveCanvas(i) {
+    const el = this.slideEls[i], it = this.art()
+    if (!el) return Promise.resolve()
+    const name = slideFileName(it.pre, i)
+    return new Promise((resolve) => {
+      el.toBlob((blob) => {
+        if (!blob) { resolve(); return }
+        const u = URL.createObjectURL(blob), link = document.createElement('a')
+        link.href = u; link.download = name; document.body.appendChild(link); link.click(); link.remove()
+        setTimeout(() => URL.revokeObjectURL(u), 2000)
+        setTimeout(resolve, 350)
+      }, 'image/png')
+    })
+  }
+  editCanvas(maxW) {
+    const d = this.deck(), p = d.photos[d.editPhoto], img = p ? this.ready(this.imgs[p.img]) : null
+    if (!img) return null
+    const fr = this.frame(img, p.full), sc = Math.min(1, maxW / fr.sw), cv = document.createElement('canvas')
+    cv.width = Math.round(fr.sw * sc); cv.height = Math.round(fr.sh * sc)
+    cv.getContext('2d').drawImage(img, fr.ox, fr.oy, fr.sw, fr.sh, 0, 0, cv.width, cv.height)
+    return cv
+  }
+
+  // --- Actions with the backend ------------------------------------------------------
+
+  generate() {
+    const st = this.state, d = this.deck(), it = this.art(), sel = st.sel
+    if (st.generating) return
+    if (!it.lead && !d.body) { this.setState({ genStatus: 'Füge zuerst den Artikeltext ein, sonst hat Claude nichts, woraus es schreiben kann.' }); return }
+    this.setState({ generating: true, genStatus: 'Claude schreibt die Slides. Das dauert meist 10 bis 30 Sekunden.' })
+    api('slides', { body: { pre: it.pre, title: d.cover, lead: it.lead || '', body: d.body } })
+      .then((res) => {
+        const decks = this.state.decks.map((dd, i) => (i === sel ? { ...dd, texts: res.slides, pick: {}, cfg: dd.cfg && dd.cfg.cover ? { cover: dd.cfg.cover } : {}, caption: res.caption || dd.caption, source: 'claude' } : dd))
+        this.setState({ decks, generating: false, genStatus: 'Claude hat ' + res.slides.length + ' Slides und die Caption geschrieben. Prüfe die Fakten vor dem Posten.' })
+      })
+      .catch((e) => this.setState({ generating: false, genStatus: e.message, ...(e.status === 503 ? { canSample: false, canImages: false } : {}) }))
+  }
+  findQuotesAi() {
+    const st = this.state, d = this.deck(), body = d.body, sel = st.sel
+    if (st.quoting) return
+    if (!body) { this.setState({ quoteStatus: 'Füge zuerst den Artikeltext unter 2 ein.' }); return }
+    this.setState({ quoting: true, quoteStatus: 'Claude sucht Zitate. Das dauert meist 10 bis 30 Sekunden.' })
+    api('quotes', { body: { body } })
+      .then((res) => {
+        const dd = this.state.decks[sel], have = dd.quotes.map((q) => normText(q.text))
+        const found = res.quotes.filter((q) => !have.includes(normText(q.text))).map((q) => ({ ...q, photo: -1, on: true }))
+        const decks = this.state.decks.map((x, i) => (i === sel ? { ...x, quotes: x.quotes.concat(found) } : x))
+        const skipped = res.dropped + (res.quotes.length - found.length)
+        this.setState({ decks, quoting: false, quoteStatus: found.length ? found.length + ' Zitate gefunden. Prüfe, wer spricht.' + (skipped > 0 ? ' ' + skipped + ' weitere standen nicht wörtlich im Text oder waren schon da.' : '') : 'Keine neuen Zitate gefunden.' })
+      })
+      .catch((e) => this.setState({ quoting: false, quoteStatus: e.message, ...(e.status === 503 ? { canSample: false, canImages: false } : {}) }))
+  }
+  detect() {
+    const st = this.state, d = this.deck(), cv = this.editCanvas(1000), sel = st.sel, j = d.editPhoto
+    if (!cv || st.detecting) return
+    let image
+    try {
+      image = cv.toDataURL('image/jpeg', 0.85)
+    } catch {
+      this.setState({ detectStatus: 'Dieses Foto darf nicht ausgelesen werden. Lade es herunter und wieder hoch.' })
+      return
+    }
+    this.setState({ detecting: true, detectStatus: 'Claude sucht Gesichter und Motive. Das dauert meist 10 bis 40 Sekunden.' })
+    api('detect', { body: { image } })
+      .then((res) => {
+        const regs = res.regions.map((r) => ({ on: true, ...r }))
+        const decks = this.state.decks.map((dd, i) => (i !== sel ? dd : { ...dd, photos: dd.photos.map((p, k) => (k === j ? { ...p, regions: regs } : p)) }))
+        this.setState({ decks, detecting: false, detectStatus: regs.length ? 'Claude hat ' + regs.length + ' Bereiche markiert.' : 'Claude hat keine Gesichter oder Motive gefunden.' })
+      })
+      .catch((e) => this.setState({ detecting: false, detectStatus: e.message, ...(e.status === 503 ? { canSample: false, canImages: false } : {}) }))
+  }
+
+  // --- Rendering -----------------------------------------------------------------------
+
+  renderArticles(): ReactNode {
+    const st = this.state
+    return (
+      <div style={css('display: flex; flex-direction: column; gap: 8px')}>
+        <div style={css(SECTION_HEAD)}>1 · Artikel</div>
+        <label htmlFor="sc-link" style={css('font-size: 13px; font-weight: 500')}>Artikel-Link einfügen</label>
+        <div style={css('display: flex; gap: 6px')}>
+          <input id="sc-link" type="url" value={st.link} onChange={(e) => this.setState({ link: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); this.loadLink() } }} placeholder="https://bajour.ch/a/…" style={css("flex: 1; min-width: 0; min-height: 40px; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 400 13px 'Roboto', sans-serif")} />
+          <button type="button" className="btn" onClick={() => this.loadLink()} style={css("min-height: 40px; padding: 0 12px; border-radius: 8px; border: 2px solid #770A6A; background: #770A6A; color: #ffffff; font: 700 14px 'Roboto', sans-serif; cursor: pointer")}>Laden</button>
+        </div>
+        <div role="status" style={css(HINT)}>{st.linkStatus}</div>
+        <div style={css('display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow: auto; padding-right: 4px')}>
+          {st.arts.map((a, n) => (
+            <button key={a.slug} type="button" className="btn" onClick={() => this.pickArticle(n)} aria-pressed={st.sel === n} disabled={st.loadingArt === n} style={css(`display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 8px; border: 2px solid ${st.sel === n ? '#FF0D63' : '#ffffff'}; background: #ffffff; text-align: left; cursor: pointer; font-family: 'Roboto', sans-serif; color: #1a1a1a`)}>
+              <img src={a.img || BLANK} alt="" style={css('flex: 0 0 72px; width: 72px; height: 48px; object-fit: cover; border-radius: 4px; background: #c9b2aa')} />
+              <span style={css('display: flex; flex-direction: column; gap: 2px; min-width: 0')}>
+                <span style={css('font-size: 11px; font-weight: 700; color: #770A6A')}>{a.pre || 'Bajour'}</span>
+                <span className="clamp2" style={css('font-size: 13px; font-weight: 700; line-height: 1.25')}>{a.title}</span>
+                <span style={css('font-size: 11px; color: #3d3d3d')}>{st.loadingArt === n ? 'Wird geladen …' : typeof a.photos === 'number' ? (a.photos === 0 ? 'Ohne Foto' : a.photos === 1 ? '1 Foto' : a.photos + ' Fotos') : a.photos.length + ' Fotos'}</span>
+              </span>
+            </button>
+          ))}
+          {st.listStatus ? <div role="status" style={css(STATUS)}>{st.listStatus}</div> : null}
+        </div>
+        <div style={css(HINT)}>Die neusten 30 Artikel von bajour.ch. Ältere Artikel holst du mit ihrem Link.</div>
+      </div>
+    )
+  }
+
+  render(): ReactNode {
+    const st = this.state
+    const d = this.deck()
+    return (
+      <div className="bjc" style={css('max-width: 1440px; margin: 0 auto; padding: 32px 32px 64px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px')}>
+        <style>{GLOBAL_CSS}</style>
+        <header style={css('display: flex; flex-direction: column; gap: 8px')}>
+          <div style={css('font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #770A6A')}>Bajour · Social Media</div>
+          <h1 style={css('margin: 0; font-size: 40px; line-height: 1.1; font-weight: 900')}>Carousel-Generator</h1>
+          <p style={css('margin: 0; font-size: 17px; line-height: 1.5; max-width: 860px; color: #3d3d3d')}>Wähle einen Artikel oder füge einen Link ein. Claude schreibt die Slides, und der Basler Rasterfilm macht aus den Fotos im Artikel und den erkannten Gesichtern und Motiven die Bildslides. Jedes Foto trägt seinen Credit, Zitate aus dem Artikel werden eigene Slides. Alle Texte kannst du direkt unter den Slides ändern.</p>
+        </header>
+        <section style={css('display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start')}>
+          <div style={css('flex: 1 1 300px; max-width: 360px; min-width: 0; display: flex; flex-direction: column; gap: 22px; background: #FDDDD2; border-radius: 12px; padding: 24px; box-sizing: border-box')}>
+            {this.renderArticles()}
+            {d ? this.renderControls() : null}
+          </div>
+          <div style={css('flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 20px')}>
+            {d ? this.renderDeck() : (
+              <div style={css('display: flex; align-items: center; justify-content: center; min-height: 360px; border: 2px dashed #c9b2aa; border-radius: 12px; padding: 24px; text-align: center; font-size: 17px; color: #3d3d3d')}>
+                {st.loadingArt >= 0 ? 'Artikel wird geladen …' : 'Wähle links einen Artikel oder füge einen Link ein. Dann entstehen hier die Slides.'}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    )
+  }
+
+  renderControls(): ReactNode {
+    const v = this.vals()
+    const st = this.state
+    return (
+      <>
+        <div style={css('display: flex; flex-direction: column; gap: 8px')}>
+          <div style={css(SECTION_HEAD)}>2 · Text erzeugen</div>
+          <label style={css('display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500')}>Artikeltext
+            <textarea value={v.bodyText} onChange={v.onBody} rows={5} placeholder="Ganzen Artikeltext hier einfügen." style={css("resize: vertical; border: 1px solid #770A6A; border-radius: 6px; padding: 8px; font: 400 13px/1.4 'Roboto', sans-serif")} />
+          </label>
+          {st.canSample ? <button type="button" className="btn" onClick={() => this.generate()} disabled={st.generating} style={css(BTN_MAIN)}>{st.generating ? 'Claude schreibt …' : 'Slides mit Claude schreiben'}</button> : null}
+          <button type="button" className="btn" onClick={v.onFallback} style={css("min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 14px 'Roboto', sans-serif; cursor: pointer")}>Ohne KI aus dem Lead erstellen</button>
+          <div role="status" style={css(STATUS)}>{st.genStatus}</div>
+        </div>
+
+        <div style={css('display: flex; flex-direction: column; gap: 8px')}>
+          <div style={css(SECTION_HEAD)}>3 · Fotos & Motive</div>
+          <div style={css(HINT)}>{v.photoCount} Das Titelbild bekommt die Lupe, die übrigen Fotos werden eigene Bildslides.</div>
+          <div style={css('display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow: auto; padding-right: 4px')}>
+            {v.photos.map((ph) => (
+              <div key={ph.creditId} style={css(`display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; border: 2px solid ${ph.border}; background: #ffffff`)}>
+                <div style={css('display: flex; gap: 8px; align-items: flex-start')}>
+                  <img src={ph.img} alt={ph.caption} style={css('flex: 0 0 84px; width: 84px; height: 56px; object-fit: cover; border-radius: 4px')} />
+                  <div style={css('display: flex; flex-direction: column; gap: 2px; min-width: 0')}>
+                    <span style={css('font-size: 12px; font-weight: 700; color: #770A6A')}>{ph.num}</span>
+                    <span className="clamp2" style={css('font-size: 12px; line-height: 1.3; color: #3d3d3d')}>{ph.caption}</span>
+                  </div>
+                </div>
+                <label htmlFor={ph.creditId} style={css('font-size: 12px; font-weight: 500')}>Credit</label>
+                <input id={ph.creditId} type="text" value={ph.credit} onChange={ph.onCredit} placeholder="Name Fotograf*in oder Quelle" style={css(`min-height: 34px; box-sizing: border-box; border: 2px solid ${ph.creditBorder}; border-radius: 6px; padding: 0 8px; font: 400 13px 'Roboto', sans-serif`)} />
+                <div style={css('font-size: 12px; font-weight: 700; color: #c4004a')}>{ph.creditHint}</div>
+                <div style={css('display: flex; flex-wrap: wrap; gap: 4px')}>
+                  <button type="button" className="btn" onClick={ph.setCover} aria-pressed={ph.coverPressed} style={css(`min-height: 32px; padding: 0 8px; border-radius: 16px; border: 2px solid #770A6A; background: ${ph.coverBg}; color: ${ph.coverFg}; font: 500 12px 'Roboto', sans-serif; cursor: pointer`)}>{ph.coverLabel}</button>
+                  <button type="button" className="btn" onClick={ph.toggleUse} aria-pressed={ph.usePressed} style={css(`min-height: 32px; padding: 0 8px; border-radius: 16px; border: 2px solid ${ph.useBorder}; background: ${ph.useBg}; color: ${ph.useFg}; font: 500 12px 'Roboto', sans-serif; cursor: pointer`)}>{ph.useLabel}</button>
+                  <button type="button" className="btn" onClick={ph.setEdit} aria-pressed={ph.editPressed} style={css("min-height: 32px; padding: 0 8px; border-radius: 16px; border: 2px solid #770A6A; background: #ffffff; color: #770A6A; font: 500 12px 'Roboto', sans-serif; cursor: pointer")}>{ph.editLabel}</button>
+                  <button type="button" className="btn" onClick={ph.remove} aria-label="Foto entfernen" title="Foto entfernen" style={css("width: 32px; min-height: 32px; padding: 0; border-radius: 16px; border: 2px solid #c9b2aa; background: #ffffff; color: #3d3d3d; font: 700 14px 'Roboto', sans-serif; cursor: pointer")}>×</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <label className="btn" style={css("position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 8px; border: 2px dashed #770A6A; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>Foto hochladen
+            <input type="file" accept="image/*" multiple onChange={v.onUpload} style={css('position: absolute; width: 1px; height: 1px; opacity: 0')} />
+          </label>
+          <div role="status" style={css('font-size: 12px; font-weight: 700; line-height: 1.4; color: #c4004a')}>{v.creditWarn}</div>
+          <div style={css('font-size: 13px; font-weight: 700; margin-top: 4px')}>Motive in {v.editName}</div>
+          {st.canImages && v.hasEditPhoto ? <button type="button" className="btn" onClick={() => this.detect()} disabled={st.detecting} style={css(BTN_MAIN_SM)}>{st.detecting ? 'Claude sucht …' : 'Gesichter & Motive erkennen (Claude)'}</button> : null}
+          {v.hasEditPhoto ? <button type="button" className="btn" onClick={v.onSalient} style={css(BTN_OUTLINE)}>Ausschnitte suchen ohne KI</button> : null}
+          <div role="status" style={css(STATUS)}>{st.detectStatus}</div>
+          {v.regionChips.map((rc, k) => (
+            <div key={k} style={css('display: flex; gap: 6px; align-items: stretch')}>
+              <button type="button" className="btn" onClick={rc.toggle} aria-pressed={rc.pressed} title="An- oder abschalten" style={css(`flex: 1; min-height: 36px; padding: 0 10px; text-align: left; border-radius: 18px; border: 2px solid ${rc.color}; background: ${rc.bg}; color: ${rc.fg}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)}>{rc.text}</button>
+              <button type="button" className="btn" onClick={rc.up} aria-label="Nach vorne" title="Nach vorne" style={css("width: 36px; min-height: 36px; padding: 0; border-radius: 18px; border: 2px solid #770A6A; background: #ffffff; color: #770A6A; font: 700 15px 'Roboto', sans-serif; cursor: pointer")}>↑</button>
+              <button type="button" className="btn" onClick={rc.remove} aria-label="Bereich entfernen" title="Entfernen" style={css("width: 36px; min-height: 36px; padding: 0; border-radius: 18px; border: 2px solid #c9b2aa; background: #ffffff; color: #3d3d3d; font: 700 15px 'Roboto', sans-serif; cursor: pointer")}>×</button>
+            </div>
+          ))}
+        </div>
+
+        <div style={css('display: flex; flex-direction: column; gap: 8px')}>
+          <div style={css(SECTION_HEAD)}>4 · Zitate</div>
+          <div style={css(HINT)}>{v.quoteCount} Jedes eingeschaltete Zitat wird eine eigene Slide, mit Porträt, wenn der Artikel eines hat.</div>
+          <div style={css('display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow: auto; padding-right: 4px')}>
+            {v.quotes.map((q) => (
+              <div key={q.authorId} style={css('display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: #ffffff')}>
+                <div className="clamp4" style={css('font-size: 13px; font-weight: 700; line-height: 1.35')}>{q.text}</div>
+                <label htmlFor={q.authorId} style={css('font-size: 12px; font-weight: 500')}>Wer spricht</label>
+                <input id={q.authorId} type="text" value={q.author} onChange={q.onAuthor} placeholder="Name, Funktion" style={css(`min-height: 34px; box-sizing: border-box; border: 2px solid ${q.authorBorder}; border-radius: 6px; padding: 0 8px; font: 400 13px 'Roboto', sans-serif`)} />
+                <div style={css('font-size: 12px; font-weight: 700; color: #c4004a')}>{q.authorHint}</div>
+                <div style={css('display: flex; flex-wrap: wrap; gap: 4px; align-items: center')}>
+                  <button type="button" className="btn" onClick={q.toggle} aria-pressed={q.usePressed} style={css(`min-height: 32px; padding: 0 8px; border-radius: 16px; border: 2px solid ${q.useBorder}; background: ${q.useBg}; color: ${q.useFg}; font: 500 12px 'Roboto', sans-serif; cursor: pointer`)}>{q.useLabel}</button>
+                  <span style={css('font-size: 12px; color: #3d3d3d; flex: 1')}>{q.photoInfo}</span>
+                  <button type="button" className="btn" onClick={q.remove} aria-label="Zitat entfernen" title="Zitat entfernen" style={css("width: 32px; min-height: 32px; padding: 0; border-radius: 16px; border: 2px solid #c9b2aa; background: #ffffff; color: #3d3d3d; font: 700 14px 'Roboto', sans-serif; cursor: pointer")}>×</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          {st.canSample ? <button type="button" className="btn" onClick={() => this.findQuotesAi()} disabled={st.quoting} style={css(BTN_MAIN_SM)}>{st.quoting ? 'Claude sucht …' : 'Zitate im Text finden (Claude)'}</button> : null}
+          <button type="button" className="btn" onClick={v.onFindQuotesPlain} style={css(BTN_OUTLINE)}>Stellen in «» suchen ohne KI</button>
+          <div role="status" style={css(STATUS)}>{st.quoteStatus}</div>
+        </div>
+
+        <div style={css('display: flex; flex-direction: column; gap: 12px')}>
+          <div style={css(SECTION_HEAD)}>5 · Gestaltung</div>
+          <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 8px')}>
+            {v.formats.map((f) => (
+              <button key={f.name} type="button" className="btn" onClick={f.pick} aria-pressed={f.pressed} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: ${f.bg}; color: ${f.fg}; font: 500 14px 'Roboto', sans-serif; cursor: pointer`)}>{f.name}</button>
+            ))}
+          </div>
+          <div style={css('display: flex; flex-direction: column; gap: 4px')}>
+            <div style={css('display: flex; justify-content: space-between; font-size: 14px; font-weight: 500')}><label htmlFor="sc-cell">Rasterweite</label><span>{st.cell}</span></div>
+            <input id="sc-cell" type="range" min="3" max="14" step="0.5" value={st.cell} onChange={(e) => this.setState({ cell: Number(e.target.value) })} />
+          </div>
+          <div style={css('display: flex; flex-direction: column; gap: 4px')}>
+            <div style={css('display: flex; justify-content: space-between; font-size: 14px; font-weight: 500')}><label htmlFor="sc-bright">Helligkeit</label><span>{(st.bright > 0 ? '+' : '') + st.bright}</span></div>
+            <input id="sc-bright" type="range" min="-50" max="50" step="1" value={st.bright} onChange={(e) => this.setState({ bright: Number(e.target.value) })} />
+          </div>
+          <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+            <div style={css('font-size: 14px; font-weight: 500')}>Farben: {v.comboName}</div>
+            <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+              {v.combos.map((c) => (
+                <button key={c.name} type="button" className="btn" onClick={c.pick} aria-label={c.name} title={c.name} aria-pressed={c.pressed} style={css(`display: flex; width: 40px; height: 38px; padding: 0; border-radius: 8px; overflow: hidden; cursor: pointer; border: 3px solid ${c.border}; background: ${c.c3}`)}>
+                  <span style={css(`flex: 1; background: ${c.c1}`)} />
+                  <span style={css(`flex: 1; background: ${c.c2}`)} />
+                  <span style={css(`flex: 1; background: ${c.c3}`)} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <div style={css('display: flex; flex-direction: column; gap: 8px')}>
+            <button type="button" className="btn" onClick={() => this.setState({ logoOn: !st.logoOn })} aria-pressed={st.logoOn} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #1a1a1a; background: ${st.logoOn ? '#1a1a1a' : 'transparent'}; color: ${st.logoOn ? '#ffffff' : '#1a1a1a'}; font: 700 14px 'Roboto', sans-serif; cursor: pointer`)}>{st.logoOn ? '«b»-Logo eingeblendet ✓' : '«b»-Logo ausgeblendet'}</button>
+            {st.logoOn ? (
+              <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+                <div style={css('font-size: 13px; font-weight: 500')}>Ecke</div>
+                <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
+                  {v.logoPositions.map((lp) => (
+                    <button key={lp.name} type="button" className="btn" onClick={lp.pick} aria-pressed={lp.pressed} style={css(`min-height: 36px; border-radius: 8px; border: 2px solid #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer; background: ${lp.bg}; color: ${lp.fg}`)}>{lp.name}</button>
+                  ))}
+                </div>
+                <div style={css('font-size: 13px; font-weight: 500')}>Auf welchen Slides</div>
+                <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+                  {v.logoWheres.map((lw) => (
+                    <button key={lw.name} type="button" className="btn" onClick={lw.pick} aria-pressed={lw.pressed} style={css(`min-height: 36px; border-radius: 8px; border: 2px solid #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer; padding: 0 10px; background: ${lw.bg}; color: ${lw.fg}`)}>{lw.name}</button>
+                  ))}
+                </div>
+                <div style={css('font-size: 13px; font-weight: 500')}>Farbe</div>
+                <div style={css('display: flex; flex-wrap: wrap; gap: 8px')}>
+                  {v.logoColors.map((lc) => (
+                    <button key={lc.name} type="button" className="btn" onClick={lc.pick} aria-pressed={lc.pressed} aria-label={'Logo ' + lc.name} title={lc.name} style={css(`display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 3px solid ${lc.border}; background: ${lc.c}; color: ${lc.b}; font: 900 22px 'Roboto', sans-serif; cursor: pointer`)}>b</button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+          <button type="button" className="btn" onClick={() => this.setState({ seed: st.seed + 1 })} style={css("min-height: 40px; border-radius: 8px; border: 2px solid #FF0D63; background: #FF0D63; color: #ffffff; font: 700 14px 'Roboto', sans-serif; cursor: pointer")}>Raster neu würfeln</button>
+        </div>
+      </>
+    )
+  }
+
+  renderDeck(): ReactNode {
+    const v = this.vals()
+    const st = this.state
+    return (
+      <>
+        <div style={css('display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between')}>
+          <div style={css('display: flex; flex-direction: column; gap: 2px')}>
+            <div style={css('font-size: 22px; font-weight: 900')}>{v.deckTitle}</div>
+            <div style={css('font-size: 14px; color: #3d3d3d')}>{v.deckInfo}</div>
+          </div>
+          <button type="button" className="btn" onClick={v.saveAll} style={css("min-height: 44px; padding: 0 18px; border-radius: 8px; border: 2px solid #770A6A; background: #770A6A; color: #ffffff; font: 700 15px 'Roboto', sans-serif; cursor: pointer")}>Alle Slides als PNG speichern</button>
+        </div>
+        <div role="status" style={css('font-size: 13px; color: #3d3d3d')}>{st.saveStatus}</div>
+        <div style={css('display: flex; gap: 20px; overflow-x: auto; padding-bottom: 12px; scroll-snap-type: x mandatory')}>
+          {v.slides.map((s) => (
+            <div key={s.key} style={css('flex: 0 0 300px; display: flex; flex-direction: column; gap: 8px; scroll-snap-align: start')}>
+              <canvas ref={s.ref} role="img" aria-label={s.aria} style={css(`display: block; width: 300px; aspect-ratio: ${s.ratio}; border-radius: 6px; background: #f5f5f5; box-shadow: 0 1px 4px rgba(0,0,0,0.15)`)} />
+              <div style={css('display: flex; justify-content: space-between; align-items: center; gap: 8px')}>
+                <span style={css('font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #770A6A')}>{s.label}</span>
+                <button type="button" className="btn" onClick={s.save} style={css("min-height: 32px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 12px 'Roboto', sans-serif; cursor: pointer")}>PNG</button>
+              </div>
+              {s.editable ? <button type="button" className="btn" onClick={s.openEdit} aria-pressed={s.editPressed} style={css(`min-height: 36px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: ${s.editBg}; color: ${s.editFg}; font: 700 13px 'Roboto', sans-serif; cursor: pointer`)}>{s.editLabel}</button> : null}
+              <textarea value={s.text} onChange={s.onText} rows={4} aria-label={s.textAria} style={css("resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 8px; font: 400 13px/1.4 'Roboto', sans-serif")} />
+            </div>
+          ))}
+        </div>
+
+        {v.es ? this.renderEditor(v) : null}
+
+        <div style={css('display: flex; gap: 8px; flex-wrap: wrap')}>
+          <button type="button" className="btn" onClick={v.addSlide} style={css("min-height: 40px; padding: 0 14px; border-radius: 8px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 14px 'Roboto', sans-serif; cursor: pointer")}>Textslide hinzufügen</button>
+          <button type="button" className="btn" onClick={v.removeSlide} style={css("min-height: 40px; padding: 0 14px; border-radius: 8px; border: 2px solid #c9b2aa; background: transparent; color: #3d3d3d; font: 500 14px 'Roboto', sans-serif; cursor: pointer")}>Letzte Textslide entfernen</button>
+        </div>
+
+        <div style={css('display: flex; flex-direction: column; gap: 8px; background: #f7f3f1; border-radius: 12px; padding: 20px')}>
+          <div style={css('display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap')}>
+            <label htmlFor="sc-caption" style={css(SECTION_HEAD)}>Caption für den Post</label>
+            <button type="button" className="btn" onClick={v.copyCaption} style={css("min-height: 36px; padding: 0 12px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>{st.copied ? 'Kopiert' : 'Caption mit Bildnachweis kopieren'}</button>
+          </div>
+          <textarea id="sc-caption" ref={(el) => { this.captionEl = el }} value={v.caption} onChange={v.onCaption} rows={6} style={css("resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 10px; font: 400 14px/1.5 'Roboto', sans-serif")} />
+          <div style={css('font-size: 13px; line-height: 1.4')}><strong>Bildnachweis</strong>, wird beim Kopieren angehängt: {v.credits}</div>
+        </div>
+      </>
+    )
+  }
+
+  renderEditor(v): ReactNode {
+    const smallBtn = (on) => css(`min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer; background: ${on ? '#770A6A' : '#ffffff'}; color: ${on ? '#ffffff' : '#770A6A'}`)
+    const slider = (id, label, valueLabel, min, max, step, value, onChange) => (
+      <div style={css('display: flex; flex-direction: column; gap: 2px')}>
+        <div style={css('display: flex; justify-content: space-between; font-size: 14px; font-weight: 500')}><label htmlFor={id}>{label}</label><span>{valueLabel}</span></div>
+        <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={onChange} />
+      </div>
+    )
+    return (
+      <section ref={(el) => { this.editorEl = el }} onKeyDown={(e) => { if (e.key === 'Escape') this.setState({ editKey: null }) }} aria-label="Slide bearbeiten" style={css('display: flex; flex-direction: column; gap: 16px; border: 3px solid #FF0D63; border-radius: 12px; padding: 20px; scroll-margin-top: 16px')}>
+        <div style={css('display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap')}>
+          <h2 style={css('margin: 0; font-size: 22px; font-weight: 900')}>{v.editTitle} bearbeiten</h2>
+          <div style={css('display: flex; gap: 8px')}>
+            <button type="button" className="btn" onClick={v.resetSlide} style={css("min-height: 36px; padding: 0 12px; border-radius: 6px; font: 500 13px 'Roboto', sans-serif; cursor: pointer; border: 2px solid #c9b2aa; background: #ffffff; color: #3d3d3d")}>Automatik wiederherstellen</button>
+            <button type="button" className="btn" onClick={() => this.setState({ editKey: null })} style={css("min-height: 36px; padding: 0 12px; border-radius: 6px; font: 700 13px 'Roboto', sans-serif; cursor: pointer; border: 2px solid #770A6A; background: #770A6A; color: #ffffff")}>Fertig</button>
+          </div>
+        </div>
+        <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+          <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Foto für diese Slide</div>
+          <div style={css('display: flex; flex-wrap: wrap; gap: 8px')}>
+            {v.editPhotos.map((ep) => (
+              <button key={ep.name} type="button" className="btn" onClick={ep.pick} aria-pressed={ep.pressed} aria-label={ep.name} title={ep.name} style={css(`padding: 0; border-radius: 6px; border: 3px solid ${ep.border}; background: #ffffff; cursor: pointer; overflow: hidden; display: flex; flex-direction: column`)}>
+                <img src={ep.img} alt="" style={css('display: block; width: 96px; height: 64px; object-fit: cover')} />
+                <span style={css("font: 500 12px 'Roboto', sans-serif; padding: 2px 0; color: #1a1a1a")}>{ep.name}</span>
+              </button>
+            ))}
+            {v.textOnlyShow ? <button type="button" className="btn" onClick={v.setTextOnly} aria-pressed={v.textOnlyPressed} style={css(`width: 102px; min-height: 88px; border-radius: 6px; border: 3px solid ${v.textOnlyBorder}; background: #770A6A; color: #FDDDD2; font: 700 13px 'Roboto', sans-serif; cursor: pointer`)}>Nur Text</button> : null}
+          </div>
+        </div>
+        {v.editTextNote ? <div style={css('font-size: 14px; line-height: 1.5; color: #3d3d3d')}>{v.editTextNote}</div> : null}
+        {v.editImg ? (
+          <div style={css('display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start')}>
+            <div style={css('flex: 3 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 6px')}>
+              <canvas ref={v.editSrcRef} role="img" aria-label="Ganzes Foto mit Slide-Ausschnitt und markierten Bereichen" style={css('display: block; width: 100%; height: auto; border-radius: 6px; cursor: crosshair; touch-action: none; background: #f2ebe8')} />
+              <div style={css('font-size: 13px; line-height: 1.4; color: #3d3d3d')}>Rechteck aufziehen: neuer Ausschnitt, der gerastert wird. Liegt er ausserhalb des gestrichelten Rahmens, rückt der Bildausschnitt der Slide mit. Kurz klicken: Die Slide zeigt diese Stelle.</div>
+            </div>
+            <div style={css('flex: 2 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 14px')}>
+              {v.textStyleShow ? (
+                <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+                  <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Text</div>
+                  <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
+                    {v.textModes.map((tm) => <button key={tm.name} type="button" className="btn" onClick={tm.pick} aria-pressed={tm.on} style={smallBtn(tm.on)}>{tm.name}</button>)}
+                  </div>
+                  {v.textPosShow ? (
+                    <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
+                      {v.textPositions.map((tp) => <button key={tp.name} type="button" className="btn" onClick={tp.pick} aria-pressed={tp.on} style={smallBtn(tp.on)}>{tp.name}</button>)}
+                    </div>
+                  ) : null}
+                  {v.textColorShow ? (
+                    <div style={css('display: flex; flex-wrap: wrap; gap: 8px; align-items: center')}>
+                      <span style={css('font-size: 13px; font-weight: 500')}>Textfarbe</span>
+                      {v.textColors.map((tcl) => <button key={tcl.name} type="button" className="btn" onClick={tcl.pick} aria-pressed={tcl.pressed} aria-label={'Textfarbe ' + tcl.name} title={tcl.name} style={css(`width: 40px; height: 40px; padding: 0; border-radius: 8px; border: 3px solid ${tcl.border}; background: #8a8a8a; color: ${tcl.v}; font: 900 20px 'Roboto', sans-serif; cursor: pointer`)}>A</button>)}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+                <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Raster</div>
+                <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
+                  {v.editModes.map((m) => <button key={m.name} type="button" className="btn" onClick={m.pick} aria-pressed={m.on} title={m.hint} style={smallBtn(m.on)}>{m.name}</button>)}
+                </div>
+              </div>
+              <div style={css('display: flex; flex-direction: column; gap: 8px; background: #f7f3f1; border-radius: 8px; padding: 12px')}>
+                <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Rasterung dieser Slide</div>
+                <div style={css('font-size: 12px; color: #3d3d3d')}>{v.rasterOwn}</div>
+                {slider('sc-scell', 'Rasterweite', v.sCell, 3, 14, 0.5, v.sCell, v.onSCell)}
+                {slider('sc-sbright', 'Helligkeit', v.sBrightLabel, -50, 50, 1, v.sBright, v.onSBright)}
+                {slider('sc-scoarse', 'Grobraster', v.sCoarseLabel, 2.5, 8, 0.5, v.sCoarse, v.onSCoarse)}
+                {v.sZoomShow ? slider('sc-szoom', 'Lupe vergrössert', v.sZoomLabel, 1.4, 4, 0.1, v.sZoom, v.onSZoom) : null}
+                {v.sBandShow ? <button type="button" className="btn" onClick={v.toggleSBand} aria-pressed={v.sBandPressed} style={css("min-height: 36px; padding: 0 12px; border-radius: 6px; font: 500 13px 'Roboto', sans-serif; cursor: pointer; border: 2px solid #770A6A; background: #ffffff; color: #770A6A")}>{v.sBandLabel}</button> : null}
+                <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+                  <button type="button" className="btn" onClick={v.rerollSlide} style={css("min-height: 36px; padding: 0 12px; border-radius: 6px; font: 700 13px 'Roboto', sans-serif; cursor: pointer; border: 2px solid #FF0D63; background: #FF0D63; color: #ffffff")}>Neu würfeln</button>
+                  <button type="button" className="btn" onClick={v.resetRaster} style={css("min-height: 36px; padding: 0 12px; border-radius: 6px; font: 500 13px 'Roboto', sans-serif; cursor: pointer; border: 2px solid #c9b2aa; background: #ffffff; color: #3d3d3d")}>Wie alle Slides</button>
+                </div>
+              </div>
+              <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+                <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Ausschnitte, die gerastert werden</div>
+                <div style={css(HINT)}>Antippen schaltet sie für diese Slide an oder aus. Der erste aktive Ausschnitt kommt in die Lupe.</div>
+                {v.editChips.map((ec, k) => (
+                  <div key={k} style={css('display: flex; gap: 6px')}>
+                    <button type="button" className="btn" onClick={ec.toggle} aria-pressed={ec.pressed} style={css(`flex: 1; min-height: 36px; padding: 0 10px; text-align: left; border-radius: 18px; border: 2px solid ${ec.color}; background: ${ec.bg}; color: ${ec.fg}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)}>{ec.text}</button>
+                    <button type="button" className="btn" onClick={ec.up} aria-label="Nach vorne" title="Nach vorne" style={css("width: 36px; min-height: 36px; padding: 0; border-radius: 18px; border: 2px solid #770A6A; background: #ffffff; color: #770A6A; font: 700 15px 'Roboto', sans-serif; cursor: pointer")}>↑</button>
+                    <button type="button" className="btn" onClick={ec.remove} aria-label="Ausschnitt entfernen" title="Entfernen" style={css("width: 36px; min-height: 36px; padding: 0; border-radius: 18px; border: 2px solid #c9b2aa; background: #ffffff; color: #3d3d3d; font: 700 15px 'Roboto', sans-serif; cursor: pointer")}>×</button>
+                  </div>
+                ))}
+                {v.editNoRegions ? <div style={css('font-size: 13px; color: #3d3d3d')}>{v.editNoRegions}</div> : null}
+                <button type="button" className="btn" onClick={v.takeMotifs} style={css("min-height: 36px; padding: 0 12px; border-radius: 6px; font: 500 13px 'Roboto', sans-serif; cursor: pointer; border: 2px solid #770A6A; background: transparent; color: #770A6A")}>Erkannte Motive des Fotos übernehmen</button>
+              </div>
+              <div style={css('display: flex; flex-direction: column; gap: 4px')}>
+                <div style={css('display: flex; justify-content: space-between; font-size: 14px; font-weight: 500')}><label htmlFor="sc-zoom">Bildausschnitt: Zoom</label><span>{v.zoomLabel}</span></div>
+                <input id="sc-zoom" type="range" min="1" max="4" step="0.1" value={v.zoom} onChange={v.onZoom} />
+                <label htmlFor="sc-posx" style={css('font-size: 14px; font-weight: 500')}>Horizontal</label>
+                <input id="sc-posx" type="range" min="0" max="100" step="1" value={v.posX} onChange={v.onPosX} />
+                <label htmlFor="sc-posy" style={css('font-size: 14px; font-weight: 500')}>Vertikal</label>
+                <input id="sc-posy" type="range" min="0" max="100" step="1" value={v.posY} onChange={v.onPosY} />
+              </div>
+              <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+                <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Vorschau</div>
+                <div style={css('font-size: 12px; color: #3d3d3d')}>Auch hier kannst du einen Ausschnitt aufziehen.</div>
+                <canvas ref={v.editPrevRef} role="img" aria-label="Vorschau der Slide, hier lässt sich ebenfalls ein Ausschnitt aufziehen" style={css(`display: block; cursor: crosshair; touch-action: none; width: 100%; max-width: 320px; aspect-ratio: ${v.editRatio}; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.15)`)} />
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </section>
+    )
+  }
+
+  // View values for the controls, the slide strip and the editor (the prototype's renderVals).
+  vals() {
+    const self = this, st = this.state, d = this.deck(), it = this.art(), plan = this.plan(), f = this.fmt()
+    const match = COMBOS.filter((c) => c.c[0] === st.ink1 && c.c[1] === st.ink2 && c.c[2] === st.paper)[0]
+    const kinds = { cover: 'Titel', detail: 'Bild-Detail', foto: 'Foto', text: 'Text', zitat: 'Zitat', end: 'Schluss' }
+    const ep = d.photos[d.editPhoto]
+    const credits = creditLine(plan.filter((s) => s.photoObj).map((s) => s.photoObj.credit))
+    const missing = d.photos.some((p) => p.use && !String(p.credit || '').trim())
+    const srcName = { claude: 'von Claude', lead: 'aus dem Lead', eigen: 'eigene' }
+    const es = this.editSlide(plan)
+    const spec = es && es.s.spec
+    const pressedBtn = (on) => ({ on, pressed: on, bg: on ? '#770A6A' : 'transparent', fg: on ? '#ffffff' : '#770A6A' })
+    return {
+      es,
+      bodyText: d.body,
+      onBody: (e) => self.setDeck({ body: e.target.value }),
+      onFallback: () => {
+        const src = it.lead || d.body.slice(0, 600)
+        if (!src) { self.setState({ genStatus: 'Füge zuerst den Artikeltext ein.' }); return }
+        self.setDeck({ texts: splitLead(src), pick: {}, cfg: d.cfg && d.cfg.cover ? { cover: d.cfg.cover } : {}, caption: fallbackCaption({ title: d.cover, lead: it.lead || splitLead(src)[0] || '', pre: it.pre }), source: 'lead' }, { genStatus: 'Slides aus dem ' + (it.lead ? 'Lead' : 'Artikeltext') + ' erstellt, ohne KI.' })
+      },
+      quotes: d.quotes.map((q, k) => {
+        const hasAuthor = !!String(q.author || '').trim()
+        return {
+          text: q.text, author: q.author, authorId: 'sc-qa-' + k,
+          onAuthor: (e) => self.setQuote(k, { author: e.target.value }),
+          authorBorder: hasAuthor ? '#c9b2aa' : '#FF0D63', authorHint: hasAuthor ? '' : 'Wer spricht? Bitte eintragen.',
+          photoInfo: q.photo >= 0 && d.photos[q.photo] ? 'Mit Foto ' + (q.photo + 1) : 'Ohne Foto',
+          useLabel: q.on ? 'In Slides ✓' : 'Nicht in Slides', usePressed: q.on, useBg: q.on ? '#FF0D63' : 'transparent', useFg: q.on ? '#ffffff' : '#3d3d3d', useBorder: q.on ? '#FF0D63' : '#c9b2aa',
+          toggle: () => self.setQuote(k, { on: !q.on }),
+          remove: () => {
+            const cfg = {}
+            for (const key in d.cfg) if (key.charAt(0) !== 'q') cfg[key] = d.cfg[key]
+            self.setDeck({ quotes: d.quotes.filter((x, j) => j !== k), cfg }, { editKey: null })
+          }
+        }
+      }),
+      quoteCount: d.quotes.length ? d.quotes.length + (d.quotes.length === 1 ? ' Zitat.' : ' Zitate.') : 'Noch keine Zitate.',
+      onFindQuotesPlain: () => {
+        if (!d.body) { self.setState({ quoteStatus: 'Füge zuerst den Artikeltext unter 2 ein.' }); return }
+        const have = d.quotes.map((q) => normText(q.text))
+        const found = findQuotes(d.body).filter((q) => !have.includes(normText(q.text))).map((q) => ({ ...q, photo: -1, on: false }))
+        self.setDeck({ quotes: d.quotes.concat(found) }, { quoteStatus: found.length ? found.length + ' Stellen in «» gefunden, vorerst nicht in den Slides. Trage ein, wer spricht, und schalte sie ein.' : 'Keine weiteren Stellen in «» gefunden.' })
+      },
+      photos: d.photos.map((p, j) => {
+        const isCover = d.coverPhoto === j, isEdit = d.editPhoto === j, hasCredit = !!String(p.credit || '').trim()
+        return {
+          img: p.img, caption: p.caption || 'Ohne Bildlegende', num: 'Foto ' + (j + 1) + (p.portrait ? ' · Porträt' : ''), creditId: 'sc-credit-' + j,
+          credit: p.credit, onCredit: (e) => self.setPhoto(j, { credit: e.target.value }),
+          creditBorder: hasCredit ? '#c9b2aa' : '#FF0D63', creditHint: hasCredit ? '' : 'Credit fehlt. Ohne Credit nicht posten.',
+          border: isEdit ? '#FF0D63' : '#ffffff',
+          coverLabel: isCover ? 'Titelbild ✓' : 'Als Titelbild', coverBg: isCover ? '#770A6A' : 'transparent', coverFg: isCover ? '#ffffff' : '#770A6A', coverPressed: isCover,
+          setCover: () => self.setDeck({ coverPhoto: j, editPhoto: j }),
+          useLabel: p.use ? 'In Slides ✓' : 'Nicht in Slides', usePressed: p.use, useBg: p.use ? '#FF0D63' : 'transparent', useFg: p.use ? '#ffffff' : '#3d3d3d', useBorder: p.use ? '#FF0D63' : '#c9b2aa',
+          toggleUse: () => self.setPhoto(j, { use: !p.use }),
+          editLabel: isEdit ? 'Motive: hier' : 'Motive bearbeiten', editPressed: isEdit,
+          setEdit: () => self.setDeck({ editPhoto: j }, { detectStatus: '' }),
+          remove: () => {
+            const ph = d.photos.filter((q, k) => k !== j)
+            const fix = (v) => (v === j ? 0 : v > j ? v - 1 : v)
+            const pick = {}
+            for (const k in d.pick) { const v = d.pick[k]; if (v === j) continue; pick[k] = typeof v === 'number' ? fix(v) : v }
+            self.setDeck({ photos: ph, coverPhoto: Math.min(fix(d.coverPhoto), Math.max(0, ph.length - 1)), editPhoto: Math.min(fix(d.editPhoto), Math.max(0, ph.length - 1)), pick, cfg: {}, quotes: d.quotes.map((q) => ({ ...q, photo: q.photo === j ? -1 : q.photo > j ? q.photo - 1 : q.photo })) }, { editKey: null })
+          }
+        }
+      }),
+      photoCount: d.photos.length ? d.photos.length + (d.photos.length === 1 ? ' Foto' : ' Fotos') + ' aus dem Artikel, mit den Credits aus dem CMS.' : 'Noch keine Fotos. Lade Fotos hoch.',
+      creditWarn: missing ? 'Mindestens einem Foto fehlt der Credit. Die Slide zeigt dann «Credit fehlt» in Pink.' : '',
+      onUpload: (e) => {
+        const files = Array.prototype.slice.call(e.target.files || []).filter((fl) => /^image\//.test(fl.type))
+        if (!files.length) return
+        const add = files.map((fl) => { const u = URL.createObjectURL(fl); self.loadImg(u); return { img: u, credit: '', caption: fl.name, full: true, use: true, regions: [] } })
+        const ph = d.photos.concat(add)
+        self.setDeck({ photos: ph, editPhoto: ph.length - 1 }, { detectStatus: add.length + (add.length === 1 ? ' Foto' : ' Fotos') + ' hinzugefügt. Trage jetzt den Credit ein.' })
+        e.target.value = ''
+      },
+      editName: ep ? 'Foto ' + (d.editPhoto + 1) + (d.editPhoto === d.coverPhoto ? ' (Titelbild)' : '') : 'kein Foto',
+      hasEditPhoto: !!ep,
+      onSalient: () => {
+        const cv = self.editCanvas(600)
+        if (!cv) return
+        let found
+        try {
+          found = findSalient(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), cv.width, cv.height).map((r) => ({ on: true, ...r }))
+        } catch {
+          self.setState({ detectStatus: 'Dieses Foto lässt sich nicht auswerten.' })
+          return
+        }
+        const keep = ep.regions.filter((r) => r.kind === 'gesicht')
+        self.setPhoto(d.editPhoto, { regions: keep.concat(found) }, { detectStatus: found.length + ' Ausschnitte nach Kontrast und Farbe gefunden.' })
+      },
+      regionChips: (ep ? ep.regions : []).map((r, k) => {
+        const col = r.kind === 'gesicht' ? '#FF0D63' : '#770A6A', regs = ep.regions
+        return {
+          text: r.label || (r.kind === 'gesicht' ? 'Gesicht ' : 'Motiv ') + (k + 1),
+          color: col, bg: r.on ? col : 'transparent', fg: r.on ? '#ffffff' : col, pressed: r.on,
+          toggle: () => self.setPhoto(d.editPhoto, { regions: regs.map((q, j) => (j === k ? { ...q, on: !q.on } : q)) }),
+          up: () => { if (k === 0) return; const l = regs.slice(); const t = l[k - 1]; l[k - 1] = l[k]; l[k] = t; self.setPhoto(d.editPhoto, { regions: l }) },
+          remove: () => self.setPhoto(d.editPhoto, { regions: regs.filter((q, j) => j !== k) })
+        }
+      }),
+      formats: FORMATS.map((fm) => ({ name: fm.name, ...pressedBtn(st.format === fm.id), pick: () => self.setState({ format: fm.id }) })),
+      comboName: match ? match.name : 'eigene',
+      combos: COMBOS.map((c) => {
+        const on = match === c
+        return { name: c.name, c1: c.c[0], c2: c.c[1], c3: c.c[2], border: on ? '#FF0D63' : '#c9b2aa', pressed: on, pick: () => self.setState({ ink1: c.c[0], ink2: c.c[1], paper: c.c[2] }) }
+      }),
+      logoPositions: LOGO_POS.map((o) => ({ name: o.name, ...pressedBtn(st.logoPos === o.id), pick: () => self.setState({ logoPos: o.id }) })),
+      logoWheres: LOGO_WHERE.map((o) => ({ name: o.name, ...pressedBtn(st.logoWhere === o.id), pick: () => self.setState({ logoWhere: o.id }) })),
+      logoColors: LOGO_COLORS.map((o) => {
+        const on = st.logoColor === o.id, col = (v) => (v === 'ink1' ? st.ink1 : v === 'ink2' ? st.ink2 : v === 'paper' ? st.paper : v)
+        return { name: o.name, c: col(o.circle), b: col(o.b), border: on ? '#FF0D63' : '#c9b2aa', pressed: on, pick: () => self.setState({ logoColor: o.id }) }
+      }),
+      deckTitle: d.cover,
+      deckInfo: plan.length + ' Slides · ' + f.name + ' · ' + f.w + ' × ' + f.h + ' px · Texte ' + (srcName[d.source] || ''),
+      saveAll: () => {
+        let i = 0
+        const total = plan.length
+        self.setState({ saveStatus: 'Speichere ' + total + ' Slides …' })
+        const next = () => {
+          if (i >= total) { self.setState({ saveStatus: total + ' Slides gespeichert. Erlaubt der Browser mehrere Downloads nicht, speichere die Slides einzeln mit «PNG».' }); return }
+          self.saveCanvas(i++).then(next)
+        }
+        next()
+      },
+      editSrcRef: (el) => { self.editSrcEl = el; if (el) { self.bindEditDrag(el); el.dataset.key = ''; self.schedule() } },
+      editPrevRef: (el) => { self.editPrevEl = el; if (el) { self.bindEditDrag(el, true); el.dataset.key = ''; self.schedule() } },
+      editTitle: es ? 'Slide ' + (es.i + 1) + ' · ' + kinds[es.s.kind] : '',
+      editRatio: f.w + ' / ' + f.h,
+      editImg: !!spec,
+      editTextNote: !es || spec ? '' : !d.photos.length ? 'Dieser Artikel hat noch keine Fotos. Lade unter 3 Fotos hoch.' : es.s.kind === 'zitat' ? 'Dieses Zitat steht ohne Foto auf Farbe. Wähle oben ein Porträt oder Foto, dann erscheint es gerastert über dem Zitat.' : 'Diese Slide zeigt nur Text mit einem Bildstreifen. Wähle oben ein Foto, dann kannst du Ausschnitt und Raster einstellen.',
+      editPhotos: (es ? d.photos : []).map((p, j) => {
+        const on = es.s.photo === j && es.s.kind !== 'text' && !(es.s.kind === 'zitat' && es.s.photo < 0)
+        return {
+          img: p.img, name: 'Foto ' + (j + 1), border: on ? '#FF0D63' : '#c9b2aa', pressed: on,
+          pick: () => {
+            if (es.s.kind === 'cover') { self.setDeck({ coverPhoto: j }); return }
+            if (es.s.kind === 'zitat') { self.setQuote(es.s.qi, { photo: j }); return }
+            const pick = { ...d.pick }; pick[es.s.field] = j; self.setDeck({ pick })
+          }
+        }
+      }),
+      textOnlyShow: !!es && es.s.kind !== 'cover',
+      textOnlyBorder: es && (es.s.kind === 'text' || (es.s.kind === 'zitat' && es.s.photo < 0)) ? '#FF0D63' : '#c9b2aa',
+      textOnlyPressed: !!(es && (es.s.kind === 'text' || (es.s.kind === 'zitat' && es.s.photo < 0))),
+      setTextOnly: () => {
+        if (es.s.kind === 'zitat') { self.setQuote(es.s.qi, { photo: -1 }); return }
+        const pick = { ...d.pick }; pick[es.s.field] = 'none'; self.setDeck({ pick })
+      },
+      textStyleShow: !!(spec && es.s.kind !== 'zitat'),
+      textModes: [['balken', 'Mit Balken'], ['frei', 'Direkt aufs Bild']].map((m) => {
+        const cur = es && es.s.tstyle && es.s.tstyle.mode === 'frei' ? 'frei' : 'balken'
+        return { name: m[1], on: cur === m[0], pick: () => self.setTStyle({ mode: m[0] }) }
+      }),
+      textPosShow: !(es && es.s.kind === 'cover' && !(es.s.tstyle && es.s.tstyle.mode === 'frei')),
+      textPositions: [['unten', 'Unten'], ['oben', 'Oben']].map((m) => {
+        const cur = es && es.s.tstyle && es.s.tstyle.pos === 'oben' ? 'oben' : 'unten'
+        return { name: m[1], on: cur === m[0], pick: () => self.setTStyle({ pos: m[0] }) }
+      }),
+      textColorShow: !!(es && es.s.tstyle && es.s.tstyle.mode === 'frei'),
+      textColors: TEXT_COLORS.map((c) => {
+        const cur = (es && es.s.tstyle && es.s.tstyle.color) || 'weiss', on = cur === c.id
+        const v = c.v === 'paper' ? st.paper : c.v === 'ink1' ? st.ink1 : c.v === 'ink2' ? st.ink2 : c.v
+        return { name: c.name, v, border: on ? '#FF0D63' : '#c9b2aa', pressed: on, pick: () => self.setTStyle({ color: c.id }) }
+      }),
+      rasterOwn: spec && (spec.cell != null || spec.bright != null || spec.coarse || spec.lzoom || spec.band === false || spec.seedOff) ? 'Diese Slide hat eigene Rasterwerte.' : 'Diese Slide folgt den Werten unter 5 · Gestaltung.',
+      sCell: spec && spec.cell != null ? spec.cell : st.cell,
+      onSCell: (e) => self.updSlide({ cell: Number(e.target.value) }),
+      sBright: spec && spec.bright != null ? spec.bright : st.bright,
+      sBrightLabel: ((b) => (b > 0 ? '+' : '') + b)(spec && spec.bright != null ? spec.bright : st.bright),
+      onSBright: (e) => self.updSlide({ bright: Number(e.target.value) }),
+      sCoarse: spec && spec.coarse ? spec.coarse : 4.5,
+      sCoarseLabel: spec && spec.coarse ? String(spec.coarse).replace('.', ',') + '×' : 'zufällig',
+      onSCoarse: (e) => self.updSlide({ coarse: Number(e.target.value) }),
+      sZoomShow: !!(spec && spec.mode === 'lupe'),
+      sZoom: spec && spec.lzoom ? spec.lzoom : 2.2,
+      sZoomLabel: spec && spec.lzoom ? String(spec.lzoom).replace('.', ',') + '×' : 'zufällig',
+      onSZoom: (e) => self.updSlide({ lzoom: Number(e.target.value) }),
+      sBandShow: !!(spec && (spec.mode === 'lupe' || spec.mode === 'collage')),
+      sBandLabel: spec && spec.band === false ? 'Moiré-Band: aus' : 'Moiré-Band: an',
+      sBandPressed: !(spec && spec.band === false),
+      toggleSBand: () => self.updSlide({ band: spec.band === false }),
+      rerollSlide: () => self.updSlide({ seedOff: (spec.seedOff || 0) + 1 }),
+      resetRaster: () => self.updSlide({ cell: null, bright: null, coarse: null, lzoom: null, band: null, seedOff: 0 }),
+      editModes: [['lupe', 'Lupe', 'Ausschnitt 1 vergrössert im Fenster'], ['ort', 'Am Ort', 'Grobraster direkt über den Ausschnitten'], ['ganz', 'Ganze Slide', 'Grobraster über die ganze Slide'], ['collage', 'Collage', 'versetztes Bildfenster, ohne Ausschnitte']].map((m) => ({
+        name: m[1], hint: m[2], on: !!(spec && spec.mode === m[0]), pick: () => self.updSlide({ mode: m[0] })
+      })),
+      editChips: (spec ? spec.regions : []).map((r, k) => {
+        const col = r.kind === 'gesicht' ? '#FF0D63' : '#770A6A', regs = spec.regions
+        const firstOn = regs.findIndex((q) => q.on)
+        return {
+          text: k + 1 + ' · ' + (r.label || (r.kind === 'gesicht' ? 'Gesicht' : 'Motiv')) + (spec.mode === 'lupe' && k === firstOn ? ' (Lupe)' : ''),
+          color: col, bg: r.on ? col : 'transparent', fg: r.on ? '#ffffff' : col, pressed: r.on,
+          toggle: () => self.updSlide({ regions: regs.map((q, j) => (j === k ? { ...q, on: !q.on } : q)) }),
+          up: () => { if (k === 0) return; const l = regs.slice(); const t = l[k - 1]; l[k - 1] = l[k]; l[k] = t; self.updSlide({ regions: l }) },
+          remove: () => self.updSlide({ regions: regs.filter((q, j) => j !== k) })
+        }
+      }),
+      editNoRegions: spec && !spec.regions.length ? 'Noch keine Ausschnitte für diese Slide. Ziehe einen im Foto auf oder übernimm die erkannten Motive.' : '',
+      takeMotifs: () => {
+        const regs = self.onRegs(es.s.photoObj).map((r) => ({ ...r }))
+        self.updSlide({ regions: regs, mode: regs.length && spec.mode === 'collage' ? 'lupe' : spec.mode })
+      },
+      zoom: spec ? Math.round(10 / spec.hN) / 10 : 1,
+      zoomLabel: spec ? (Math.round(10 / spec.hN) / 10).toFixed(1).replace('.', ',') + '×' : '',
+      onZoom: (e) => self.updSlide({ hN: 1 / Number(e.target.value) }),
+      posX: spec ? Math.round(spec.cx * 100) : 50,
+      onPosX: (e) => self.updSlide({ cx: Number(e.target.value) / 100 }),
+      posY: spec ? Math.round(spec.cy * 100) : 50,
+      onPosY: (e) => self.updSlide({ cy: Number(e.target.value) / 100 }),
+      resetSlide: () => { const cfg = { ...d.cfg }, ts = { ...(d.tstyle || {}) }; delete cfg[st.editKey]; delete ts[st.editKey]; self.setDeck({ cfg, tstyle: ts }) },
+      slides: plan.map((s, i) => {
+        const isOpen = st.editKey === String(s.field)
+        return {
+          key: st.sel + ':' + i,
+          label: i + 1 + ' · ' + kinds[s.kind] + (s.kind === 'detail' && s.region && s.region.label ? ': ' + s.region.label : '') + (s.kind === 'foto' ? ' ' + (s.photo + 1) : '') + (s.kind === 'zitat' && s.author ? ': ' + s.author.split(',')[0] : '') + (s.custom || s.tstyle ? ' · angepasst' : ''),
+          aria: 'Slide ' + (i + 1) + ': ' + s.text, textAria: 'Text von Slide ' + (i + 1),
+          ratio: f.w + ' / ' + f.h, text: s.text,
+          editable: s.kind !== 'end',
+          editLabel: isOpen ? 'Wird bearbeitet' : 'Bild & Ausschnitte bearbeiten',
+          editBg: isOpen ? '#FF0D63' : '#ffffff', editFg: isOpen ? '#ffffff' : '#770A6A', editPressed: isOpen,
+          openEdit: () => {
+            self.setState({ editKey: isOpen ? null : String(s.field) })
+            if (!isOpen) setTimeout(() => { if (self.editorEl && self.editorEl.scrollIntoView) self.editorEl.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 60)
+          },
+          onText: (e) => {
+            const v = e.target.value, patch = {}
+            if (s.kind === 'zitat') { self.setQuote(s.qi, { text: v }); return }
+            if (s.field === 'cover') patch.cover = v
+            else if (s.field === 'end') patch.end = v
+            else { const t = d.texts.slice(); t[s.field] = v; patch.texts = t }
+            self.setDeck(patch)
+          },
+          save: () => self.saveCanvas(i),
+          ref: (el) => { self.slideEls[i] = el; if (el) self.schedule() }
+        }
+      }),
+      addSlide: () => self.setDeck({ texts: d.texts.concat(['Neue Slide: Text hier eingeben.']) }),
+      removeSlide: () => {
+        if (d.texts.length <= 1) return
+        const pick = { ...d.pick }, cfg = { ...d.cfg }
+        delete pick[d.texts.length - 1]; delete cfg[String(d.texts.length - 1)]
+        self.setDeck({ texts: d.texts.slice(0, -1), pick, cfg }, st.editKey === String(d.texts.length - 1) ? { editKey: null } : null)
+      },
+      caption: d.caption,
+      onCaption: (e) => self.setDeck({ caption: e.target.value }, { copied: false }),
+      credits: credits || 'Keine Fotos in den Slides.',
+      copyCaption: () => {
+        const full = d.caption + (credits && d.caption.indexOf(credits) < 0 ? '\n\n' + credits : '')
+        const done = () => self.setState({ copied: true })
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(full).then(done, () => { if (self.captionEl) self.captionEl.select() })
+        else if (self.captionEl) self.captionEl.select()
+      }
+    }
+  }
+}

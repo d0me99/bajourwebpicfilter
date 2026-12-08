@@ -22,6 +22,11 @@
     "entries": [
       {
         "type": "endpoint",
+        "name": "carousel",
+        "source": "src/endpoints/carousel/index.ts"
+      },
+      {
+        "type": "endpoint",
         "name": "notes-summary",
         "source": "src/endpoints/notes-summary/index.ts"
       },

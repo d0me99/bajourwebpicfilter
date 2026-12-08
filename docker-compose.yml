@@ -75,6 +75,10 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5}
 
+      # Public WePublish API of bajour.ch: the carousel reads articles, photos and
+      # credits from it (read-only).
+      WEPUBLISH_API_URL: ${WEPUBLISH_API_URL:-https://api-bajour.wepublish.cloud/v1}
+
       EXTENSIONS_PATH: ./extensions
       # Auto-reload watches the filesystem; pointless in an immutable image.
       EXTENSIONS_AUTO_RELOAD: 'false'

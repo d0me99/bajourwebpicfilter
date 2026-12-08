@@ -1,0 +1,300 @@
+// Reading articles from the public WePublish API that serves bajour.ch.
+//
+// This is the second outbound dependency besides the Claude API, added on purpose:
+// the carousel tool works on published Bajour articles, and their text, photos and
+// photo credits live in WePublish. Only public, read-only queries are sent.
+
+export const DEFAULT_WEPUBLISH_API = 'https://api-bajour.wepublish.cloud/v1'
+
+/** Widths the media server accepts; others are refused with "forbidden dimension". */
+const PHOTO_WIDTH = 1500
+const THUMB_WIDTH = 800
+
+export interface ArticleSummary {
+  slug: string
+  url: string
+  pre: string
+  title: string
+  img: string | null
+  /** Pictures in the article (lead image and image blocks). */
+  photos: number
+}
+
+export interface ArticlePhoto {
+  img: string
+  credit: string
+  caption: string
+  /** Portrait from a quote block: not used as a picture slide by default. */
+  portrait: boolean
+}
+
+export interface ArticleQuote {
+  text: string
+  author: string
+  /** Index into `photos`, or -1. */
+  photo: number
+}
+
+export interface Article {
+  slug: string
+  url: string
+  pre: string
+  title: string
+  lead: string
+  author: string
+  date: string
+  body: string
+  photos: ArticlePhoto[]
+  quotes: ArticleQuote[]
+}
+
+export const LIST_QUERY = `query List($take: Int) {
+  articles(take: $take, sort: PublishedAt, order: Descending) {
+    nodes {
+      slug url
+      latest {
+        preTitle title
+        image { transformURL(input: { width: ${THUMB_WIDTH} }) }
+        blocks {
+          __typename
+          ... on ImageBlock { image { transformURL(input: { width: ${THUMB_WIDTH} }) } }
+          ... on ImageGalleryBlock { images { image { transformURL(input: { width: ${THUMB_WIDTH} }) } } }
+        }
+      }
+    }
+  }
+}`
+
+export const ARTICLE_QUERY = `query Article($slug: String) {
+  article(slug: $slug) {
+    slug url
+    latest {
+      preTitle title lead publishedAt
+      authors { author { name } }
+      image { id source title description transformURL(input: { width: ${PHOTO_WIDTH} }) }
+      blocks {
+        __typename
+        ... on ImageBlock { caption image { id source title description transformURL(input: { width: ${PHOTO_WIDTH} }) } }
+        ... on ImageGalleryBlock { images { caption image { id source title description transformURL(input: { width: ${PHOTO_WIDTH} }) } } }
+        ... on QuoteBlock { quote author image { id source title description transformURL(input: { width: ${PHOTO_WIDTH} }) } }
+        ... on RichTextBlock { richText }
+      }
+    }
+  }
+}`
+
+/**
+ * The slug of a bajour.ch article link (`https://bajour.ch/a/<slug>`), or of a bare
+ * slug. Returns null for anything that is not one.
+ */
+export function slugFromLink(input: string): string | null {
+  const raw = String(input ?? '').trim()
+  if (raw === '') return null
+  if (/^[a-z0-9][a-z0-9-]{1,200}$/i.test(raw)) return raw.toLowerCase()
+
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return null
+  }
+  if (!/(^|\.)bajour\.ch$/i.test(url.hostname)) return null
+  const match = url.pathname.match(/^\/a\/([^/]+)\/?$/)
+  if (!match?.[1]) return null
+  const slug = decodeURIComponent(match[1]).toLowerCase()
+  return /^[a-z0-9][a-z0-9-]{1,200}$/.test(slug) ? slug : null
+}
+
+type Json = Record<string, unknown>
+
+function obj(value: unknown): Json | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : null
+}
+
+function str(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : []
+}
+
+/**
+ * Plain text of a rich-text value. Handles both formats WePublish has used: the
+ * ProseMirror/Tiptap document (`{ type: 'doc', content: [...] }`) and the older Slate
+ * array (`[{ type: 'paragraph', children: [...] }]`). Blocks are separated by a blank
+ * line, inline runs are joined as they are.
+ */
+export function richTextToPlain(value: unknown): string {
+  const walk = (node: unknown): string => {
+    if (Array.isArray(node)) return joinBlocks(node.map(walk))
+    const o = obj(node)
+    if (!o) return ''
+    if (typeof o['text'] === 'string') return o['text']
+    if (o['type'] === 'hardBreak') return '\n'
+    const children = list(o['content'] ?? o['children'])
+    const inline = children.some((c) => {
+      const co = obj(c)
+      return co !== null && (typeof co['text'] === 'string' || co['type'] === 'hardBreak' || co['type'] === 'link')
+    })
+    return inline ? children.map(walk).join('') : joinBlocks(children.map(walk))
+  }
+  const joinBlocks = (parts: string[]): string =>
+    parts
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .join('\n\n')
+  return walk(value).trim()
+}
+
+const DATE_FORMAT = new Intl.DateTimeFormat('de-CH', {
+  day: '2-digit',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'Europe/Zurich'
+})
+
+export function formatDate(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : DATE_FORMAT.format(date)
+}
+
+function photoOf(image: unknown, caption: string, portrait: boolean): ArticlePhoto | null {
+  const im = obj(image)
+  const img = im ? str(im['transformURL']) : ''
+  if (!im || img === '') return null
+  return {
+    img,
+    credit: str(im['source']),
+    caption: caption || str(im['description']) || str(im['title']),
+    portrait
+  }
+}
+
+export function normalizeSummaries(data: unknown): ArticleSummary[] {
+  const nodes = list(obj(obj(obj(data)?.['articles']))?.['nodes'])
+  const out: ArticleSummary[] = []
+  for (const node of nodes) {
+    const n = obj(node)
+    const latest = obj(n?.['latest'])
+    const slug = str(n?.['slug'])
+    if (!n || !latest || slug === '') continue
+    const urls: string[] = []
+    const add = (image: unknown): void => {
+      const u = str(obj(image)?.['transformURL'])
+      if (u !== '' && !urls.includes(u)) urls.push(u)
+    }
+    add(latest['image'])
+    for (const raw of list(latest['blocks'])) {
+      const b = obj(raw)
+      if (b?.['__typename'] === 'ImageBlock') add(b['image'])
+      if (b?.['__typename'] === 'ImageGalleryBlock') for (const e of list(b['images'])) add(obj(e)?.['image'])
+    }
+    const img = urls[0] ?? ''
+    out.push({
+      slug,
+      url: str(n['url']) || `https://bajour.ch/a/${slug}`,
+      pre: str(latest['preTitle']),
+      title: str(latest['title']),
+      img: img === '' ? null : img,
+      photos: urls.length
+    })
+  }
+  return out
+}
+
+/**
+ * The article as the carousel needs it: text, every photo with its credit (the
+ * lead image first, each picture once), and the quotes marked as quote blocks.
+ */
+export function normalizeArticle(data: unknown): Article | null {
+  const article = obj(obj(data)?.['article'])
+  const latest = obj(article?.['latest'])
+  if (!article || !latest) return null
+
+  const photos: ArticlePhoto[] = []
+  const seen = new Map<string, number>()
+  const addPhoto = (image: unknown, caption: string, portrait: boolean): number => {
+    const id = str(obj(image)?.['id'])
+    if (id !== '' && seen.has(id)) return seen.get(id) as number
+    const photo = photoOf(image, caption, portrait)
+    if (!photo) return -1
+    photos.push(photo)
+    if (id !== '') seen.set(id, photos.length - 1)
+    return photos.length - 1
+  }
+
+  const texts: string[] = []
+  const quotes: ArticleQuote[] = []
+  const blocks = list(latest['blocks'])
+
+  // The lead image comes first, with the caption of the image block that shows it.
+  const leadId = str(obj(latest['image'])?.['id'])
+  const leadBlock = blocks
+    .map(obj)
+    .find((b) => b?.['__typename'] === 'ImageBlock' && str(obj(b['image'])?.['id']) === leadId)
+  if (latest['image']) addPhoto(latest['image'], str(leadBlock?.['caption']), false)
+
+  for (const raw of blocks) {
+    const block = obj(raw)
+    if (!block) continue
+    switch (block['__typename']) {
+      case 'ImageBlock':
+        addPhoto(block['image'], str(block['caption']), false)
+        break
+      case 'ImageGalleryBlock':
+        for (const entry of list(block['images'])) {
+          const e = obj(entry)
+          if (e) addPhoto(e['image'], str(e['caption']), false)
+        }
+        break
+      case 'QuoteBlock': {
+        const text = str(block['quote'])
+        if (text === '') break
+        const photo = block['image'] ? addPhoto(block['image'], str(block['author']), true) : -1
+        quotes.push({ text: /^[«"„“]/.test(text) ? text : `«${text}»`, author: str(block['author']), photo })
+        break
+      }
+      case 'RichTextBlock': {
+        const text = richTextToPlain(block['richText'])
+        if (text !== '') texts.push(text)
+        break
+      }
+    }
+  }
+
+  const slug = str(article['slug'])
+  return {
+    slug,
+    url: str(article['url']) || `https://bajour.ch/a/${slug}`,
+    pre: str(latest['preTitle']),
+    title: str(latest['title']),
+    lead: str(latest['lead']),
+    author: list(latest['authors'])
+      .map((a) => str(obj(obj(a)?.['author'])?.['name']))
+      .filter(Boolean)
+      .join(', '),
+    date: formatDate(str(latest['publishedAt'])),
+    body: texts.join('\n\n'),
+    photos,
+    quotes
+  }
+}
+
+export type GraphQLFetch = (query: string, variables: Record<string, unknown>) => Promise<unknown>
+
+export function wepublishClient(endpoint: string, fetchImpl: typeof fetch = fetch): GraphQLFetch {
+  return async (query, variables) => {
+    const response = await fetchImpl(endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ query, variables }),
+      signal: AbortSignal.timeout(15000)
+    })
+    if (!response.ok) throw new Error(`WePublish answered ${response.status}`)
+    const payload = obj(await response.json())
+    // Partial errors (one picture with a refused size) still come with usable data.
+    if (!payload?.['data']) throw new Error(`WePublish returned no data: ${JSON.stringify(payload?.['errors'])}`)
+    return payload['data']
+  }
+}

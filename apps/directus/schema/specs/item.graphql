@@ -1,29 +1,29 @@
 type Query {
-  notes(filter: notes_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String): [notes!]!
-  notes_by_id(id: ID!, version: String): notes
-  notes_aggregated(groupBy: [String], filter: notes_filter, limit: Int, offset: Int, page: Int, search: String, sort: [String]): [notes_aggregated!]!
-  notes_by_version(version: String!, id: ID!): version_notes
   directus_sync_id_map(filter: directus_sync_id_map_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String): [directus_sync_id_map!]!
   directus_sync_id_map_by_id(id: ID!, version: String): directus_sync_id_map
   directus_sync_id_map_aggregated(groupBy: [String], filter: directus_sync_id_map_filter, limit: Int, offset: Int, page: Int, search: String, sort: [String]): [directus_sync_id_map_aggregated!]!
   directus_sync_id_map_by_version(version: String!, id: ID!): version_directus_sync_id_map
+  notes(filter: notes_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String): [notes!]!
+  notes_by_id(id: ID!, version: String): notes
+  notes_aggregated(groupBy: [String], filter: notes_filter, limit: Int, offset: Int, page: Int, search: String, sort: [String]): [notes_aggregated!]!
+  notes_by_version(version: String!, id: ID!): version_notes
 }
 
 type Mutation {
-  create_notes_items(filter: notes_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String, data: [create_notes_input!]): [notes!]!
-  create_notes_item(data: create_notes_input!): notes
   create_directus_sync_id_map_items(filter: directus_sync_id_map_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String, data: [create_directus_sync_id_map_input!]): [directus_sync_id_map!]!
   create_directus_sync_id_map_item(data: create_directus_sync_id_map_input!): directus_sync_id_map
-  update_notes_items(filter: notes_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String, ids: [ID]!, data: update_notes_input!): [notes!]!
-  update_notes_batch(filter: notes_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String, data: [update_notes_input!]): [notes!]!
-  update_notes_item(id: ID!, data: update_notes_input!): notes
+  create_notes_items(filter: notes_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String, data: [create_notes_input!]): [notes!]!
+  create_notes_item(data: create_notes_input!): notes
   update_directus_sync_id_map_items(filter: directus_sync_id_map_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String, ids: [ID]!, data: update_directus_sync_id_map_input!): [directus_sync_id_map!]!
   update_directus_sync_id_map_batch(filter: directus_sync_id_map_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String, data: [update_directus_sync_id_map_input!]): [directus_sync_id_map!]!
   update_directus_sync_id_map_item(id: ID!, data: update_directus_sync_id_map_input!): directus_sync_id_map
-  delete_notes_items(ids: [ID]!): delete_many
-  delete_notes_item(id: ID!): delete_one
+  update_notes_items(filter: notes_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String, ids: [ID]!, data: update_notes_input!): [notes!]!
+  update_notes_batch(filter: notes_filter, sort: [String], limit: Int, offset: Int, page: Int, search: String, data: [update_notes_input!]): [notes!]!
+  update_notes_item(id: ID!, data: update_notes_input!): notes
   delete_directus_sync_id_map_items(ids: [ID]!): delete_many
   delete_directus_sync_id_map_item(id: ID!): delete_one
+  delete_notes_items(ids: [ID]!): delete_many
+  delete_notes_item(id: ID!): delete_one
 }
 
 type Subscription {
@@ -50,8 +50,8 @@ type Subscription {
   directus_deployments_mutated(event: EventEnum): directus_deployments_mutated
   directus_deployment_projects_mutated(event: EventEnum): directus_deployment_projects_mutated
   directus_deployment_runs_mutated(event: EventEnum): directus_deployment_runs_mutated
-  notes_mutated(event: EventEnum): notes_mutated
   directus_sync_id_map_mutated(event: EventEnum): directus_sync_id_map_mutated
+  notes_mutated(event: EventEnum): notes_mutated
 }
 
 """The `Boolean` scalar type represents `true` or `false`."""
@@ -772,24 +772,23 @@ type directus_versions_mutated {
 }
 
 type notes {
-  id: ID!
-  status: String
-  title: String!
-  body: String
-
   """
   Wird von der Claude-Zusammenfassung geschrieben. Nicht von Hand aendern — eine Textaenderung loescht sie automatisch.
   """
   ai_summary: String
+  ai_summary_generated_at: Date
+  ai_summary_generated_at_func: datetime_functions
 
   """Von der Claude-Zusammenfassung vergeben."""
   ai_summary_tags: [String]
-  ai_summary_generated_at: Date
-  ai_summary_generated_at_func: datetime_functions
+  body: String
   date_created: Date
   date_created_func: datetime_functions
   date_updated: Date
   date_updated_func: datetime_functions
+  id: ID!
+  status: String
+  title: String!
 }
 
 type notes_aggregated {
@@ -800,21 +799,20 @@ type notes_aggregated {
 }
 
 type notes_aggregated_count {
-  id: Int
-  status: Int
-  title: Int
-  body: Int
-
   """
   Wird von der Claude-Zusammenfassung geschrieben. Nicht von Hand aendern — eine Textaenderung loescht sie automatisch.
   """
   ai_summary: Int
+  ai_summary_generated_at: Int
 
   """Von der Claude-Zusammenfassung vergeben."""
   ai_summary_tags: Int
-  ai_summary_generated_at: Int
+  body: Int
   date_created: Int
   date_updated: Int
+  id: Int
+  status: Int
+  title: Int
 }
 
 type notes_mutated {
@@ -834,21 +832,20 @@ type version_directus_sync_id_map {
 
 """"""
 type version_notes {
-  id: ID
-  status: String
-  title: String
-  body: String
-
   """
   Wird von der Claude-Zusammenfassung geschrieben. Nicht von Hand aendern — eine Textaenderung loescht sie automatisch.
   """
   ai_summary: String
+  ai_summary_generated_at: Date
 
   """Von der Claude-Zusammenfassung vergeben."""
   ai_summary_tags: [String]
-  ai_summary_generated_at: Date
+  body: String
   date_created: Date
   date_updated: Date
+  id: ID
+  status: String
+  title: String
 }
 
 input big_int_filter_operators {
@@ -886,21 +883,20 @@ input create_directus_sync_id_map_input {
 }
 
 input create_notes_input {
-  id: ID
-  status: String
-  title: String!
-  body: String
-
   """
   Wird von der Claude-Zusammenfassung geschrieben. Nicht von Hand aendern — eine Textaenderung loescht sie automatisch.
   """
   ai_summary: String
+  ai_summary_generated_at: Date
 
   """Von der Claude-Zusammenfassung vergeben."""
   ai_summary_tags: [String]
-  ai_summary_generated_at: Date
+  body: String
   date_created: Date
   date_updated: Date
+  id: ID
+  status: String
+  title: String!
 }
 
 input date_filter_operators {
@@ -1497,18 +1493,18 @@ input id_filter_operators {
 }
 
 input notes_filter {
-  id: id_filter_operators
-  status: string_filter_operators
-  title: string_filter_operators
-  body: string_filter_operators
   ai_summary: string_filter_operators
-  ai_summary_tags: string_filter_operators
   ai_summary_generated_at: date_filter_operators
   ai_summary_generated_at_func: datetime_function_filter_operators
+  ai_summary_tags: string_filter_operators
+  body: string_filter_operators
   date_created: date_filter_operators
   date_created_func: datetime_function_filter_operators
   date_updated: date_filter_operators
   date_updated_func: datetime_function_filter_operators
+  id: id_filter_operators
+  status: string_filter_operators
+  title: string_filter_operators
   _and: [notes_filter]
   _or: [notes_filter]
 }
@@ -1559,19 +1555,18 @@ input update_directus_sync_id_map_input {
 }
 
 input update_notes_input {
-  id: ID
-  status: String
-  title: String
-  body: String
-
   """
   Wird von der Claude-Zusammenfassung geschrieben. Nicht von Hand aendern — eine Textaenderung loescht sie automatisch.
   """
   ai_summary: String
+  ai_summary_generated_at: Date
 
   """Von der Claude-Zusammenfassung vergeben."""
   ai_summary_tags: [String]
-  ai_summary_generated_at: Date
+  body: String
   date_created: Date
   date_updated: Date
+  id: ID
+  status: String
+  title: String
 }

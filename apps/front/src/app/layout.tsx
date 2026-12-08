@@ -4,8 +4,8 @@ import { AppRouterCacheProvider } from '@mui/material-nextjs/v16-appRouter'
 import { Providers } from './providers'
 
 export const metadata: Metadata = {
-  title: 'App',
-  description: 'Directus + Next + MUI Anwendung'
+  title: 'Bajour Carousel',
+  description: 'Social-Media-Carousels im Basler Rasterfilm aus bajour.ch-Artikeln'
 }
 
 export const viewport: Viewport = {

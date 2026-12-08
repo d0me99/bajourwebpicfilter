@@ -30,8 +30,10 @@ apps/front/src/
 │       ├── auth/{login,logout,session}/
 │       ├── graphql/         the browser's only data endpoint
 │       ├── notes/[id]/summary/   calls the extension endpoint
+│       ├── carousel/[action]/    status|articles|article (GET), slides|quotes|detect (POST)
 │       └── health/          docker healthcheck
 ├── components/              MUI components; *.test.tsx next to them
+│   └── carousel/CarouselGenerator.tsx   the carousel tool (see below)
 ├── graphql/                 gql documents + result types, one file per collection
 └── lib/
     ├── apollo.ts            client factory (points at /api/graphql)
@@ -44,6 +46,19 @@ apps/front/src/
 
 `*.server.ts` files start with `import 'server-only'` — importing one from a client
 component is a build error, which is what keeps tokens off the browser.
+
+## The carousel generator — deliberate exceptions
+
+`components/carousel/CarouselGenerator.tsx` and `lib/carousel/engine.ts` are ported
+from the design prototype and carry `// @ts-nocheck`: per-pixel raster code and the
+prototype's class-based state do not survive `noUncheckedIndexedAccess` without
+being rewritten, and they were tuned by eye. They style with inline styles (via a
+`css('…')` helper) instead of MUI, to stay identical to the approved design, and
+load Roboto from `public/fonts/roboto-latin.woff2` (variable font, needed on the
+canvas). Rules with logic go typed and tested into `lib/carousel/text.ts`; prompts
+and validation of Claude's answers live in the backend. Photos come straight from
+`media-bajour.wepublish.cloud`, which sends CORS headers — images are loaded with
+`crossOrigin = 'anonymous'`, or the canvas is tainted and PNG export fails.
 
 ## Security model — do not work around it
 

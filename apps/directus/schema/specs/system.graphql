@@ -285,8 +285,8 @@ type Subscription {
   directus_deployments_mutated(event: EventEnum): directus_deployments_mutated
   directus_deployment_projects_mutated(event: EventEnum): directus_deployment_projects_mutated
   directus_deployment_runs_mutated(event: EventEnum): directus_deployment_runs_mutated
-  notes_mutated(event: EventEnum): notes_mutated
   directus_sync_id_map_mutated(event: EventEnum): directus_sync_id_map_mutated
+  notes_mutated(event: EventEnum): notes_mutated
 }
 
 """The `Boolean` scalar type represents `true` or `false`."""
@@ -1745,24 +1745,23 @@ type directus_versions_mutated {
 }
 
 type notes {
-  id: ID!
-  status: String
-  title: String!
-  body: String
-
   """
   Wird von der Claude-Zusammenfassung geschrieben. Nicht von Hand aendern — eine Textaenderung loescht sie automatisch.
   """
   ai_summary: String
+  ai_summary_generated_at: Date
+  ai_summary_generated_at_func: datetime_functions
 
   """Von der Claude-Zusammenfassung vergeben."""
   ai_summary_tags: [String]
-  ai_summary_generated_at: Date
-  ai_summary_generated_at_func: datetime_functions
+  body: String
   date_created: Date
   date_created_func: datetime_functions
   date_updated: Date
   date_updated_func: datetime_functions
+  id: ID!
+  status: String
+  title: String!
 }
 
 type notes_mutated {

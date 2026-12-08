@@ -34,8 +34,16 @@ export function getClaude(): Anthropic {
 export const sendToClaude: MessageSender = (body) =>
   getClaude().messages.create(body)
 
+/** A picture sent along with the prompt, base64 without the data: prefix. */
+export interface ClaudeImage {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp'
+  data: string
+}
+
 export interface ClaudeRequest {
   prompt: string
+  /** Pictures placed before the prompt text in the user message. */
+  images?: ClaudeImage[]
   system?: string
   /** Defaults to ANTHROPIC_MODEL, then DEFAULT_MODEL. */
   model?: string
@@ -74,6 +82,19 @@ export function joinTextBlocks(message: Anthropic.Message): string {
     .trim()
 }
 
+function userContent(request: ClaudeRequest): Anthropic.MessageParam['content'] {
+  if (!request.images || request.images.length === 0) return request.prompt
+  return [
+    ...request.images.map(
+      (image): Anthropic.ImageBlockParam => ({
+        type: 'image',
+        source: { type: 'base64', media_type: image.mediaType, data: image.data }
+      })
+    ),
+    { type: 'text', text: request.prompt }
+  ]
+}
+
 export async function completeText(
   request: ClaudeRequest,
   send: MessageSender = sendToClaude
@@ -82,7 +103,7 @@ export async function completeText(
   const message = await send({
     model: request.model ?? optionalEnv('ANTHROPIC_MODEL', DEFAULT_MODEL),
     max_tokens: maxTokens,
-    messages: [{ role: 'user', content: request.prompt }],
+    messages: [{ role: 'user', content: userContent(request) }],
     ...(request.system === undefined ? {} : { system: request.system }),
     ...(request.temperature === undefined
       ? {}

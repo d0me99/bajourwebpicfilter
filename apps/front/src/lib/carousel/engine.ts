@@ -599,4 +599,26 @@ var TEXT_COLORS = [
 ];
 var BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
-export { LOOKS, COMBOS, FORMATS, LOGO_COLORS, LOGO_POS, LOGO_WHERE, TEXT_COLORS, BLANK, hexRgb, clamp01, findSalient, renderLook, renderLookPal, wrapLines, fitText, drawLines, pill, drawLogo }
+// Halftone fade from a rastered photo into a flat text box: a hexagonal dot grid in the
+// box colour whose dots grow towards the box until they merge with it. towardsTop =
+// true when the box lies above the fade area (text at the top of the slide).
+function dotFade(ctx, x, y, w, h, color, cell, towardsTop) {
+  if (h <= 0 || w <= 0) return;
+  var rowH = cell * 0.866, rows = Math.ceil(h / rowH) + 1;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.fillStyle = color; ctx.beginPath();
+  for (var r = 0; r < rows; r++) {
+    var cy = towardsTop ? y + r * rowH : y + h - r * rowH;
+    var t = 1 - (r * rowH) / h;
+    if (t <= 0) continue;
+    var rad = cell * 0.62 * Math.pow(t, 1.35);
+    if (rad < 0.4) continue;
+    var off = (r % 2) * cell / 2;
+    for (var cx = x - cell + off; cx < x + w + cell; cx += cell) { ctx.moveTo(cx + rad, cy); ctx.arc(cx, cy, rad, 0, Math.PI * 2); }
+  }
+  ctx.fill();
+  ctx.restore();
+}
+
+export { dotFade, LOOKS, COMBOS, FORMATS, LOGO_COLORS, LOGO_POS, LOGO_WHERE, TEXT_COLORS, BLANK, hexRgb, clamp01, findSalient, renderLook, renderLookPal, wrapLines, fitText, drawLines, pill, drawLogo }

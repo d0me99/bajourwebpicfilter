@@ -90,6 +90,11 @@ picks a bajour.ch article (latest 30, or by link); the backend reads text, photo
 credits and quote blocks from WePublish; Claude writes slide texts and caption,
 finds verbatim quotes and marks faces/details in photos; the browser rasters the
 photos, renders 1080 px slides on canvas, offers a slide editor and PNG export.
+Slides carry content from the article body (lead plus paragraph openings, a
+picker for any paragraph); articles whose sub-headings each have a picture are
+treated as listicles (`sections`, `listicle` in the article payload) and get one
+slide per section with its title and photo. A single-picture post («Einzelbild»)
+and a halftone fade from the photo into the text box are options in the UI.
 Nothing is stored. Every Claude feature has a no-AI fallback, and the AI buttons
 hide themselves when `ANTHROPIC_API_KEY` is not set (`GET /carousel/status`).
 

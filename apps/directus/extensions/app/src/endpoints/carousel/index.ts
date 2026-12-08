@@ -96,7 +96,13 @@ export default defineEndpoint((router, { logger }) => {
         pre: String(b['pre'] ?? ''),
         title: String(b['title'] ?? ''),
         lead: String(b['lead'] ?? ''),
-        body: String(b['body'] ?? '')
+        body: String(b['body'] ?? ''),
+        sections: Array.isArray(b['sections'])
+          ? (b['sections'] as unknown[]).map((x) => {
+              const o = (x ?? {}) as Record<string, unknown>
+              return { title: String(o['title'] ?? ''), text: String(o['text'] ?? '') }
+            })
+          : []
       })
     } catch (error) {
       if (error instanceof EmptyMaterialError) return next(new EmptyError())

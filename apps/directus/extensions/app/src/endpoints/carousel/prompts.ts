@@ -22,43 +22,71 @@ export interface SlideMaterial {
   title?: string
   lead?: string
   body?: string
+  /** Titled sections of a listicle: one slide each. */
+  sections?: SlideSection[]
 }
 
 export const SLIDES_SYSTEM_PROMPT =
   'Du schreibst Slides für ein Instagram-Carousel von Bajour, einem Basler Online-Magazin. ' +
   'Nutze nur Fakten aus dem Material und erfinde nichts dazu. Schweizer Rechtschreibung: immer ss, nie ß. ' +
-  'Schreibe 3 bis 5 Slides. Jede Slide ist ein eigenständiger, kurzer Satz oder zwei, höchstens 140 Zeichen, ' +
-  'und zusammen erzählen sie die Geschichte Schritt für Schritt. Keine Hashtags und keine Emojis in den Slides. ' +
-  'Schreibe zusätzlich eine Caption für den Post, höchstens 600 Zeichen, mit dem Hinweis «Link in Bio» und 3 bis 5 ' +
-  'passenden Hashtags am Schluss. Antworte nur mit JSON in dieser Form: {"slides":["…","…"],"caption":"…"}'
+  'Titel und Lead stehen schon auf der Titelslide: Wiederhole sie nicht. Die Slides erzählen den Inhalt des ' +
+  'Artikeltexts nach, Schritt für Schritt: konkrete Fakten, Zahlen, Orte, Beispiele und Aussagen aus dem Text. ' +
+  'Schreibe 4 bis 7 Slides. Jede Slide ist ein eigenständiger, kurzer Satz oder zwei, höchstens 160 Zeichen. ' +
+  'Wenn das Material Abschnitte nennt, schreibe genau eine Slide pro Abschnitt, in derselben Reihenfolge, und ' +
+  'gib bei heads den Abschnittstitel kurz wieder (höchstens 40 Zeichen); sonst lass heads leer. ' +
+  'Keine Hashtags und keine Emojis in den Slides. Schreibe zusätzlich eine Caption für den Post, höchstens ' +
+  '600 Zeichen, mit dem Hinweis «Link in Bio» und 3 bis 5 passenden Hashtags am Schluss. ' +
+  'Antworte nur mit JSON in dieser Form: {"slides":["…","…"],"heads":["…","…"],"caption":"…"}'
+
+export interface SlideSection {
+  title?: string
+  text?: string
+}
 
 export function buildSlidesPrompt(m: SlideMaterial): string {
   const lead = (m.lead ?? '').trim()
   const body = (m.body ?? '').trim()
-  if (lead === '' && body === '') throw new EmptyMaterialError()
-  return [
+  const sections = (m.sections ?? []).filter((x) => (x.title ?? '').trim() !== '').slice(0, 12)
+  if (lead === '' && body === '' && sections.length === 0) throw new EmptyMaterialError()
+  const parts = [
     `Rubrik: ${(m.pre ?? '').trim()}`,
     `Titel: ${(m.title ?? '').trim()}`,
-    lead ? `Lead: ${lead}` : '',
-    body ? `\nArtikeltext:\n${body.slice(0, MAX_BODY)}` : ''
+    lead ? `Lead: ${lead}` : ''
   ]
-    .filter(Boolean)
-    .join('\n')
+  if (sections.length) {
+    parts.push(
+      `\nAbschnitte (${sections.length}, je eine Slide):\n` +
+        sections
+          .map((x, i) => `${i + 1}. ${(x.title ?? '').trim()}\n${(x.text ?? '').trim().slice(0, 1200)}`)
+          .join('\n\n')
+    )
+  } else if (body) {
+    parts.push(`\nArtikeltext:\n${body.slice(0, MAX_BODY)}`)
+  }
+  return parts.filter(Boolean).join('\n')
 }
 
 export interface SlidesAnswer {
   slides: string[]
+  /** Short heading per slide (listicles), '' where there is none. */
+  heads: string[]
   caption: string
 }
 
 export function parseSlides(answer: unknown): SlidesAnswer {
-  const o = answer as { slides?: unknown; caption?: unknown } | null
-  const slides = (Array.isArray(o?.slides) ? o.slides : [])
-    .map((x) => String(x ?? '').trim().slice(0, 220))
-    .filter(Boolean)
-    .slice(0, 6)
+  const o = answer as { slides?: unknown; heads?: unknown; caption?: unknown } | null
+  const rawSlides = Array.isArray(o?.slides) ? o.slides : []
+  const rawHeads = Array.isArray(o?.heads) ? o.heads : []
+  const slides: string[] = []
+  const heads: string[] = []
+  rawSlides.forEach((x, i) => {
+    const text = String(x ?? '').trim().slice(0, 240)
+    if (!text || slides.length === 12) return
+    slides.push(text)
+    heads.push(String(rawHeads[i] ?? '').trim().slice(0, 60))
+  })
   if (slides.length === 0) throw new InvalidAnswerError('slides')
-  return { slides, caption: typeof o?.caption === 'string' ? o.caption.trim().slice(0, 2200) : '' }
+  return { slides, heads, caption: typeof o?.caption === 'string' ? o.caption.trim().slice(0, 2200) : '' }
 }
 
 export const QUOTES_SYSTEM_PROMPT =

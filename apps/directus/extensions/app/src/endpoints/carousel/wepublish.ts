@@ -35,6 +35,14 @@ export interface ArticleQuote {
   photo: number
 }
 
+/** A titled part of the article: a sub-heading with its text and the next picture. */
+export interface ArticleSection {
+  title: string
+  text: string
+  /** Index into `photos`, or -1. */
+  photo: number
+}
+
 export interface Article {
   slug: string
   url: string
@@ -46,6 +54,9 @@ export interface Article {
   body: string
   photos: ArticlePhoto[]
   quotes: ArticleQuote[]
+  sections: ArticleSection[]
+  /** Several sections with their own picture: one slide per section. */
+  listicle: boolean
 }
 
 export const LIST_QUERY = `query List($take: Int) {
@@ -77,6 +88,7 @@ export const ARTICLE_QUERY = `query Article($slug: String) {
         ... on ImageBlock { caption image { id source title description transformURL(input: { width: ${PHOTO_WIDTH} }) } }
         ... on ImageGalleryBlock { images { caption image { id source title description transformURL(input: { width: ${PHOTO_WIDTH} }) } } }
         ... on QuoteBlock { quote author image { id source title description transformURL(input: { width: ${PHOTO_WIDTH} }) } }
+        ... on ListicleBlock { items { title richText image { id source title description transformURL(input: { width: ${PHOTO_WIDTH} }) } } }
         ... on RichTextBlock { richText }
       }
     }
@@ -145,6 +157,24 @@ export function richTextToPlain(value: unknown): string {
       .filter(Boolean)
       .join('\n\n')
   return walk(value).trim()
+}
+
+/**
+ * Top-level parts of a rich-text value, each a heading or a text block, in order.
+ * Used to split an article into its titled sections.
+ */
+export function richTextParts(value: unknown): { kind: 'heading' | 'text'; text: string }[] {
+  const o = obj(value)
+  const blocks = Array.isArray(value) ? value : list(o?.['content'] ?? o?.['children'])
+  const out: { kind: 'heading' | 'text'; text: string }[] = []
+  for (const block of blocks) {
+    const b = obj(block)
+    const text = richTextToPlain(block)
+    if (!b || text === '') continue
+    const type = str(b['type'])
+    out.push({ kind: type === 'heading' || type.startsWith('heading-') ? 'heading' : 'text', text })
+  }
+  return out
 }
 
 const DATE_FORMAT = new Intl.DateTimeFormat('de-CH', {
@@ -231,6 +261,11 @@ export function normalizeArticle(data: unknown): Article | null {
 
   const texts: string[] = []
   const quotes: ArticleQuote[] = []
+  const sections: ArticleSection[] = []
+  let current: ArticleSection | null = null
+  const attachPhoto = (index: number): void => {
+    if (current && current.photo < 0 && index >= 0) current.photo = index
+  }
   const blocks = list(latest['blocks'])
 
   // The lead image comes first, with the caption of the image block that shows it.
@@ -245,7 +280,18 @@ export function normalizeArticle(data: unknown): Article | null {
     if (!block) continue
     switch (block['__typename']) {
       case 'ImageBlock':
-        addPhoto(block['image'], str(block['caption']), false)
+        attachPhoto(addPhoto(block['image'], str(block['caption']), false))
+        break
+      case 'ListicleBlock':
+        for (const entry of list(block['items'])) {
+          const e = obj(entry)
+          if (!e) continue
+          const text = richTextToPlain(e['richText'])
+          current = { title: str(e['title']), text, photo: -1 }
+          sections.push(current)
+          attachPhoto(e['image'] ? addPhoto(e['image'], str(e['title']), false) : -1)
+          texts.push([current.title, text].filter(Boolean).join('\n\n'))
+        }
         break
       case 'ImageGalleryBlock':
         for (const entry of list(block['images'])) {
@@ -263,6 +309,14 @@ export function normalizeArticle(data: unknown): Article | null {
       case 'RichTextBlock': {
         const text = richTextToPlain(block['richText'])
         if (text !== '') texts.push(text)
+        for (const part of richTextParts(block['richText'])) {
+          if (part.kind === 'heading') {
+            current = { title: part.text, text: '', photo: -1 }
+            sections.push(current)
+          } else if (current) {
+            current.text = current.text ? `${current.text}\n\n${part.text}` : part.text
+          }
+        }
         break
       }
     }
@@ -282,7 +336,9 @@ export function normalizeArticle(data: unknown): Article | null {
     date: formatDate(str(latest['publishedAt'])),
     body: texts.join('\n\n'),
     photos,
-    quotes
+    quotes,
+    sections,
+    listicle: sections.filter((x) => x.photo >= 0).length >= 3
   }
 }
 

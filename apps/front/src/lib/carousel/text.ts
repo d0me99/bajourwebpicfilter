@@ -88,3 +88,71 @@ export function slideFileName(pre: string, index: number): string {
     .replace(/^-+|-+$/g, '')
   return `bajour-carousel-${base || 'artikel'}-${index + 1}.png`
 }
+
+/** Paragraphs of an article body; short lines (sub-headings) are left out. */
+export function paragraphs(body: string): string[] {
+  return String(body ?? '')
+    .split(/\n{2,}/)
+    .map((p) => p.replace(/\s+/g, ' ').trim())
+    .filter((p) => p.length >= 60)
+}
+
+/** Whole sentences up to `max` characters; one over-long sentence is cut at a word. */
+export function shortenTo(text: string, max: number): string {
+  const clean = String(text ?? '').replace(/\s+/g, ' ').trim()
+  if (clean.length <= max) return clean
+  const sentences = clean.split(/(?<=[.!?»])(?<!\b\d{1,4}\.)(?<!\b(?:St|Dr|Prof|Nr|ca|bzw|vgl|Hr|Fr|Mio|Mia|Mrd)\.)\s+(?=[A-ZÄÖÜ«])/)
+  let out = ''
+  for (const s of sentences) {
+    if (`${out} ${s}`.trim().length > max) break
+    out = `${out} ${s}`.trim()
+  }
+  if (out) return out
+  const cut = clean.slice(0, max - 2)
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), 1)).replace(/[,;:–-]+$/, '') + ' …'
+}
+
+export interface SectionInput {
+  title: string
+  text: string
+  photo: number
+}
+
+export interface SlideTexts {
+  texts: string[]
+  heads: string[]
+  /** Photo per slide index (listicles), else empty. */
+  pick: Record<number, number>
+}
+
+/**
+ * Slide texts without AI. A listicle gets one slide per section with its title and
+ * picture; any other article gets the lead plus the opening of its first paragraphs,
+ * so the slides carry content from the article text, not only title and lead.
+ */
+export function slidesFromArticle(a: {
+  lead: string
+  body: string
+  sections?: SectionInput[]
+  listicle?: boolean
+}): SlideTexts {
+  if (a.listicle && a.sections?.length) {
+    const items = a.sections.filter((s) => s.photo >= 0).slice(0, 10)
+    const pick: Record<number, number> = {}
+    items.forEach((s, i) => (pick[i] = s.photo))
+    return {
+      texts: items.map((s) => shortenTo(paragraphs(s.text)[0] ?? s.text, 170) || s.title),
+      heads: items.map((s) => s.title),
+      pick
+    }
+  }
+  const texts: string[] = []
+  if (a.lead) texts.push(shortenTo(a.lead, 170))
+  for (const p of paragraphs(a.body)) {
+    if (texts.length >= 5) break
+    const t = shortenTo(p, 170)
+    if (t && !texts.includes(t)) texts.push(t)
+  }
+  if (!texts.length) texts.push('Text der ersten Slide hier eingeben.')
+  return { texts, heads: texts.map(() => ''), pick: {} }
+}

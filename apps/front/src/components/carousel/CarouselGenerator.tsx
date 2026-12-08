@@ -21,6 +21,7 @@ import {
   LOGO_WHERE,
   TEXT_COLORS,
   clamp01,
+  dotFade,
   drawLines,
   drawLogo,
   findSalient,
@@ -29,7 +30,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { bareQuote, creditLine, creditText, fallbackCaption, findQuotes, normText, slideFileName, splitLead } from '@/lib/carousel/text'
+import { bareQuote, creditLine, creditText, fallbackCaption, findQuotes, normText, paragraphs, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -93,19 +94,19 @@ const HINT = 'font-size: 12px; line-height: 1.4; color: #3d3d3d'
 const STATUS = 'font-size: 13px; line-height: 1.4; color: #3d3d3d'
 
 function makeDeck(art) {
-  const src = art.lead || String(art.body || '').slice(0, 600)
-  const texts = splitLead(src)
+  const auto = slidesFromArticle(art)
   return {
-    texts: texts.length ? texts : ['Text der ersten Slide hier eingeben.'],
+    texts: auto.texts,
+    heads: auto.heads,
     cover: art.title,
     end: 'Den ganzen Artikel liest du auf bajour.ch',
     caption: art.title ? fallbackCaption(art) : '',
     body: art.body || '',
-    source: art.lead ? 'lead' : 'eigen',
+    source: art.listicle ? 'liste' : 'artikel',
     photos: (art.photos || []).map((p) => ({ ...p, full: true, use: !p.portrait, regions: [] })),
     coverPhoto: 0,
     editPhoto: 0,
-    pick: {},
+    pick: auto.pick,
     cfg: {},
     quotes: (art.quotes || []).map((q) => ({ on: true, ...q }))
   }
@@ -118,7 +119,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     super(props)
     this.state = {
       sel: -1, arts: [], decks: [], listStatus: 'Artikel werden geladen …', loadingArt: -1,
-      format: '45', cell: 6, bright: 0, seed: 1,
+      format: '45', single: false, fade: true, cell: 6, bright: 0, seed: 1,
       ink1: '#770A6A', ink2: '#FF0D63', paper: '#FDDDD2',
       canSample: false, canImages: false, generating: false, detecting: false, quoting: false, quoteStatus: '',
       link: '', linkStatus: '', editKey: null, logoOn: true, logoPos: 'tr', logoColor: 'schwarz', logoWhere: 'alle',
@@ -175,7 +176,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const noPhoto = !art.photos.length
     this.setState({
       arts, decks, sel: n, loadingArt: -1, editKey: null, saveStatus: '', quoteStatus: '',
-      genStatus: this.state.canSample ? 'Die Slides sind vorerst aus dem Lead erstellt. Mit Claude werden sie besser.' : 'Die Slides sind aus dem Lead erstellt. Passe die Texte direkt unter den Slides an.',
+      genStatus: (art.listicle ? 'Listicle erkannt: eine Slide pro Abschnitt mit seinem Foto. ' : 'Die Slides nehmen Lead und Absätze aus dem Artikel. ') + (this.state.canSample ? 'Mit Claude werden die Texte runder.' : 'Passe die Texte direkt unter den Slides an.'),
       detectStatus: noPhoto ? 'Dieser Artikel hat keine Fotos. Lade Fotos hoch, jeweils mit Credit.' : ''
     })
   }
@@ -261,11 +262,13 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       if (p === 'none') v = { kind: 'text', photo: cp }
       else if (typeof p === 'number' && d.photos[p]) v = { kind: 'foto', photo: p }
       else v = queue[i] || { kind: 'text', photo: cp }
-      out.push({ text: d.texts[i], field: i, region: null, ...v })
+      out.push({ text: d.texts[i], head: (d.heads || [])[i] || '', field: i, region: null, ...v })
       if (qa[i]) out.push(qa[i])
     }
     for (let qi = d.texts.length; qi < qa.length; qi++) out.push(qa[qi])
     out.push({ kind: 'end', text: d.end, field: 'end', photo: cp })
+    // Einzelbild: only the title slide, as a single picture post.
+    if (this.state.single) out.length = 1
     const A = this.fmt().w / this.fmt().h, cfg = d.cfg || {}
     return out.map((s) => {
       s.photoObj = d.photos[s.photo] || null
@@ -346,7 +349,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   drawSlide(el, slide, idx, total) {
     const st = this.state, art = this.art(), photo = slide.photoObj, img = photo ? this.ready(this.imgs[photo.img]) : null
     const f = this.fmt(), W = f.w, H = f.h
-    const key = JSON.stringify([slide.tstyle, st.logoOn, st.logoPos, st.logoColor, st.logoWhere, st.sel, slide.kind, slide.text, slide.author, slide.region, slide.spec, slide.photo, photo, !!img, idx, total, f.id, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, art.pre, this.fontKey])
+    const key = JSON.stringify([slide.tstyle, st.logoOn, st.logoPos, st.logoColor, st.logoWhere, st.sel, slide.kind, slide.text, slide.head, st.fade, slide.author, slide.region, slide.spec, slide.photo, photo, !!img, idx, total, f.id, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, art.pre, this.fontKey])
     if (el.dataset.key === key) return
     el.dataset.key = key
     el.width = W; el.height = H
@@ -357,6 +360,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const ts = slide.tstyle || {}, free = ts.mode === 'frei', onTop = ts.pos === 'oben'
     let tc = (TEXT_COLORS.filter((c) => c.id === (ts.color || 'weiss'))[0] || TEXT_COLORS[0]).v
     tc = tc === 'paper' ? PA : tc === 'ink1' ? I1 : tc === 'ink2' ? I2 : tc
+    const cell = Math.max(10, Math.round(W / 54)), fadeH = Math.round(H * 0.12)
+    const fade = (x, y, w, h, color, towardsTop) => { if (st.fade && img) dotFade(ctx, x, y, w, h, color, cell, towardsTop) }
     const paint = (rect, w, h, look, rg, mode, band, k, x, y, o) => {
       if (img) ctx.putImageData(self.rasterLayer(photo, rect, w, h, look, rg, mode, band, k, o), x || 0, y || 0)
       else { ctx.fillStyle = I1; ctx.fillRect(x || 0, y || 0, w, h) }
@@ -383,33 +388,40 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       this.credit(ctx, photo, W, onTop ? H - pad - bb : pad + lt + 36, pad)
     } else if (slide.kind === 'cover') {
       const panelTop = 0.6
-      rasterSpec(slide.spec || { cx: 0.5, cy: 0.5, hN: 1, mode: 'collage', regions: [] }, { kind: 'motiv', label: 'Text', x: 0, y: panelTop, w: 1, h: 1 - panelTop }, 'cover')
+      rasterSpec(slide.spec || { cx: 0.5, cy: 0.5, hN: 1, mode: 'collage', regions: [] }, { kind: 'motiv', label: 'Text', x: 0, y: panelTop - 0.12, w: 1, h: 1.12 - panelTop }, 'cover')
       const py = Math.round(H * panelTop)
+      fade(0, py - fadeH, W, fadeH, PA, false)
       ctx.fillStyle = PA; ctx.fillRect(0, py, W, H - py)
       ctx.fillStyle = I1; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(String(art.pre || '').toUpperCase(), pad, py + 64)
       ctx.fillStyle = '#1a1a1a'
       const fit = fitText(ctx, slide.text, '900', W - pad * 2, H - py - 64 - 130 - bb, 84, 44, 1.08)
       drawLines(ctx, fit, pad, py + 64 + 30 + fit.size, 1.08)
-      ctx.fillStyle = I2; ctx.font = '900 56px Roboto, sans-serif'; if (!(bb && st.logoPos !== 'bl')) ctx.fillText('→', W - pad - 56, H - 52)
+      ctx.fillStyle = I2; ctx.font = '900 56px Roboto, sans-serif'; if (total > 1 && !(bb && st.logoPos !== 'bl')) ctx.fillText('→', W - pad - 56, H - 52)
       if (photo) this.credit(ctx, photo, W, py - 16, pad)
     } else if (slide.kind === 'detail' || slide.kind === 'foto') {
       const sp2 = slide.spec || { cx: 0.5, cy: 0.45, hN: 1, mode: 'collage', regions: [] }
-      rasterSpec(sp2, onTop ? { kind: 'motiv', label: 'Text', x: 0, y: 0, w: 1, h: 0.38 } : { kind: 'motiv', label: 'Text', x: 0, y: 0.62, w: 1, h: 0.38 }, 'img')
+      rasterSpec(sp2, onTop ? { kind: 'motiv', label: 'Text', x: 0, y: 0, w: 1, h: 0.5 } : { kind: 'motiv', label: 'Text', x: 0, y: 0.5, w: 1, h: 0.5 }, 'img')
+      const head = String(slide.head || '').trim(), headH = head ? 46 : 0
       if (free) {
-        const fitF = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.4 - (onTop ? lt : bb), 64, 36, 1.15)
-        const blockF = fitF.lines.length * fitF.size * 1.15, yF = onTop ? pad + lt : H - pad - bb - blockF
-        ctx.fillStyle = tc; ctx.font = '900 ' + fitF.size + 'px Roboto, sans-serif'
-        drawLines(ctx, fitF, pad, yF + fitF.size * 0.85, 1.15)
+        const fitF = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.4 - (onTop ? lt : bb) - headH, 64, 36, 1.15)
+        const blockF = fitF.lines.length * fitF.size * 1.15 + headH, yF = onTop ? pad + lt : H - pad - bb - blockF
+        ctx.fillStyle = tc
+        if (head) { ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(head.toUpperCase(), pad, yF + 26) }
+        ctx.font = '900 ' + fitF.size + 'px Roboto, sans-serif'
+        drawLines(ctx, fitF, pad, yF + headH + fitF.size * 0.85, 1.15)
         this.credit(ctx, photo, W, onTop ? H - pad - bb : yF - 14, pad)
       } else {
         ctx.font = '900 50px Roboto, sans-serif'
-        const fit2 = fitText(ctx, slide.text, '900', W - pad * 4, H * 0.4, 58, 34, 1.15)
-        const boxH = fit2.lines.length * fit2.size * 1.15 + pad * 1.4, by = onTop ? pad + lt : H - pad - boxH - bb
+        const fit2 = fitText(ctx, slide.text, '900', W - pad * 4, H * 0.4 - headH, 58, 34, 1.15)
+        const boxH = fit2.lines.length * fit2.size * 1.15 + pad * 1.4 + headH, by = onTop ? pad + lt : H - pad - boxH - bb
+        if (onTop) fade(pad, by + boxH, W - pad * 2, fadeH, PA, true)
+        else fade(pad, by - fadeH, W - pad * 2, fadeH, PA, false)
         ctx.fillStyle = PA; ctx.fillRect(pad, by, W - pad * 2, boxH)
         ctx.fillStyle = I2; ctx.fillRect(pad, by, 14, boxH)
+        if (head) { ctx.fillStyle = I1; ctx.font = '700 28px Roboto, sans-serif'; ctx.fillText(head.toUpperCase(), pad * 2, by + pad * 0.7 + 22) }
         ctx.fillStyle = '#1a1a1a'; ctx.font = '900 ' + fit2.size + 'px Roboto, sans-serif'
-        drawLines(ctx, fit2, pad * 2, by + pad * 0.7 + fit2.size * 0.85, 1.15)
-        this.credit(ctx, photo, W, onTop ? H - pad - bb : by - 14, pad)
+        drawLines(ctx, fit2, pad * 2, by + pad * 0.7 + headH + fit2.size * 0.85, 1.15)
+        this.credit(ctx, photo, W, onTop ? by + boxH + 50 : by - 14, pad)
       }
     } else if (slide.kind === 'zitat') {
       const qt = bareQuote(slide.text), au = String(slide.author || '').trim()
@@ -417,6 +429,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         const ph = Math.round(H * 0.42)
         ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
         rasterSpec(slide.spec, { kind: 'motiv', x: 0, y: 1, w: 0, h: 0 }, 'quote', W, ph)
+        fade(0, ph - Math.round(fadeH * 0.8), W, Math.round(fadeH * 0.8), PA, false)
         this.credit(ctx, photo, W, ph - 14, pad)
         ctx.fillStyle = I2; ctx.font = '900 220px Roboto, sans-serif'; ctx.fillText('«', pad - 10, ph + 190)
         ctx.fillStyle = '#1a1a1a'
@@ -442,9 +455,12 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
       const rect3 = fr ? this.cropRect(fr, 0.5, 0.45, 1, W / stripH) : null
       paint(rect3, W, stripH, 'duotone', [], 'ort', false, 'strip')
+      fade(0, stripH - Math.round(fadeH * 0.7), W, Math.round(fadeH * 0.7), I1, false)
+      const head3 = String(slide.head || '').trim(), headH3 = head3 ? 50 : 0
+      if (head3) { ctx.fillStyle = I2; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(head3.toUpperCase(), pad, stripH + pad * 1.2 + 26) }
       ctx.fillStyle = PA
-      const fit3 = fitText(ctx, slide.text, '900', W - pad * 2, H - stripH - pad * 3 - bb, 64, 36, 1.15)
-      drawLines(ctx, fit3, pad, stripH + pad * 1.2 + fit3.size, 1.15)
+      const fit3 = fitText(ctx, slide.text, '900', W - pad * 2, H - stripH - pad * 3 - bb - headH3, 64, 36, 1.15)
+      drawLines(ctx, fit3, pad, stripH + pad * 1.2 + headH3 + fit3.size, 1.15)
       ctx.fillStyle = I2; ctx.fillRect(pad, stripH + pad * 0.5, 120, 12)
       if (img) this.credit(ctx, photo, W, stripH - 12, pad)
     } else {
@@ -613,9 +629,12 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     if (st.generating) return
     if (!it.lead && !d.body) { this.setState({ genStatus: 'Füge zuerst den Artikeltext ein, sonst hat Claude nichts, woraus es schreiben kann.' }); return }
     this.setState({ generating: true, genStatus: 'Claude schreibt die Slides. Das dauert meist 10 bis 30 Sekunden.' })
-    api('slides', { body: { pre: it.pre, title: d.cover, lead: it.lead || '', body: d.body } })
+    const sections = it.listicle ? (it.sections || []).filter((x) => x.photo >= 0).slice(0, 10) : []
+    api('slides', { body: { pre: it.pre, title: d.cover, lead: it.lead || '', body: d.body, sections: sections.map((x) => ({ title: x.title, text: x.text })) } })
       .then((res) => {
-        const decks = this.state.decks.map((dd, i) => (i === sel ? { ...dd, texts: res.slides, pick: {}, cfg: dd.cfg && dd.cfg.cover ? { cover: dd.cfg.cover } : {}, caption: res.caption || dd.caption, source: 'claude' } : dd))
+        const pick = {}
+        sections.forEach((x, i) => { if (i < res.slides.length) pick[i] = x.photo })
+        const decks = this.state.decks.map((dd, i) => (i === sel ? { ...dd, texts: res.slides, heads: res.heads || [], pick, cfg: dd.cfg && dd.cfg.cover ? { cover: dd.cfg.cover } : {}, caption: res.caption || dd.caption, source: 'claude' } : dd))
         this.setState({ decks, generating: false, genStatus: 'Claude hat ' + res.slides.length + ' Slides und die Caption geschrieben. Prüfe die Fakten vor dem Posten.' })
       })
       .catch((e) => this.setState({ generating: false, genStatus: e.message, ...(e.status === 503 ? { canSample: false, canImages: false } : {}) }))
@@ -725,8 +744,21 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
             <textarea value={v.bodyText} onChange={v.onBody} rows={5} placeholder="Ganzen Artikeltext hier einfügen." style={css("resize: vertical; border: 1px solid #770A6A; border-radius: 6px; padding: 8px; font: 400 13px/1.4 'Roboto', sans-serif")} />
           </label>
           {st.canSample ? <button type="button" className="btn" onClick={() => this.generate()} disabled={st.generating} style={css(BTN_MAIN)}>{st.generating ? 'Claude schreibt …' : 'Slides mit Claude schreiben'}</button> : null}
-          <button type="button" className="btn" onClick={v.onFallback} style={css("min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 14px 'Roboto', sans-serif; cursor: pointer")}>Ohne KI aus dem Lead erstellen</button>
+          <button type="button" className="btn" onClick={v.onFallback} style={css("min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 14px 'Roboto', sans-serif; cursor: pointer")}>Ohne KI aus dem Artikel erstellen</button>
           <div role="status" style={css(STATUS)}>{st.genStatus}</div>
+          {v.passages.length && !st.single ? (
+            <details style={css('display: flex; flex-direction: column; gap: 6px')}>
+              <summary style={css('cursor: pointer; font-size: 13px; font-weight: 700; color: #770A6A')}>Textstellen aus dem Artikel ({v.passages.length}) als Slide übernehmen</summary>
+              <div style={css('display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow: auto; padding: 6px 4px 0 0')}>
+                {v.passages.map((ps, k) => (
+                  <div key={k} style={css('display: flex; gap: 6px; align-items: flex-start; padding: 8px; border-radius: 8px; background: #ffffff')}>
+                    <span className="clamp4" style={css('flex: 1; font-size: 12px; line-height: 1.35')}>{ps.text}</span>
+                    <button type="button" className="btn" onClick={ps.add} aria-label="Als Slide übernehmen" title="Als Slide übernehmen" style={css("flex: 0 0 auto; min-height: 32px; padding: 0 10px; border-radius: 16px; border: 2px solid #770A6A; background: #770A6A; color: #ffffff; font: 700 12px 'Roboto', sans-serif; cursor: pointer")}>+ Slide</button>
+                  </div>
+                ))}
+              </div>
+            </details>
+          ) : null}
         </div>
 
         <div style={css('display: flex; flex-direction: column; gap: 8px')}>
@@ -797,6 +829,11 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         <div style={css('display: flex; flex-direction: column; gap: 12px')}>
           <div style={css(SECTION_HEAD)}>5 · Gestaltung</div>
           <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 8px')}>
+            {[[false, 'Carousel'], [true, 'Einzelbild (1 Slide)']].map(([one, name]) => (
+              <button key={name} type="button" className="btn" onClick={() => this.setState({ single: one, editKey: null })} aria-pressed={st.single === one} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: ${st.single === one ? '#770A6A' : 'transparent'}; color: ${st.single === one ? '#ffffff' : '#770A6A'}; font: 500 14px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
+            ))}
+          </div>
+          <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 8px')}>
             {v.formats.map((f) => (
               <button key={f.name} type="button" className="btn" onClick={f.pick} aria-pressed={f.pressed} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: ${f.bg}; color: ${f.fg}; font: 500 14px 'Roboto', sans-serif; cursor: pointer`)}>{f.name}</button>
             ))}
@@ -846,6 +883,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
               </div>
             ) : null}
           </div>
+          <button type="button" className="btn" onClick={() => this.setState({ fade: !st.fade })} aria-pressed={st.fade} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: ${st.fade ? '#770A6A' : 'transparent'}; color: ${st.fade ? '#ffffff' : '#770A6A'}; font: 500 14px 'Roboto', sans-serif; cursor: pointer`)}>{st.fade ? 'Punkte-Verlauf zur Textbox ✓' : 'Punkte-Verlauf zur Textbox: aus'}</button>
           <button type="button" className="btn" onClick={() => this.setState({ seed: st.seed + 1 })} style={css("min-height: 40px; border-radius: 8px; border: 2px solid #FF0D63; background: #FF0D63; color: #ffffff; font: 700 14px 'Roboto', sans-serif; cursor: pointer")}>Raster neu würfeln</button>
         </div>
       </>
@@ -874,6 +912,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
                 <button type="button" className="btn" onClick={s.save} style={css("min-height: 32px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 12px 'Roboto', sans-serif; cursor: pointer")}>PNG</button>
               </div>
               {s.editable ? <button type="button" className="btn" onClick={s.openEdit} aria-pressed={s.editPressed} style={css(`min-height: 36px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: ${s.editBg}; color: ${s.editFg}; font: 700 13px 'Roboto', sans-serif; cursor: pointer`)}>{s.editLabel}</button> : null}
+              {s.headable ? <input type="text" value={s.head} onChange={s.onHead} placeholder="Zwischentitel (optional)" aria-label={'Zwischentitel von Slide ' + s.num} style={css("min-height: 32px; box-sizing: border-box; border: 1px solid #c9b2aa; border-radius: 6px; padding: 0 8px; font: 700 12px 'Roboto', sans-serif")} /> : null}
               <textarea value={s.text} onChange={s.onText} rows={4} aria-label={s.textAria} style={css("resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 8px; font: 400 13px/1.4 'Roboto', sans-serif")} />
             </div>
           ))}
@@ -881,7 +920,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
 
         {v.es ? this.renderEditor(v) : null}
 
-        <div style={css('display: flex; gap: 8px; flex-wrap: wrap')}>
+        <div style={css(`display: ${st.single ? 'none' : 'flex'}; gap: 8px; flex-wrap: wrap`)}>
           <button type="button" className="btn" onClick={v.addSlide} style={css("min-height: 40px; padding: 0 14px; border-radius: 8px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 14px 'Roboto', sans-serif; cursor: pointer")}>Textslide hinzufügen</button>
           <button type="button" className="btn" onClick={v.removeSlide} style={css("min-height: 40px; padding: 0 14px; border-radius: 8px; border: 2px solid #c9b2aa; background: transparent; color: #3d3d3d; font: 500 14px 'Roboto', sans-serif; cursor: pointer")}>Letzte Textslide entfernen</button>
         </div>
@@ -1014,7 +1053,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const ep = d.photos[d.editPhoto]
     const credits = creditLine(plan.filter((s) => s.photoObj).map((s) => s.photoObj.credit))
     const missing = d.photos.some((p) => p.use && !String(p.credit || '').trim())
-    const srcName = { claude: 'von Claude', lead: 'aus dem Lead', eigen: 'eigene' }
+    const srcName = { claude: 'von Claude', lead: 'aus dem Lead', artikel: 'aus dem Artikel', liste: 'pro Abschnitt', eigen: 'eigene' }
     const es = this.editSlide(plan)
     const spec = es && es.s.spec
     const pressedBtn = (on) => ({ on, pressed: on, bg: on ? '#770A6A' : 'transparent', fg: on ? '#ffffff' : '#770A6A' })
@@ -1023,10 +1062,14 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       bodyText: d.body,
       onBody: (e) => self.setDeck({ body: e.target.value }),
       onFallback: () => {
-        const src = it.lead || d.body.slice(0, 600)
-        if (!src) { self.setState({ genStatus: 'Füge zuerst den Artikeltext ein.' }); return }
-        self.setDeck({ texts: splitLead(src), pick: {}, cfg: d.cfg && d.cfg.cover ? { cover: d.cfg.cover } : {}, caption: fallbackCaption({ title: d.cover, lead: it.lead || splitLead(src)[0] || '', pre: it.pre }), source: 'lead' }, { genStatus: 'Slides aus dem ' + (it.lead ? 'Lead' : 'Artikeltext') + ' erstellt, ohne KI.' })
+        if (!it.lead && !d.body) { self.setState({ genStatus: 'Füge zuerst den Artikeltext ein.' }); return }
+        const auto = slidesFromArticle({ lead: it.lead || '', body: d.body, sections: it.sections, listicle: it.listicle })
+        self.setDeck({ texts: auto.texts, heads: auto.heads, pick: auto.pick, cfg: d.cfg && d.cfg.cover ? { cover: d.cfg.cover } : {}, caption: fallbackCaption({ title: d.cover, lead: it.lead || '', pre: it.pre }), source: it.listicle ? 'liste' : 'artikel' }, { genStatus: it.listicle ? 'Eine Slide pro Abschnitt erstellt, ohne KI.' : 'Slides aus Lead und Absätzen erstellt, ohne KI.' })
       },
+      passages: paragraphs(d.body).map((text) => ({
+        text,
+        add: () => self.setDeck({ texts: d.texts.concat([shortenTo(text, 200)]), heads: (d.heads || d.texts.map(() => '')).concat(['']) }, { genStatus: 'Textstelle als Slide angefügt. Du findest sie am Ende der Slides.' })
+      })),
       quotes: d.quotes.map((q, k) => {
         const hasAuthor = !!String(q.author || '').trim()
         return {
@@ -1223,7 +1266,9 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           key: st.sel + ':' + i,
           label: i + 1 + ' · ' + kinds[s.kind] + (s.kind === 'detail' && s.region && s.region.label ? ': ' + s.region.label : '') + (s.kind === 'foto' ? ' ' + (s.photo + 1) : '') + (s.kind === 'zitat' && s.author ? ': ' + s.author.split(',')[0] : '') + (s.custom || s.tstyle ? ' · angepasst' : ''),
           aria: 'Slide ' + (i + 1) + ': ' + s.text, textAria: 'Text von Slide ' + (i + 1),
-          ratio: f.w + ' / ' + f.h, text: s.text,
+          ratio: f.w + ' / ' + f.h, text: s.text, num: i + 1,
+          head: s.head || '', headable: typeof s.field === 'number',
+          onHead: (e) => { const h = d.texts.map((_, k) => (d.heads || [])[k] || ''); h[s.field] = e.target.value; self.setDeck({ heads: h }) },
           editable: s.kind !== 'end',
           editLabel: isOpen ? 'Wird bearbeitet' : 'Bild & Ausschnitte bearbeiten',
           editBg: isOpen ? '#FF0D63' : '#ffffff', editFg: isOpen ? '#ffffff' : '#770A6A', editPressed: isOpen,
@@ -1243,12 +1288,12 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           ref: (el) => { self.slideEls[i] = el; if (el) self.schedule() }
         }
       }),
-      addSlide: () => self.setDeck({ texts: d.texts.concat(['Neue Slide: Text hier eingeben.']) }),
+      addSlide: () => self.setDeck({ texts: d.texts.concat(['Neue Slide: Text hier eingeben.']), heads: d.texts.map((_, k) => (d.heads || [])[k] || '').concat(['']) }),
       removeSlide: () => {
         if (d.texts.length <= 1) return
         const pick = { ...d.pick }, cfg = { ...d.cfg }
         delete pick[d.texts.length - 1]; delete cfg[String(d.texts.length - 1)]
-        self.setDeck({ texts: d.texts.slice(0, -1), pick, cfg }, st.editKey === String(d.texts.length - 1) ? { editKey: null } : null)
+        self.setDeck({ texts: d.texts.slice(0, -1), heads: (d.heads || []).slice(0, d.texts.length - 1), pick, cfg }, st.editKey === String(d.texts.length - 1) ? { editKey: null } : null)
       },
       caption: d.caption,
       onCaption: (e) => self.setDeck({ caption: e.target.value }, { copied: false }),

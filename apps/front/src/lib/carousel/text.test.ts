@@ -1,4 +1,4 @@
-import { bareQuote, creditLine, creditText, fallbackCaption, findQuotes, slideFileName, splitLead } from './text'
+import { bareQuote, creditLine, creditText, fallbackCaption, findQuotes, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -48,5 +48,40 @@ describe('fallbackCaption and file names', () => {
   })
   it('names slide files after the rubric', () => {
     expect(slideFileName('Caffè Urgese', 0)).toBe('bajour-carousel-caff-urgese-1.png')
+  })
+})
+
+describe('slidesFromArticle', () => {
+  const body =
+    'Sie sagt, das Projekt laufe seit drei Jahren und habe bereits 400 Familien erreicht. Weitere sollen folgen.\n\nZwischentitel\n\nDer Kanton zahlt 1,2 Millionen Franken pro Jahr. Das reicht bis 2028, danach entscheidet der Grosse Rat.'
+  it('uses the lead and the openings of the paragraphs', () => {
+    const r = slidesFromArticle({ lead: 'Ein kurzer Lead.', body })
+    expect(r.texts).toEqual([
+      'Ein kurzer Lead.',
+      'Sie sagt, das Projekt laufe seit drei Jahren und habe bereits 400 Familien erreicht. Weitere sollen folgen.',
+      'Der Kanton zahlt 1,2 Millionen Franken pro Jahr. Das reicht bis 2028, danach entscheidet der Grosse Rat.'
+    ])
+    expect(r.heads).toEqual(['', '', ''])
+  })
+  it('makes one slide per listicle section with its picture', () => {
+    const r = slidesFromArticle({
+      lead: 'L',
+      body: '',
+      listicle: true,
+      sections: [
+        { title: 'Sauna am Rhy', text: 'Hier geniesst du den Sonnenuntergang über dem Rhein, direkt beim Rheinbad Breite.', photo: 1 },
+        { title: 'Ohne Bild', text: 'x', photo: -1 },
+        { title: 'Naturbad', text: 'Ruhe im Grünen, mitten in Riehen, mit Blick auf das Naturbad und die Bäume.', photo: 2 }
+      ]
+    })
+    expect(r.heads).toEqual(['Sauna am Rhy', 'Naturbad'])
+    expect(r.pick).toEqual({ 0: 1, 1: 2 })
+  })
+})
+
+describe('shortenTo', () => {
+  it('keeps whole sentences and cuts a long one at a word', () => {
+    expect(shortenTo('Eins zwei drei. Vier fünf sechs sieben.', 20)).toBe('Eins zwei drei.')
+    expect(shortenTo('Ein sehr langer Satz ohne Ende in Sicht', 20)).toBe('Ein sehr langer …')
   })
 })

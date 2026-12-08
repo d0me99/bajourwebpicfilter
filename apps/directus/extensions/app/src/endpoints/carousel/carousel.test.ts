@@ -72,6 +72,39 @@ describe('normalizeArticle', () => {
   })
 })
 
+describe('sections', () => {
+  it('splits rich text at headings and attaches the next picture', () => {
+    const heading = (t: string) => ({ type: 'heading', content: [{ type: 'text', text: t }] })
+    const para = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })
+    const img = (id: string) => ({ __typename: 'ImageBlock', caption: id, image: { id, source: 'S', transformURL: `https://img/${id}` } })
+    const a = normalizeArticle({
+      article: {
+        slug: 's',
+        latest: {
+          title: 'Saunas',
+          blocks: [
+            { __typename: 'RichTextBlock', richText: { type: 'doc', content: [para('Intro'), heading('Eins'), para('Text eins')] } },
+            img('a'),
+            { __typename: 'RichTextBlock', richText: { type: 'doc', content: [heading('Zwei'), para('Text zwei')] } },
+            img('b'),
+            { __typename: 'ListicleBlock', items: [{ title: 'Drei', richText: [{ type: 'paragraph', children: [{ text: 'Text drei' }] }], image: { id: 'c', transformURL: 'https://img/c' } }] }
+          ]
+        }
+      }
+    })
+    expect(a?.sections).toEqual([
+      { title: 'Eins', text: 'Text eins', photo: 0 },
+      { title: 'Zwei', text: 'Text zwei', photo: 1 },
+      { title: 'Drei', text: 'Text drei', photo: 2 }
+    ])
+    expect(a?.listicle).toBe(true)
+    expect(a?.body).toContain('Drei\n\nText drei')
+  })
+  it('is no listicle without pictures per section', () => {
+    expect(normalizeArticle(fixture)?.listicle).toBe(false)
+  })
+})
+
 describe('normalizeSummaries', () => {
   it('falls back to the first image block for the thumbnail', () => {
     const list = normalizeSummaries({
@@ -93,12 +126,22 @@ describe('withPhotos', () => {
 })
 
 describe('slides', () => {
+  it('lists sections of a listicle instead of the whole text', () => {
+    const prompt = buildSlidesPrompt({ title: 'T', body: 'ganzer Text', sections: [{ title: 'Sauna am Rhy', text: 'Sonnenuntergang' }] })
+    expect(prompt).toContain('Abschnitte (1, je eine Slide)')
+    expect(prompt).toContain('1. Sauna am Rhy\nSonnenuntergang')
+    expect(prompt).not.toContain('ganzer Text')
+  })
   it('needs lead or body', () => {
     expect(() => buildSlidesPrompt({ title: 'T' })).toThrow(EmptyMaterialError)
     expect(buildSlidesPrompt({ pre: 'R', title: 'T', lead: 'L' })).toContain('Lead: L')
   })
   it('validates the answer', () => {
-    expect(parseSlides({ slides: [' Eins ', '', 'Zwei'], caption: 'C' })).toEqual({ slides: ['Eins', 'Zwei'], caption: 'C' })
+    expect(parseSlides({ slides: [' Eins ', '', 'Zwei'], heads: ['A', 'B', 'C'], caption: 'C' })).toEqual({
+      slides: ['Eins', 'Zwei'],
+      heads: ['A', 'C'],
+      caption: 'C'
+    })
     expect(() => parseSlides({ slides: [] })).toThrow(InvalidAnswerError)
   })
 })

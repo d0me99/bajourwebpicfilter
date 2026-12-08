@@ -57,12 +57,22 @@ export interface Article {
   sections: ArticleSection[]
   /** Several sections with their own picture: one slide per section. */
   listicle: boolean
+  /** Question/answer pairs when the article is an interview, else empty. */
+  interview: InterviewAnswer[]
   /** WePublish id, needed to read the comments of a «Frage des Tages». */
   id: string
   /** The poll of a «Frage des Tages», or null for an ordinary article. */
   poll: ArticlePoll | null
   /** Readers' answers to the poll (top-level comments), best rated first. */
   comments: ArticleComment[]
+}
+
+export interface InterviewAnswer {
+  /** The question this answers; empty for a second answer to the same question. */
+  question: string
+  /** Full name of who answers, as far as the article names them. */
+  speaker: string
+  answer: string
 }
 
 export interface PollAnswer {
@@ -255,7 +265,8 @@ export function richTextToPlain(value: unknown): string {
     if (Array.isArray(node)) return joinBlocks(node.map(walk))
     const o = obj(node)
     if (!o) return ''
-    if (typeof o['text'] === 'string') return o['text']
+    // Struck-through text is a correction left in the article, not something to quote.
+    if (typeof o['text'] === 'string') return list(o['marks']).some((m) => obj(m)?.['type'] === 'strike') ? '' : o['text']
     if (o['type'] === 'hardBreak') return '\n'
     const children = list(o['content'] ?? o['children'])
     const inline = children.some((c) => {
@@ -288,6 +299,65 @@ export function richTextParts(value: unknown): { kind: 'heading' | 'text'; text:
     out.push({ kind: type === 'heading' || type.startsWith('heading-') ? 'heading' : 'text', text })
   }
   return out
+}
+
+const SPEAKER = /^([\p{Lu}][\p{L}'’.-]+(?: [\p{Lu}][\p{L}'’.-]+){0,2}):\s+(\S[\s\S]*)$/u
+
+/**
+ * Questions and answers of an interview. Bajour sets the questions in bold and starts
+ * every answer with the speaker's name and a colon («Bernasconi: …»); plain text that
+ * follows without a name continues the answer before it. A short name is completed
+ * from a longer one used elsewhere («Bernasconi» → «Sandro Bernasconi»). Returns an
+ * empty list unless at least three answers are found.
+ */
+export function interviewOf(blocks: unknown[]): InterviewAnswer[] {
+  type Seg = { bold: boolean; text: string }
+  const segs: Seg[] = []
+  const walk = (node: unknown): void => {
+    const o = obj(node)
+    if (!o) return
+    if (typeof o['text'] === 'string') {
+      const marks = list(o['marks']).map((m) => str(obj(m)?.['type']))
+      if (marks.includes('strike')) return
+      const bold = marks.includes('bold')
+      const last = segs[segs.length - 1]
+      if (last && last.bold === bold) last.text += o['text']
+      else segs.push({ bold, text: o['text'] })
+      return
+    }
+    if (o['type'] === 'hardBreak' || o['type'] === 'paragraph' || o['type'] === 'heading') segs.push({ bold: false, text: '' })
+    for (const c of list(o['content'] ?? o['children'])) walk(c)
+    if (o['type'] === 'paragraph' || o['type'] === 'heading') segs.push({ bold: false, text: '' })
+  }
+  for (const raw of blocks) {
+    const b = obj(raw)
+    if (b?.['__typename'] === 'RichTextBlock') walk(b['richText'])
+  }
+
+  const out: InterviewAnswer[] = []
+  let question = ''
+  let open: InterviewAnswer | null = null
+  for (const seg of segs) {
+    const text = seg.text.replace(/\s+/g, ' ').trim()
+    if (text === '') continue
+    const m = text.match(SPEAKER)
+    if (seg.bold && !m) {
+      question = text
+      open = null
+    } else if (m) {
+      open = { question, speaker: m[1] ?? '', answer: (m[2] ?? '').trim() }
+      out.push(open)
+      question = ''
+    } else if (open) {
+      open.answer += ' ' + text
+    }
+  }
+  if (out.length < 3) return []
+  const full = Array.from(new Set(out.map((a) => a.speaker).filter((n) => n.includes(' '))))
+  return out.map((a) => ({
+    ...a,
+    speaker: a.speaker.includes(' ') ? a.speaker : (full.find((n) => n.split(' ').pop() === a.speaker) ?? a.speaker)
+  }))
 }
 
 const DATE_FORMAT = new Intl.DateTimeFormat('de-CH', {
@@ -467,6 +537,7 @@ export function normalizeArticle(data: unknown): Article | null {
     quotes,
     sections,
     listicle: sections.filter((x) => x.photo >= 0).length >= 3,
+    interview: interviewOf(blocks),
     id: str(article['id']),
     poll,
     comments: []

@@ -29,7 +29,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { altText, bareQuote, bestTextColor, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
+import { altText, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -94,6 +94,7 @@ const STATUS = 'font-size: 13px; line-height: 1.4; color: #3d3d3d'
 
 function makeDeck(art) {
   if (art.poll) return makePollDeck(art)
+  if ((art.interview || []).length >= 3) return makeInterviewDeck(art)
   const auto = slidesFromArticle(art)
   return {
     texts: auto.texts,
@@ -111,6 +112,35 @@ function makeDeck(art) {
     // The title sits directly on the full picture; «Mit Balken» in the slide editor brings the box back.
     tstyle: { cover: { mode: 'frei' } },
     quotes: (art.quotes || []).map((q) => ({ on: true, ...q }))
+  }
+}
+
+/**
+ * Interview: the answers are the substance, not the questions. The lead opens, then
+ * each answer becomes a quote slide with its speaker and, small above it, its question.
+ */
+/** The first answer of each speaker gets the photo whose caption names them. */
+function withPortraits(quotes, photos) {
+  const map = speakerPhotos(quotes.map((q) => q.author), photos.map((p) => p.caption || ''))
+  const seen = new Set()
+  return quotes.map((q) => {
+    const j = map[q.author]
+    const photo = j >= 0 && !seen.has(q.author) ? j : -1
+    seen.add(q.author)
+    return { ...q, photo }
+  })
+}
+
+function makeInterviewDeck(art) {
+  const base = makeDeck({ ...art, interview: [] })
+  const lead = splitLead(art.lead || '').slice(0, 2)
+  return {
+    ...base,
+    texts: lead.length ? lead : ['Worum es im Interview geht: hier eintippen.'],
+    heads: lead.map(() => ''),
+    pick: {},
+    source: 'interview',
+    quotes: withPortraits(interviewQuotes(art.interview), base.photos).concat(base.quotes.map((q) => ({ ...q, on: false })))
   }
 }
 
@@ -329,7 +359,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     while (others.length || details.length) { if (others.length) queue.push(others.shift()); if (details.length) queue.push(details.shift()) }
     const qa = []
     ;(d.quotes || []).forEach((q, k) => {
-      if (q.on) qa.push({ kind: 'zitat', text: q.text, author: q.author, field: 'q' + k, qi: k, photo: q.photo >= 0 && d.photos[q.photo] ? q.photo : -1, ...(d.poll ? { mono: q.mono || '', rating: q.rating || 0, ratings: q.ratings || 0, stance: q.stance >= 0 ? q.stance : -1, answers: d.poll.answers } : {}) })
+      if (q.on) qa.push({ kind: 'zitat', text: q.text, author: q.author, field: 'q' + k, qi: k, photo: q.photo >= 0 && d.photos[q.photo] ? q.photo : -1, head: q.head || '', ...(d.poll ? { mono: q.mono || '', rating: q.rating || 0, ratings: q.ratings || 0, stance: q.stance >= 0 ? q.stance : -1, answers: d.poll.answers } : {}) })
     })
     for (let i = 0; i < d.texts.length; i++) {
       const p = d.pick[i]
@@ -576,13 +606,22 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
         rasterSpec(slide.spec, { kind: 'motiv', x: 0, y: 1, w: 0, h: 0 }, 'quote', W, ph)
         this.credit(ctx, photo, W, ph - 14, pad)
+        const qHead = String(slide.head || '').trim()
+        let qHeadLines = []
+        if (qHead && !slide.answers) {
+          // Interview: the question, small, between photo and answer.
+          ctx.fillStyle = I1; ctx.font = '700 28px Roboto, sans-serif'
+          qHeadLines = wrapLines(ctx, qHead, W - pad * 2).slice(0, 2)
+          qHeadLines.forEach((l, li) => ctx.fillText(l, pad, ph + 50 + li * 34))
+        }
         const stanceP = slide.answers && slide.stance >= 0 && slide.answers[slide.stance] ? slide.answers[slide.stance].answer : ''
         if (stanceP) this.dotWord(ctx, stanceP.toUpperCase().slice(0, 12), pad - 4, ph + 170, 150, answerColor(slide.stance, true), 9)
-        else { ctx.fillStyle = I2; ctx.font = '900 220px Roboto, sans-serif'; ctx.fillText('«', pad - 10, ph + 190) }
+        const hOff = qHeadLines.length ? 46 + qHeadLines.length * 34 : 0
+        if (!stanceP) { ctx.fillStyle = I2; ctx.font = '900 220px Roboto, sans-serif'; ctx.fillText('«', pad - 10, ph + 190 + hOff) }
         const rateH = slide.ratings ? 52 : 0
         ctx.fillStyle = '#1a1a1a'
-        const fq = fitText(ctx, qt, '900', W - pad * 2, H - ph - 230 - 110 - bb - rateH, 60, 30, 1.18)
-        drawLines(ctx, fq, pad, ph + 200 + fq.size, 1.18)
+        const fq = fitText(ctx, qt, '900', W - pad * 2, H - ph - 230 - 110 - bb - rateH - hOff, 60, 30, 1.18)
+        drawLines(ctx, fq, pad, ph + 200 + hOff + fq.size, 1.18)
         ctx.fillStyle = I1; ctx.font = '700 30px Roboto, sans-serif'
         const al = wrapLines(ctx, au ? '— ' + au : '', W - pad * 2).slice(0, 2)
         for (let ai = 0; ai < al.length; ai++) ctx.fillText(al[ai], pad, H - pad - bb - (al.length - 1 - ai) * 38)
@@ -610,10 +649,19 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           for (let aj = 0; aj < al3.length; aj++) ctx.fillText(al3[aj], pad, H - pad - bb - (al3.length - 1 - aj) * 40)
           if (slide.ratings) this.ratingRow(ctx, slide.rating, slide.ratings, pad, H - pad - bb - al3.length * 40 - 18, I2, PA)
         } else {
-        ctx.fillStyle = I2; ctx.font = '900 320px Roboto, sans-serif'; ctx.fillText('«', pad - 14, pad + 260 + qo)
+        const qh = String(slide.head || '').trim()
+        let qhLines = []
+        if (qh) {
+          // Interview: the question, small, above the answer.
+          ctx.fillStyle = I2; ctx.font = '700 32px Roboto, sans-serif'
+          qhLines = wrapLines(ctx, qh, W - pad * 2 - (showLogo && st.logoPos === 'tr' ? Math.round(W * 0.11) + 20 : 0)).slice(0, 3)
+          qhLines.forEach((l, li) => ctx.fillText(l, pad, pad + lt + 30 + li * 40))
+        }
+        const qhOff = qh ? 50 + qhLines.length * 40 : 0
+        ctx.fillStyle = I2; ctx.font = '900 320px Roboto, sans-serif'; ctx.fillText('«', pad - 14, pad + 260 + qo + qhOff)
         ctx.fillStyle = PA
-        const fq2 = fitText(ctx, qt, '900', W - pad * 2, H - 360 - qo - 160 - bb, 76, 34, 1.15)
-        drawLines(ctx, fq2, pad, 360 + qo + fq2.size, 1.15)
+        const fq2 = fitText(ctx, qt, '900', W - pad * 2, H - 360 - qo - qhOff - 160 - bb, 76, 34, 1.15)
+        drawLines(ctx, fq2, pad, 360 + qo + qhOff + fq2.size, 1.15)
         ctx.fillStyle = PA; ctx.font = '700 32px Roboto, sans-serif'
         const al2 = wrapLines(ctx, au, W - pad * 2).slice(0, 2)
         for (let aj = 0; aj < al2.length; aj++) ctx.fillText(al2[aj], pad, H - pad - bb - (al2.length - 1 - aj) * 40)

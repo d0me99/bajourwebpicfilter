@@ -1,4 +1,4 @@
-import { altText, bareQuote, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
+import { altText, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -191,5 +191,32 @@ describe('altText', () => {
     expect(altText({ kind: 'zitat', text: '«Gut.»', author: 'A', rating: 4.1, ratings: 13 })).toBe(
       'Zitat von A: «Gut.» Bewertet von 13 Leser*innen, 4 von 5 Punkten.'
     )
+  })
+})
+
+describe('interviewQuotes', () => {
+  const iv = [
+    { question: 'Jo Vergeat, Sandro Bernasconi: Wie geht es der Szene?', speaker: 'Sandro Bernasconi', answer: 'Gut. Sehr gut sogar.' },
+    { question: '', speaker: 'Jo Vergeat', answer: 'Sie ist unter Druck.' },
+    { question: 'Was reizt Sie?', speaker: 'Jo Vergeat', answer: 'Vieles.' }
+  ]
+  it('turns answers into quotes with their question', () => {
+    const q = interviewQuotes(iv, 2)
+    expect(q[0]).toEqual({ text: '«Gut. Sehr gut sogar.»', author: 'Sandro Bernasconi', head: 'Wie geht es der Szene?', on: true })
+    expect(q[1]?.head).toBe('Wie geht es der Szene?')
+    expect(q[2]).toMatchObject({ head: 'Was reizt Sie?', on: false })
+  })
+})
+
+describe('interview details', () => {
+  it('drops editorial notes in brackets from an answer', () => {
+    const q = interviewQuotes([{ question: 'Q?', speaker: 'A B', answer: 'Ich war in der Verwaltung (B war Beauftragter, Anmerkung der Redaktion) tätig.' }])
+    expect(q[0]?.text).toBe('«Ich war in der Verwaltung tätig.»')
+  })
+  it('finds the photo whose caption names a speaker', () => {
+    const caps = ['Die neue Leitung: Jo Vergeat und Sandro Bernasconi', 'Zuvor war Vergeat als Kulturmanagerin tätig.', 'Bernasconi zog es 2025 zur Kuppel.']
+    expect(speakerPhotos(['Jo Vergeat', 'Sandro Bernasconi'], caps)).toEqual({ 'Jo Vergeat': 1, 'Sandro Bernasconi': 2 })
+    expect(speakerPhotos(['Jo Vergeat', 'Sandro Bernasconi'], caps.slice(0, 1))).toEqual({ 'Jo Vergeat': 0, 'Sandro Bernasconi': 0 })
+    expect(speakerPhotos(['Max Muster'], caps)).toEqual({ 'Max Muster': -1 })
   })
 })

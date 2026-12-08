@@ -108,6 +108,10 @@ FdT graphics: «?» filled with the rastered photo on the cover, one context sli
 with a big fact (`keyFact`), a 10 × 10 dot grid of the vote (`dotGrid`), answers with
 the commenter's own portrait from bajour.ch or a dotted monogram (`initials`), a
 stance per answer set by hand (Offen/Ja/Nein), rating dots, «Und du?» on the end.
+Interviews (bold questions, answers starting «Name:»; `interview` in the article
+payload, `interviewOf` in `wepublish.ts`) become quote slides of the answers with
+the question small above and the speaker's portrait from a caption naming them.
+Struck-through text is dropped everywhere.
 Every slide gets an alt text (`altText` in `text.ts`: picture, then every word on
 the slide), copyable per slide or all at once below the caption.
 Nothing is stored. Every Claude feature has a no-AI fallback, and the AI buttons

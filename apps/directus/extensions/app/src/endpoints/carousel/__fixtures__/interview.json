@@ -1,0 +1,845 @@
+{
+ "article": {
+  "latest": {
+   "preTitle": "Die neue Kuppel-Leitung im Interview",
+   "title": "«Die Leute sollen wieder einen Bezug zur Kuppel haben»",
+   "lead": "Die Kuppel bekommt eine neue Co-Leitung. Zum Programmleiter Sandro Bernasconi stösst die grüne Grossrätin Jo Vergeat als Geschäftsführerin. Im Interview erzählen die beiden, was sich ändern wird und wohin sie mit der Kuppel wollen.",
+   "blocks": [
+    {
+     "__typename": "TitleBlock"
+    },
+    {
+     "__typename": "ImageBlock",
+     "caption": "Die neue Leitung der Kuppel: Jo Vergeat und Sandro Bernasconi"
+    },
+    {
+     "__typename": "RichTextBlock",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Die Kuppel ist ein Konzertsaal, ein Club, hat Bandräume und ein Bistro. Ab 1988 war sie im Nachtigallenwäldeli bei der Heuwage zuhause. Die «alte Kuppel» machte 2016 zu und wich dem 2024 eröffneten Neubau.",
+          "type": "text",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000ff",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "italic"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Jo Vergeat übernimmt neu die Geschäftsführung und bildet zusammen mit Programmleiter Sandro Bernasconi das Leitungsteam. Vergeat ist Grossrätin für die Grünen und politisiert vor allem zum Klima, der Kreislaufwirtschaft und Kultur. Zuvor arbeitete sie als Kulturmanagerin. Sandro Bernasconi leitete zwölf Jahre das Musikprogramm der Kaserne. Danach war er Beauftragter der Club- und Nachtkultur des Kanton Basel-Stadt und übernahm 2025 die Programmleitung der Kuppel.",
+          "type": "text",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000ff",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "italic"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "__typename": "RichTextBlock",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Jo Vergeat, Sandro Bernasconi: Wie geht es der Basler Kulturszene?",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Sandro Bernasconi: Ich versuche da zu differenzieren, da die Kulturszene in Basel unglaublich reich, vielfältig und gross ist. Wir hier am Tisch, Jo und ich, vertreten die Club- und Konzertkultur im Bereich Popmusik, Clubmusik und Alternativmusik. Es geht ihr gut, aber es haben alle finanziell zu kämpfen. Es mangelt an fairer Bezahlung und Unterstützung von Förderinstitutionen für Musikschaffende. Das ist nicht neu – es war schon vor 10 Jahren nicht einfach Aber es ist eine tolle Szene. Das Positive überwiegt. ",
+          "type": "text"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Jo Vergeat: Die Kultur ist allgemein unter Druck, schweizweit und in Basel. Der «Clubbarometer» hat gezeigt, wie sich das verändernde Ausgeh- und Konusmationsverhalten auf die Nachtkultur auswirkt. Man muss schauen, wie man mitgehen kann und wo man sich weiterentwickeln sollte. Auf der anderen Seite zeigt sich das Schöne: Die Szene lebt, junge Bands wollen auftreten, das Jugendkulturfestival zeigt das. Es gibt viel Positives, aber wir sind in herausfordernden Zeiten.",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "__typename": "BreakBlock"
+    },
+    {
+     "__typename": "RichTextBlock",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Sandro Bernasconi, Sie waren 12 Jahre Musikchef der Kaserne. Was hat Sie 2025 zur Kuppel gezogen? ",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Bernasconi: Damals bin ich auf die andere Seite gewechselt und war im Bereich Verwaltung (Bernasconi war Clubbeauftragter des Kanton Basel-Stadt, Anmerkung der Redaktion) tätig. Als sich die Möglichkeit ergab, habe ich bemerkt, dass ich gerne wieder zurück will. Die Kuppel hat ein tolles Team – hier einzusteigen und mich mit Herzblut für das zu engagieren, was ich mein ganzes Leben schon gemacht habe, war eine tolle Möglichkeit ",
+          "type": "text"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Was hat Sie, Jo Vergeat, an der Stelle der Geschäftsleiterin gereizt?",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Vergeat: In diesem Job vereint sich für mich ganz viel. Ich habe die Szene lange von der Politischen Seite begleitet. Andererseits habe ich in meinen vielen Engagements Erfahrungen in der Organisationsentwicklung, in Kommunikation und Projektmanagement gemacht – alles Sachen, die mir viel Spass machen. All das kommt hier zusammen. Ausserdem finde ich es sehr schön, an einem Ort zu arbeiten, an dem nicht alles problemorientiert ist und ich mitgestalten kann.",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "text": "Wie wird Ihre Arbeit als Geschäftsleiterin aussehen? ",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "text": "Vergeat: Das ist etwas, das ich mir die letzten Wochen auch überlegt habe. Ich komme aus einem Büroalltag, zum Teil wird das wahrscheinlich ähnlich sein. Es werden diverse Themen sein: Personal, Finanzen, Arealentwicklung, Kommunikation mit den Anrainern, Programmorientierung – sehr vielfältig und trotzdem viel mehr im Büro hinter dem Laptop, als man sich vorstellt. Gleichzeitig haben wir Veranstaltungen, das wird ein abwechslungsreicher Alltag.",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "text": "Auf was freuen Sie sich am meisten?",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "text": "Vergeat: Ich mag es sehr, wenn man als Team etwas entwickelt und sich dann gemeinsam über das Resultat freuen kann. Der Weg dorthin ist oft anstrengend und herausfordernd. Manchmal zieht man aus dem Resultat auch Learnings. Diese Momente, wenn etwas zum Leben kommt und alle anpacken – auf das freue ich mich. ",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "__typename": "ImageBlock",
+     "caption": "Zuvor war Vergeat als Kulturmanagerin tätig. "
+    },
+    {
+     "__typename": "RichTextBlock",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Sie engagieren sich bei «Kulturstadt jetzt», unter anderem mit Tobit Schäfer (SP), Salome Hofer (SP) und Sebastian Kölliker (SP) – alles drei sind Mitglieder*innen des Vorstands der Stiftung Kuppel. Inwiefern könnte diese Konstellation auch eine Challenge sein?",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "text": "Vergeat: Es ist so, dass die drei politische Wegbegleiter sind. Das ist etwas, was ich mir sehr gut überlegt habe, da solche Verbindungen immer auch ein Risiko bergen. Mein Ziel – das zieht sich durch mein Leben – ist gute und klare Kommunikation.",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "text": "Wie wird sich Ihre neue Funktion und Ihre Rolle als Grossrätin und Kulturpolitikerin auswirken? ",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#000000",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "text": "Vergeat: Ich muss mich als Grossrätin nicht neu erfinden. Am konsequentesten habe ich immer Kulturpolitik in der Jugend- und Alternativkultur gemacht. Das liegt mir am Herzen und das kann ich hier noch mehr und authentischer machen. Das ist uns als Kuppel auch sehr wichtig: Wir sind ein Teil des Ökosystems der Kulturszene Basel. Wir kennen uns gegenseitig und tauschen uns aus – und logischerweise stehen wir auch in einer gewissen Konkurrenz zueinander. Ich werde für das ganze Ökosystem da sein und möchte, dass es der ganzen Kulturszene gut geht. Man muss sich keine Sorgen machen, dass ich nur noch ein Haus bediene.",
+          "type": "text"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "__typename": "ImageBlock",
+     "caption": "Bernasconi zog es 2025 zur Kuppel. "
+    },
+    {
+     "__typename": "RichTextBlock",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Wie schauen Sie, Sandro Bernasconi, der neuen Co-Leitung entgegen?",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "text": "Bernasconi: Wir repräsentieren zusammen das Haus und werden uns in ganz vielen Dingen absprechen dürfen. Ich freue mich darauf, da meine bisherigen Erfahrungen mit Co-Leitungen positiv waren. So erhält man eine grössere Diversität, man muss absprechen und zuhören und lernt dadurch neue Perspektiven kennen. Das ist gut für so ein Haus, da dann auch der Inhalt vielseitiger wird. ",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "text": "Sie sind der Programmleiter des Hauses. Wie entsteht ein Programm?",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "text": "Bernasconi: Die Schwerpunkte des Musikprogramms ergeben sich aus den Vorgaben des Stiftungsrats sowie aus der Vision und Mission, die vom Programmteam im gemeinsamen Austausch entwickelt wurden. Die daraus abgeleiteten Fokusse und Programmideen stellen eine Momentaufnahme dar und sollen in engem Dialog mit der Musikszene und den Kooperationspartner*innen kontinuierlich weiterentwickelt werden. Das Haus soll offen sein für die lokale Musikszene. Die 14 Bands, die hier Proberäume haben, sollen ihr Musik oben auf der Bühne präsentieren.",
+          "type": "text"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Nebst der lokalen Musikszene, wollen wir auch eine Plattform sein, auf der sich die lokale und nationale Musikszene begegnen und austauschen können. Nationale und internationale Bands planen ihre Tourneen oft bis zu einem Jahr im Voraus. Deshalb möchten wir uns frühzeitig positionieren, um bei der Tourneeplanung berücksichtigt zu werden.",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "text": "Welche Schwerpunkte sind das?",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "text": "Bernasconi: Uns ist es nach wie vor wichtig, dass die lokale Szene hier eine Heimat findet. Wir haben verschiedene Bands, die hier ihre Plattentaufe feiern werden. Parallel dazu wollen wir auch die nationale Szene repräsentieren. Die Show von «To Athena» (Luzerner Indie-Pop-Sängerin, Anmerkung der Redaktion) ist ausverkauft. Fürs nächste Jahr sind ähnliche Acts geplant. Die internationale Band «Buntspecht» (Indie-Pop-Band aus Wien) war letztes Jahr hier. Das Konzert war ausverkauft. Sie haben sich wohl gefühlt und kommen wieder. Das ist eine Bestätigung für uns. ",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "text": "Vergeat: Das Programm hat sich toll entwickelt, aber es gibt sicher noch Punkte, die wir angehen müssen. Beispielsweise fragen wir uns, wie wir das junge Publikum noch mehr in die Kuppel holen können und wie wir das Publikum diversifizieren können. Das sind die Herausforderungen, die grossen Leitplanken sind aber gesetzt. Ein weiteres Ziel ist es, die Kuppel noch mehr in den Köpfen der Menschen zu verankern.",
+          "type": "text"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "__typename": "ImageBlock",
+     "caption": "Sie wollen der Kuppel einen Charakter geben und einen Ort schaffen, wo man sich wohl fühlt. "
+    },
+    {
+     "__typename": "RichTextBlock",
+     "richText": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Die Kuppel hat vor zwei Jahren wieder eröffnet. In der Zwischenzeit sind auch schon Bands aus den Proberäumen wieder ausgezogen. In den zwei Jahren gab es zwei Programmleitungen, zwei Geschäftsführer*innen und auch im Stiftungsrat wird es mit dem Rücktritt von Martina Duschmalé eine Veränderung geben. Brauchen Kulturorganisationen keine Kontinuität? ",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "text": "Bernasconi: Grundsätzlich ist kreative Kultur beweglich – alles, was stillsteht, ist meist nicht so attraktiv und nahrhaft. Nebst dem ist es natürlich angenehm, in Strukturen auf eine gewisse Kontinuität und Sicherheit aufbauen zu können. Auch in so einem riesigen Projekt wie dem Neubau der Kuppel – das erste Haus der Stadt, das für Alternativ",
+          "type": "text"
+         },
+         {
+          "text": "e",
+          "type": "text",
+          "marks": [
+           {
+            "type": "strike"
+           }
+          ]
+         },
+         {
+          "text": "- und Popkultur gebaut wurde – ist Fluktuation in der jetzigen Zeit normal.",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "text": "Vergeat: Klar ist auch eine Kontinuität wichtig. Unser Ziel ist es, Kontinuität zu schaffen, aber eine Abhängigkeit von einzelnen Personen tut auch nicht gut. Es ist uns wichtig dass die Prozesse funktionieren und das Haus einen klaren Charakter hat",
+          "type": "text"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "textAlign": null
+        },
+        "content": [
+         {
+          "text": "Sie haben beide bei diversen Kulturprojekten mitgewirkt, unter anderem beim Sommercasino und dem Festival Polyfon – beide gibt es nicht mehr. Darüber hinaus schliesst auch das Sudhaus, als neuestes Beispiel des Clubsterbens. Was möchten und können Sie aufgrund von Ihren Erfahrungen unternehmen, damit das nicht das Schicksal der Kuppel wird? ",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "text": "Vergeat: Das Ende des alten Sommercasino war eines meiner grössten Learnings, ich habe wahnsinnig viel mitgenommen. Ein grosses Thema war damals, wie fest sich Kultur ausbeuten lässt und wie viel man aufgeben muss, damit etwas am Leben bleibt. Gerade in der Kultur müssen so viele Bedingungen stimmen, damit etwas entstehen kann, darum ist es auch immer brutal schlimm, wenn etwas stirbt. Mir tut das von Herzen weh. Das Sudhaus ist seit 30 Jahren ein Ort für Nachtkultur, kümmert sich seitdem um die Anwohnerschaft bei Lärmfragen, hat eine Geschichte und eine Identität – das ist so viel Arbeit! Da, wie auch beim Sommmercasino, einen Entscheid zu treffen, ist mega schwer, aber es gibt einen Punkt, an dem man sagen kann, «es geht nicht mehr weiter». Solche Erfahrungen nehme ich mit, auch wenn man sagen muss, es ist eine andere Ausgangslage. Wir sind noch in den von der Stiftung finanzierten Aufbaujahren. Wir entwickeln etwas Neues und müssen nichts erhalten.",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "text": "Bernasconi: Ich habe das Polyfon verlassen, weil ich auf Reisen ging. Festivals sind nochmal was anderes als ein Haus und ein Club. Die Festivals stehen unter grösserem Druck. Ich habe trotzdem auf jeden Fall sehr viel mitgenommen und gehe mit Jo mit, dass es eine extrem tolle Möglichkeit ist, hier etwas Neues zu bespielen. Die Erinnerungen von früher bleiben, ich finde es schön, wenn die Leute von damals kommen, aber es ist etwas anders.",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "text": "Woran könnt ihr in der Zukunft fest machen, dass eure Arbeit Früchte trägt? ",
+          "type": "text",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           },
+           {
+            "type": "bold"
+           }
+          ]
+         },
+         {
+          "text": "Vergeat: Momentan sagen bei mir im Umfeld viele noch «Ah, die neue Kuppel? Da war ich eigentlich noch nie». Die Leute sollen wieder einen Bezug zur Kuppel haben. Wir wollen einen Ort für die Stadt schaffen, wo man sich austauschen und begegnen kann. ",
+          "type": "text"
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "type": "hardBreak",
+          "marks": [
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "rgb(0, 0, 0)",
+             "backgroundColor": "transparent"
+            }
+           }
+          ]
+         },
+         {
+          "text": "Bernasconi: Wenn wir es schaffen, dass in der Schweiz über die Kuppel gesprochen wird, dass man sich bei uns wohlfühlt, kreativ ausleben kann und fair bezahlt wird, ist ein grosses Ziel erreicht.",
+          "type": "text"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

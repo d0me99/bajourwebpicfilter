@@ -392,6 +392,7 @@ export function altText(s: AltInput): string {
     case 'zitat': {
       if (s.photo) parts.push(s.photo.portrait ? 'Gerastertes Porträt.' : photoPart('Gerastertes Foto'))
       if (s.stance) parts.push(sentence(`Position: ${tidy(s.stance)}`))
+      if (head) parts.push(`Frage: ${head}`)
       const quote = text.replace(/^[«"„“]+|[»"“”]+$/g, '')
       parts.push(`${s.author ? `Zitat von ${tidy(s.author)}` : 'Zitat'}: «${quote}»`)
       if (s.ratings) {
@@ -415,4 +416,57 @@ export function altText(s: AltInput): string {
       parts.push(sentence(text))
   }
   return parts.filter(Boolean).join(' ')
+}
+
+// --- Interviews ------------------------------------------------------------------
+
+export interface InterviewAnswer {
+  question: string
+  speaker: string
+  answer: string
+}
+
+export interface InterviewQuote {
+  text: string
+  author: string
+  /** The question it answers, shown small above the quote. */
+  head: string
+  on: boolean
+}
+
+/**
+ * The answers of an interview as quote slides: each answer shortened to whole
+ * sentences, with the question it answers (a second answer to the same question
+ * repeats it) minus a leading address («Jo Vergeat, Sandro Bernasconi: Wie …»).
+ * The first `on` answers are switched on.
+ */
+export function interviewQuotes(answers: InterviewAnswer[], on = 5, max = 200): InterviewQuote[] {
+  let question = ''
+  return answers.map((a, k) => {
+    if (a.question) question = a.question
+    const head = shortenTo(question.replace(/^(?:\p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*)*(?:, | und )?)+:\s+/u, ''), 110)
+    // Editorial notes in brackets belong to the article, not to what was said.
+    const said = a.answer.replace(/\s*\([^()]*(?:Anmerkung der Redaktion|Anm\. d\. Red\.?)[^()]*\)/g, '')
+    return { text: `«${shortenTo(said, max)}»`, author: a.speaker, head, on: k < on }
+  })
+}
+
+/**
+ * For each speaker, the index of the photo whose caption names them (last name as a
+ * word), or -1. A caption that names only this speaker beats a group picture that
+ * names several. Used to give an interview answer its portrait.
+ */
+export function speakerPhotos(speakers: string[], captions: string[]): Record<string, number> {
+  const unique = Array.from(new Set(speakers))
+  const names = (c: string): string[] =>
+    unique.filter((sp) => {
+      const last = (sp.split(' ').pop() ?? sp).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return new RegExp(`(^|[^\\p{L}])${last}($|[^\\p{L}])`, 'u').test(c)
+    })
+  const out: Record<string, number> = {}
+  for (const sp of unique) {
+    const solo = captions.findIndex((c) => { const n = names(c); return n.length === 1 && n[0] === sp })
+    out[sp] = solo >= 0 ? solo : captions.findIndex((c) => names(c).includes(sp))
+  }
+  return out
 }

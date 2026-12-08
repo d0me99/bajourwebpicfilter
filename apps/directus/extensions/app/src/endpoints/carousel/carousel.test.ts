@@ -3,6 +3,7 @@ import fixture from './__fixtures__/article.json'
 import fdtArticle from './__fixtures__/fdt-article.json'
 import fdtComments from './__fixtures__/fdt-comments.json'
 import fdtList from './__fixtures__/fdt-list.json'
+import interviewFixture from './__fixtures__/interview.json'
 import {
   buildSlidesPrompt,
   EmptyMaterialError,
@@ -251,5 +252,37 @@ describe('Frage des Tages', () => {
     const list = normalizeSummaries(fdtList)
     expect(list.length).toBe(3)
     expect(list[0]?.pre).toBe('Frage des Tages')
+  })
+})
+
+describe('interviews', () => {
+  const a = normalizeArticle(interviewFixture)
+  const iv = a?.interview ?? []
+
+  it('pairs the bold questions with the named answers', () => {
+    expect(iv.length).toBe(18)
+    expect(iv[0]?.question).toBe('Jo Vergeat, Sandro Bernasconi: Wie geht es der Basler Kulturszene?')
+    expect(iv[0]?.answer).toMatch(/^Ich versuche da zu differenzieren/)
+    // The second answer to the same question carries no question of its own.
+    expect(iv[1]?.question).toBe('')
+    expect(iv[1]?.speaker).toBe('Jo Vergeat')
+  })
+
+  it('completes short speaker names from the full ones', () => {
+    expect(new Set(iv.map((x) => x.speaker))).toEqual(new Set(['Sandro Bernasconi', 'Jo Vergeat']))
+  })
+
+  it('keeps unnamed follow-up text with the answer before it', () => {
+    const program = iv.find((x) => x.question.startsWith('Sie sind der Programmleiter'))
+    expect(program?.answer).toContain('Nebst der lokalen Musikszene')
+  })
+
+  it('leaves out struck-through text', () => {
+    expect(a?.body).not.toContain('angenehm,e')
+    expect(richTextToPlain({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ab' }, { type: 'text', text: 'X', marks: [{ type: 'strike' }] }] }] })).toBe('ab')
+  })
+
+  it('is empty for an ordinary article', () => {
+    expect(normalizeArticle(fixture)?.interview).toEqual([])
   })
 })

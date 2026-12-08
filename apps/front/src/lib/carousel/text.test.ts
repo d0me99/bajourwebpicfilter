@@ -1,4 +1,4 @@
-import { bareQuote, bestTextColor, contextSlides, contrastRatio, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
+import { bareQuote, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -136,5 +136,26 @@ describe('Frage des Tages', () => {
     const c = pollCaption('Soll der Import verboten werden?', [{ answer: 'Ja', votes: 3 }, { answer: 'Nein', votes: 1 }])
     expect(c).toContain('Bisher: 75 % Ja, 25 % Nein (4 Stimmen).')
     expect(c).toContain('diskutiere mit auf bajour.ch')
+  })
+})
+
+describe('graphics for Frage des Tages', () => {
+  it('makes monogram initials', () => {
+    expect(initials('Herbert Blaser')).toBe('HB')
+    expect(initials('Grand Hotel Les Trois Rois')).toBe('GR')
+    expect(initials('SchwellheimAhoi')).toBe('S')
+    expect(initials('anna-lena müller')).toBe('AM')
+    expect(initials('')).toBe('')
+  })
+  it('finds a date first, then a share, with its sentence', () => {
+    const ctx = 'Nur 30 Prozent essen es. Am 28. Februar wird darüber abgestimmt, ob der Import verboten wird.'
+    expect(keyFact(ctx)).toEqual({ big: '28. Februar', sentence: 'Am 28. Februar wird darüber abgestimmt, ob der Import verboten wird.' })
+    expect(keyFact('Nur 30 Prozent essen es überhaupt.')?.big).toBe('30 %')
+    expect(keyFact('Keine Zahl hier.')).toBeNull()
+  })
+  it('fills a hundred dots by the shares', () => {
+    const a = [{ answer: 'Ja', votes: 1091 }, { answer: 'Nein', votes: 257 }]
+    expect(dotGrid(a)).toEqual([81, 19])
+    expect(dotGrid(a).reduce((x, y) => x + y, 0)).toBe(100)
   })
 })

@@ -13,6 +13,7 @@ import {
   parseSlides
 } from './prompts'
 import {
+  cleanCredit,
   normalizeArticle,
   normalizeComments,
   normalizeSummaries,
@@ -231,6 +232,17 @@ describe('Frage des Tages', () => {
     expect(c.map((x) => x.author)).toContain('Vera Muster 3')
     expect(c.map((x) => x.author)).toContain('Gast 1')
     expect(c.every((x) => x.text !== '')).toBe(true)
+  })
+
+  it('takes the picture shown next to an answer, with a repaired credit', () => {
+    const c = normalizeComments(fdtComments)
+    const invited = c.filter((x) => x.invited)
+    expect(invited.length).toBeGreaterThan(0)
+    expect(invited.every((x) => x.photo?.img.startsWith('https://media-bajour.wepublish.cloud/'))).toBe(true)
+    expect(invited[0]?.photo?.credit).toBe('KEYSTONE / Muster')
+    expect(c.filter((x) => !x.invited).every((x) => x.photo === null)).toBe(true)
+    expect(cleanCredit('(c) Friedli')).toBe('Friedli')
+    expect(cleanCredit('Adobe Stock')).toBe('Adobe Stock')
   })
 
   it('finds the tag id and lists the tagged posts', () => {

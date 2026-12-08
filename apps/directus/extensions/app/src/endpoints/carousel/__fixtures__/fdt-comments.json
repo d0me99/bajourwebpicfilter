@@ -33,7 +33,8 @@
      "mean": 4.5,
      "count": 2
     }
-   ]
+   ],
+   "guestUserImage": null
   },
   {
    "title": "Ja! Als Engagement für das Tierwohl.",
@@ -68,7 +69,8 @@
      "mean": 4,
      "count": 10
     }
-   ]
+   ],
+   "guestUserImage": null
   },
   {
    "title": "Dumpfbackig",
@@ -91,7 +93,8 @@
    "authorType": "verifiedUser",
    "user": {
     "name": "Muster 3",
-    "firstName": "Vera"
+    "firstName": "Vera",
+    "image": null
    },
    "calculatedRatings": [
     {
@@ -106,7 +109,8 @@
      "mean": 4.083333333333333,
      "count": 12
     }
-   ]
+   ],
+   "guestUserImage": null
   },
   {
    "title": "Demonstration hatte keinen Einfluss",
@@ -173,7 +177,11 @@
      "mean": 3.764705882352941,
      "count": 17
     }
-   ]
+   ],
+   "guestUserImage": {
+    "source": "Â© KEYSTONE / Muster",
+    "transformURL": "https://media-bajour.wepublish.cloud/example-portrait?resize=1500"
+   }
   },
   {
    "title": "Ein Importverbot ist richtig",
@@ -196,7 +204,8 @@
    "authorType": "verifiedUser",
    "user": {
     "name": "Muster 5",
-    "firstName": "Vera"
+    "firstName": "Vera",
+    "image": null
    },
    "calculatedRatings": [
     {
@@ -211,7 +220,8 @@
      "mean": 3.764705882352941,
      "count": 17
     }
-   ]
+   ],
+   "guestUserImage": null
   },
   {
    "title": "Muss persönliche Wahl bleiben",
@@ -299,7 +309,11 @@
      "mean": 2.7096774193548385,
      "count": 31
     }
-   ]
+   ],
+   "guestUserImage": {
+    "source": "Â© KEYSTONE / Muster",
+    "transformURL": "https://media-bajour.wepublish.cloud/example-portrait?resize=1500"
+   }
   },
   {
    "title": "Stopfleberimportverbot: Ein erster Schritt gegen Tierleid, aber längst nicht genug",
@@ -334,7 +348,8 @@
      "mean": 0,
      "count": 0
     }
-   ]
+   ],
+   "guestUserImage": null
   }
  ]
 }

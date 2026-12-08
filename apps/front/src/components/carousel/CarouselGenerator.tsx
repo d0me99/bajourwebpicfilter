@@ -29,7 +29,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { bareQuote, bestTextColor, contextSlides, creditLine, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
+import { bareQuote, bestTextColor, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -120,9 +120,27 @@ function makeDeck(art) {
  * the first four are switched on, the rest can be switched on under «4 · Antworten».
  */
 function makePollDeck(art) {
-  const poll = art.poll, context = contextSlides(poll.context)
+  const poll = art.poll, context = contextSlides(poll.context, 1, 200)
+  const base = makeDeck({ ...art, poll: null, quotes: [] })
+  // Portraits shown next to an answer on bajour.ch (mostly the invited voices).
+  const photos = base.photos.slice()
+  const photoOf = (c) => {
+    if (!c.photo) return -1
+    photos.push({ img: c.photo.img, credit: c.photo.credit, caption: c.author, full: true, use: false, portrait: true, regions: [] })
+    return photos.length - 1
+  }
+  const quotes = (art.comments || []).map((c, k) => ({
+    on: k < 4,
+    text: '«' + shortenTo(c.text || c.title, 200) + '»',
+    author: c.author,
+    photo: photoOf(c),
+    rating: c.rating, ratings: c.ratings, mono: initials(c.author), stance: -1,
+    meta: (c.invited ? 'Eingeladen · ' : '') + (c.title ? '«' + c.title + '»' : '') + (c.ratings ? ' · ' + String(c.rating).replace('.', ',') + ' Sterne von ' + c.ratings : ' · noch nicht bewertet')
+  }))
   return {
-    ...makeDeck({ ...art, poll: null, quotes: [] }),
+    ...base,
+    photos,
+    fact: keyFact(poll.context),
     texts: context.length ? context : ['Worum es geht: hier eintippen.'],
     heads: context.map((_, i) => (i === 0 ? 'Darum geht es' : '')),
     pick: {},
@@ -132,13 +150,7 @@ function makePollDeck(art) {
     body: poll.context,
     source: 'frage',
     poll: { answers: poll.answers, head: 'Zwischenstand der Abstimmung' },
-    quotes: (art.comments || []).map((c, k) => ({
-      on: k < 4,
-      text: '«' + shortenTo(c.text || c.title, 200) + '»',
-      author: c.author,
-      photo: -1,
-      meta: (c.invited ? 'Eingeladen · ' : '') + (c.title ? '«' + c.title + '»' : '') + (c.ratings ? ' · ' + String(c.rating).replace('.', ',') + ' Sterne von ' + c.ratings : ' · noch nicht bewertet')
-    }))
+    quotes
   }
 }
 
@@ -217,7 +229,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const art = { ...arts[n], ...full, loaded: true }
     arts[n] = art
     decks[n] = makeDeck(art)
-    art.photos.forEach((p) => this.loadImg(p.img))
+    decks[n].photos.forEach((p) => this.loadImg(p.img))
     const noPhoto = !art.photos.length
     this.setState({
       arts, decks, sel: n, loadingArt: -1, editKey: null, saveStatus: '', quoteStatus: '',
@@ -309,7 +321,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   // and details of the cover photo take turns. Each slide can be overridden.
   plan() {
     const d = this.deck(), self = this, cp = d.coverPhoto, cov = d.photos[cp], regs = this.onRegs(cov), out = []
-    out.push({ kind: 'cover', text: d.cover, field: 'cover', photo: cov ? cp : -1 })
+    out.push({ kind: 'cover', text: d.cover, field: 'cover', photo: cov ? cp : -1, frage: !!d.poll })
     const others = [], details = [], queue = []
     d.photos.forEach((p, j) => { if (j !== cp && p.use) others.push({ kind: 'foto', photo: j }) })
     const dRegs = regs.length > 1 ? regs.slice(1) : regs
@@ -317,7 +329,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     while (others.length || details.length) { if (others.length) queue.push(others.shift()); if (details.length) queue.push(details.shift()) }
     const qa = []
     ;(d.quotes || []).forEach((q, k) => {
-      if (q.on) qa.push({ kind: 'zitat', text: q.text, author: q.author, field: 'q' + k, qi: k, photo: q.photo >= 0 && d.photos[q.photo] ? q.photo : -1 })
+      if (q.on) qa.push({ kind: 'zitat', text: q.text, author: q.author, field: 'q' + k, qi: k, photo: q.photo >= 0 && d.photos[q.photo] ? q.photo : -1, ...(d.poll ? { mono: q.mono || '', rating: q.rating || 0, ratings: q.ratings || 0, stance: q.stance >= 0 ? q.stance : -1, answers: d.poll.answers } : {}) })
     })
     for (let i = 0; i < d.texts.length; i++) {
       const p = d.pick[i]
@@ -325,7 +337,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       if (p === 'none') v = { kind: 'text', photo: cp }
       else if (typeof p === 'number' && d.photos[p]) v = { kind: 'foto', photo: p }
       else v = queue[i] || { kind: 'text', photo: cp }
-      out.push({ text: d.texts[i], head: (d.heads || [])[i] || '', field: i, region: null, ...v })
+      out.push({ text: d.texts[i], head: (d.heads || [])[i] || '', field: i, region: null, ...v, ...(d.poll && i === 0 && d.fact ? { fact: d.fact } : {}) })
       if (qa[i] && !d.poll) out.push(qa[i])
     }
     if (d.poll) {
@@ -333,7 +345,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       if (d.poll.answers.length) out.push({ kind: 'umfrage', text: d.poll.head, field: 'poll', photo: -1, answers: d.poll.answers })
       qa.forEach((q) => out.push(q))
     } else for (let qi = d.texts.length; qi < qa.length; qi++) out.push(qa[qi])
-    out.push({ kind: 'end', text: d.end, field: 'end', photo: cp })
+    out.push({ kind: 'end', text: d.end, field: 'end', photo: cp, ...(d.poll ? { answers: d.poll.answers } : {}) })
     // Einzelbild: only the title slide, as a single picture post.
     if (this.state.single) out.length = 1
     const A = this.fmt().w / this.fmt().h, cfg = d.cfg || {}
@@ -357,6 +369,45 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const r0 = regs[0]
     if (s.kind === 'zitat') return { cx: r0 ? r0.x + r0.w / 2 : 0.5, cy: r0 ? r0.y + r0.h / 2 : 0.35, hN: 1, mode: regs.length ? 'ort' : 'ganz', regions: regs }
     return { cx: r0 ? r0.x + r0.w / 2 : 0.5, cy: s.kind === 'cover' ? 0.5 : r0 ? r0.y + r0.h / 2 : 0.45, hN: 1, mode: regs.length ? 'lupe' : 'collage', regions: regs }
+  }
+  /** Text set as a field of dots: the letters are sampled on a grid, each hit is a dot. */
+  dotWord(ctx, text, x, yBase, size, color, cell) {
+    if (!text) return 0
+    const c = document.createElement('canvas'), cx = c.getContext('2d')
+    cx.font = '900 ' + size + 'px Roboto, sans-serif'
+    const w = Math.ceil(cx.measureText(text).width) + 4, h = Math.ceil(size * 1.05)
+    c.width = w; c.height = h
+    cx.font = '900 ' + size + 'px Roboto, sans-serif'; cx.fillStyle = '#000'; cx.textBaseline = 'alphabetic'
+    cx.fillText(text, 2, Math.round(size * 0.86))
+    const data = cx.getImageData(0, 0, w, h).data
+    ctx.fillStyle = color
+    for (let yy = cell / 2; yy < h; yy += cell) {
+      for (let xx = cell / 2; xx < w; xx += cell) {
+        const a = data[(Math.floor(yy) * w + Math.floor(xx)) * 4 + 3]
+        if (a > 100) { ctx.beginPath(); ctx.arc(x + xx, yBase - Math.round(size * 0.86) + yy, cell * 0.42 * (0.55 + (a / 255) * 0.45), 0, Math.PI * 2); ctx.fill() }
+      }
+    }
+    return w
+  }
+  /** Five rating dots (filled up to the rounded mean) and how many readers rated. */
+  ratingRow(ctx, rating, ratings, x, yBase, on, off) {
+    const r = 11, full = Math.round(rating)
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath(); ctx.arc(x + r + i * (r * 2 + 8), yBase - r + 2, r, 0, Math.PI * 2)
+      if (i < full) { ctx.fillStyle = on; ctx.fill() } else { ctx.strokeStyle = off; ctx.lineWidth = 3; ctx.stroke() }
+    }
+    ctx.fillStyle = off; ctx.font = '500 28px Roboto, sans-serif'
+    ctx.fillText('Bewertet von ' + ratings + (ratings === 1 ? ' Leser*in' : ' Leser*innen'), x + 5 * (r * 2 + 8) + 14, yBase)
+  }
+  /** A 10 × 10 grid of dots, filled in order with one colour per answer. */
+  dotGridDraw(ctx, counts, colors, x, y, size) {
+    const cell = size / 10
+    let k = 0, filled = 0
+    for (let i = 0; i < 100; i++) {
+      while (k < counts.length && i >= filled + counts[k]) { filled += counts[k]; k++ }
+      ctx.fillStyle = colors[Math.min(k, colors.length - 1)]
+      ctx.beginPath(); ctx.arc(x + (i % 10) * cell + cell / 2, y + Math.floor(i / 10) * cell + cell / 2, cell * 0.38, 0, Math.PI * 2); ctx.fill()
+    }
   }
   frame(img, full) {
     const iw = img.naturalWidth, ih = img.naturalHeight
@@ -416,7 +467,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   drawSlide(el, slide, idx, total) {
     const st = this.state, art = this.art(), photo = slide.photoObj, img = photo ? this.ready(this.imgs[photo.img]) : null
     const f = this.fmt(), W = f.w, H = f.h
-    const key = JSON.stringify([slide.tstyle, st.logoOn, st.logoPos, st.logoColor, st.logoWhere, st.sel, slide.kind, slide.text, slide.head, slide.author, slide.region, slide.spec, slide.photo, photo, !!img, idx, total, f.id, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, art.pre, this.fontKey])
+    const key = JSON.stringify([slide.tstyle, st.logoOn, st.logoPos, st.logoColor, st.logoWhere, st.sel, slide.kind, slide.text, slide.head, slide.author, slide.stance, slide.fact, slide.answers, slide.frage, slide.region, slide.spec, slide.photo, photo, !!img, idx, total, f.id, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, art.pre, this.fontKey])
     if (el.dataset.key === key) return
     el.dataset.key = key
     el.width = W; el.height = H
@@ -452,7 +503,30 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       if (sp.band === false) band = false
       paint(rect, w, h, 'weingart', rg, mode, band, k, 0, 0, { cell: sp.cell, bright: sp.bright, seedOff: sp.seedOff, coarse: sp.coarse, zoom: sp.lzoom })
     }
-    if (slide.kind === 'cover' && free) {
+    // One colour per poll answer, shared by the dot grid, the numbers and the stance word.
+    const answerColor = (k, onPaper) => (k === 0 ? I2 : k === 1 ? (onPaper ? I1 : PA) : k === 2 ? '#c9b2aa' : '#1a1a1a')
+    if (slide.kind === 'cover' && slide.frage) {
+      ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
+      const qSize = Math.round(H * 0.82)
+      ctx.font = '900 ' + qSize + 'px Roboto, sans-serif'
+      const qW = ctx.measureText('?').width, qx = W - pad - qW + qSize * 0.04, qy = pad + lt + qSize * 0.74
+      if (img) {
+        // The rastered photo shows only inside the question mark.
+        const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H
+        const tc2 = tmp.getContext('2d'), sp = slide.spec || { cx: 0.5, cy: 0.5, hN: 1, mode: 'collage', regions: [] }
+        const rect = fr ? this.cropRect(fr, sp.cx, sp.cy, sp.hN, W / H) : null
+        tc2.putImageData(this.rasterLayer(photo, rect, W, H, 'weingart', [], 'collage', true, 'frage', { cell: sp.cell, bright: sp.bright, seedOff: sp.seedOff, coarse: sp.coarse, zoom: sp.lzoom }), 0, 0)
+        tc2.globalCompositeOperation = 'destination-in'
+        tc2.font = '900 ' + qSize + 'px Roboto, sans-serif'; tc2.fillStyle = '#000'; tc2.fillText('?', qx, qy)
+        ctx.drawImage(tmp, 0, 0)
+      } else { ctx.fillStyle = I2; ctx.fillText('?', qx, qy) }
+      const fitQ = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.3 - bb, 84, 44, 1.08)
+      const blockQ = 60 + fitQ.lines.length * fitQ.size * 1.08, yQ = H - pad - bb - blockQ
+      ctx.fillStyle = I2; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(String(art.pre || 'Frage des Tages').toUpperCase(), pad, yQ + 30)
+      ctx.fillStyle = PA; ctx.font = '900 ' + fitQ.size + 'px Roboto, sans-serif'
+      drawLines(ctx, fitQ, pad, yQ + 60 + fitQ.size * 0.85, 1.08)
+      if (img) this.credit(ctx, photo, W, pad + lt + 36, pad)
+    } else if (slide.kind === 'cover' && free) {
       const zone = onTop ? { kind: 'motiv', label: 'Text', x: 0, y: 0, w: 1, h: 0.45 } : { kind: 'motiv', label: 'Text', x: 0, y: 0.55, w: 1, h: 0.45 }
       rasterSpec(slide.spec || { cx: 0.5, cy: 0.5, hN: 1, mode: 'collage', regions: [] }, zone, 'cover')
       const fitC = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.34 - (onTop ? lt : bb), 84, 44, 1.08)
@@ -502,16 +576,40 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
         rasterSpec(slide.spec, { kind: 'motiv', x: 0, y: 1, w: 0, h: 0 }, 'quote', W, ph)
         this.credit(ctx, photo, W, ph - 14, pad)
-        ctx.fillStyle = I2; ctx.font = '900 220px Roboto, sans-serif'; ctx.fillText('«', pad - 10, ph + 190)
+        const stanceP = slide.answers && slide.stance >= 0 && slide.answers[slide.stance] ? slide.answers[slide.stance].answer : ''
+        if (stanceP) this.dotWord(ctx, stanceP.toUpperCase().slice(0, 12), pad - 4, ph + 170, 150, answerColor(slide.stance, true), 9)
+        else { ctx.fillStyle = I2; ctx.font = '900 220px Roboto, sans-serif'; ctx.fillText('«', pad - 10, ph + 190) }
+        const rateH = slide.ratings ? 52 : 0
         ctx.fillStyle = '#1a1a1a'
-        const fq = fitText(ctx, qt, '900', W - pad * 2, H - ph - 230 - 110 - bb, 60, 30, 1.18)
+        const fq = fitText(ctx, qt, '900', W - pad * 2, H - ph - 230 - 110 - bb - rateH, 60, 30, 1.18)
         drawLines(ctx, fq, pad, ph + 200 + fq.size, 1.18)
         ctx.fillStyle = I1; ctx.font = '700 30px Roboto, sans-serif'
         const al = wrapLines(ctx, au ? '— ' + au : '', W - pad * 2).slice(0, 2)
         for (let ai = 0; ai < al.length; ai++) ctx.fillText(al[ai], pad, H - pad - bb - (al.length - 1 - ai) * 38)
+        if (slide.ratings) this.ratingRow(ctx, slide.rating, slide.ratings, pad, H - pad - bb - al.length * 38 - 18, I2, I1)
       } else {
         const qo = st.logoOn && st.logoPos === 'tl' ? Math.round(W * 0.11) + 10 : 0
         ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
+        if (slide.mono !== undefined) {
+          // A reader's answer without a picture: monogram in dots, stance, rating.
+          const top0 = pad + lt
+          if (slide.mono) this.dotWord(ctx, slide.mono, pad - 6, top0 + 250, 290, PA, 11)
+          const stanceN = slide.answers && slide.stance >= 0 && slide.answers[slide.stance] ? slide.answers[slide.stance].answer : ''
+          if (stanceN) {
+            const word = stanceN.toUpperCase().slice(0, 12)
+            ctx.font = '900 150px Roboto, sans-serif'
+            const sw = ctx.measureText(word).width
+            this.dotWord(ctx, word, Math.max(pad, W - pad - sw), top0 + 250, 150, answerColor(slide.stance, false), 9)
+          }
+          const yQ2 = top0 + 330, rateH2 = slide.ratings ? 56 : 0
+          ctx.fillStyle = PA
+          const fq3 = fitText(ctx, qt, '900', W - pad * 2, H - yQ2 - pad - bb - 90 - rateH2, 66, 32, 1.15)
+          drawLines(ctx, fq3, pad, yQ2 + fq3.size, 1.15)
+          ctx.fillStyle = PA; ctx.font = '700 32px Roboto, sans-serif'
+          const al3 = wrapLines(ctx, au, W - pad * 2).slice(0, 2)
+          for (let aj = 0; aj < al3.length; aj++) ctx.fillText(al3[aj], pad, H - pad - bb - (al3.length - 1 - aj) * 40)
+          if (slide.ratings) this.ratingRow(ctx, slide.rating, slide.ratings, pad, H - pad - bb - al3.length * 40 - 18, I2, PA)
+        } else {
         ctx.fillStyle = I2; ctx.font = '900 320px Roboto, sans-serif'; ctx.fillText('«', pad - 14, pad + 260 + qo)
         ctx.fillStyle = PA
         const fq2 = fitText(ctx, qt, '900', W - pad * 2, H - 360 - qo - 160 - bb, 76, 34, 1.15)
@@ -519,6 +617,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         ctx.fillStyle = PA; ctx.font = '700 32px Roboto, sans-serif'
         const al2 = wrapLines(ctx, au, W - pad * 2).slice(0, 2)
         for (let aj = 0; aj < al2.length; aj++) ctx.fillText(al2[aj], pad, H - pad - bb - (al2.length - 1 - aj) * 40)
+        }
       }
     } else if (slide.kind === 'umfrage') {
       const answers = slide.answers || [], shares = pollShares(answers), top = Math.max(...shares)
@@ -529,13 +628,17 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       ctx.fillStyle = PA
       const fitH = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.22, 64, 36, 1.12)
       drawLines(ctx, fitH, pad, y + 30 + fitH.size, 1.12)
-      const size = answers.length <= 2 ? 170 : answers.length === 3 ? 130 : 90, rowH = size * 1.08
+      const size = answers.length <= 2 ? 120 : answers.length === 3 ? 96 : 72, rowH = size * 1.08
       const yEnd = H - pad - bb - 60
       let ry = yEnd - rowH * answers.length + size * 0.85
+      // A hundred dots, one per percent, coloured by answer.
+      const gTop = y + 30 + fitH.lines.length * fitH.size * 1.12 + 40, gBottom = ry - size - 40
+      const gSize = Math.max(0, Math.min(W - pad * 2, gBottom - gTop))
+      if (gSize > 200) this.dotGridDraw(ctx, dotGrid(answers), answers.map((_, k) => answerColor(k, false)), pad, gTop, gSize)
       answers.forEach((a, k) => {
         const pct = shares[k] + '%'
         ctx.font = '900 ' + size + 'px Roboto, sans-serif'
-        ctx.fillStyle = shares[k] === top ? I2 : PA
+        ctx.fillStyle = answerColor(k, false)
         ctx.fillText(pct, pad, ry)
         const nx = pad + ctx.measureText(pct).width + 28
         ctx.fillStyle = PA; ctx.font = '700 ' + Math.round(size * 0.32) + 'px Roboto, sans-serif'
@@ -545,6 +648,23 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       })
       ctx.fillStyle = PA; ctx.font = '500 28px Roboto, sans-serif'
       ctx.fillText(total.toLocaleString('de-CH') + ' Stimmen · Stand ' + new Date().toLocaleDateString('de-CH', { day: 'numeric', month: 'long' }), pad, H - pad - bb)
+    } else if (slide.kind === 'text' && slide.fact) {
+      ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
+      const fy = pad + lt + 20
+      const fitF2 = fitText(ctx, slide.fact.big, '900', W - pad * 2, H * 0.2, 190, 90, 1)
+      ctx.fillStyle = I2; ctx.font = '900 ' + fitF2.size + 'px Roboto, sans-serif'
+      drawLines(ctx, fitF2, pad, fy + fitF2.size * 0.85, 1)
+      const yS = fy + fitF2.lines.length * fitF2.size + 20
+      ctx.fillStyle = PA
+      const fitS = fitText(ctx, slide.fact.sentence, '700', W - pad * 2, H * 0.16, 40, 28, 1.2)
+      ctx.font = '700 ' + fitS.size + 'px Roboto, sans-serif'
+      drawLines(ctx, fitS, pad, yS + fitS.size, 1.2)
+      const yT = yS + fitS.lines.length * fitS.size * 1.2 + pad
+      const head5 = String(slide.head || '').trim(), headH5 = head5 ? 50 : 0
+      if (head5) { ctx.fillStyle = I2; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(head5.toUpperCase(), pad, yT + 26) }
+      ctx.fillStyle = PA
+      const fit5 = fitText(ctx, slide.text, '900', W - pad * 2, H - yT - pad - bb - headH5, 56, 32, 1.15)
+      drawLines(ctx, fit5, pad, yT + headH5 + fit5.size, 1.15)
     } else if (slide.kind === 'text') {
       const stripH = Math.round(H * 0.36)
       ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
@@ -556,6 +676,18 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       const fit3 = fitText(ctx, slide.text, '900', W - pad * 2, H - stripH - pad * 3 - bb - headH3, 64, 36, 1.15)
       drawLines(ctx, fit3, pad, stripH + pad * 1.2 + headH3 + fit3.size, 1.15)
       if (img) this.credit(ctx, photo, W, stripH - 12, pad)
+    } else if (slide.kind === 'end' && slide.answers) {
+      ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
+      const gs = Math.round(Math.min(W * 0.42, H * 0.36)), gy = pad + lt + 20
+      this.dotGridDraw(ctx, dotGrid(slide.answers), slide.answers.map((_, k) => answerColor(k, true)), pad, gy, gs)
+      const sh = pollShares(slide.answers)
+      ctx.font = '700 32px Roboto, sans-serif'
+      slide.answers.slice(0, 4).forEach((a, k) => { ctx.fillStyle = answerColor(k, true); ctx.fillText(sh[k] + '% ' + a.answer, pad + gs + 40, gy + 40 + k * 46) })
+      ctx.fillStyle = I1; ctx.font = '900 150px Roboto, sans-serif'; ctx.fillText('Und du?', pad - 4, gy + gs + 190)
+      ctx.fillStyle = '#FF0D63'
+      const fit6 = fitText(ctx, slide.text, '900', W - pad * 2, H - (gy + gs + 230) - pad * 2.2 - bb, 72, 40, 1.08)
+      drawLines(ctx, fit6, pad, gy + gs + 230 + fit6.size, 1.08)
+      ctx.fillStyle = I1; ctx.font = '700 36px Roboto, sans-serif'; ctx.fillText('Link in Bio', pad, H - pad - bb)
     } else {
       ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
       const sq = Math.round(Math.min(W - pad * 2, H * 0.5))
@@ -916,6 +1048,12 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
             {v.quotes.map((q) => (
               <div key={q.authorId} style={css('display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: #ffffff')}>
                 {q.meta ? <div style={css('font-size: 12px; font-weight: 500; color: #770A6A')}>{q.meta}</div> : null}
+                {q.stances.length ? (
+                  <div style={css('display: flex; flex-wrap: wrap; gap: 4px; align-items: center')}>
+                    <span style={css('font-size: 12px; font-weight: 500')}>Position</span>
+                    {q.stances.map((sn) => <button key={sn.name} type="button" className="btn" onClick={sn.pick} aria-pressed={sn.on} style={css(`min-height: 30px; padding: 0 10px; border-radius: 15px; border: 2px solid ${sn.on ? '#770A6A' : '#c9b2aa'}; background: ${sn.on ? '#770A6A' : '#ffffff'}; color: ${sn.on ? '#ffffff' : '#3d3d3d'}; font: 500 12px 'Roboto', sans-serif; cursor: pointer`)}>{sn.name}</button>)}
+                  </div>
+                ) : null}
                 <div className="clamp4" style={css('font-size: 13px; font-weight: 700; line-height: 1.35')}>{q.text}</div>
                 <label htmlFor={q.authorId} style={css('font-size: 12px; font-weight: 500')}>Wer spricht</label>
                 <input id={q.authorId} type="text" value={q.author} onChange={q.onAuthor} placeholder="Name, Funktion" style={css(`min-height: 34px; box-sizing: border-box; border: 2px solid ${q.authorBorder}; border-radius: 6px; padding: 0 8px; font: 400 13px 'Roboto', sans-serif`)} />
@@ -1018,6 +1156,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
                 <button type="button" className="btn" onClick={s.save} style={css("min-height: 32px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 12px 'Roboto', sans-serif; cursor: pointer")}>PNG</button>
               </div>
               {s.editable ? <button type="button" className="btn" onClick={s.openEdit} aria-pressed={s.editPressed} style={css(`min-height: 36px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: ${s.editBg}; color: ${s.editFg}; font: 700 13px 'Roboto', sans-serif; cursor: pointer`)}>{s.editLabel}</button> : null}
+              {s.factable ? <input type="text" value={s.fact} onChange={s.onFact} placeholder="Grosser Fakt (leer = keiner)" aria-label={'Grosser Fakt auf Slide ' + s.num} style={css("min-height: 32px; box-sizing: border-box; border: 1px solid #c9b2aa; border-radius: 6px; padding: 0 8px; font: 700 12px 'Roboto', sans-serif")} /> : null}
               {s.headable ? <input type="text" value={s.head} onChange={s.onHead} placeholder="Zwischentitel (optional)" aria-label={'Zwischentitel von Slide ' + s.num} style={css("min-height: 32px; box-sizing: border-box; border: 1px solid #c9b2aa; border-radius: 6px; padding: 0 8px; font: 700 12px 'Roboto', sans-serif")} /> : null}
               <textarea value={s.text} onChange={s.onText} rows={4} aria-label={s.textAria} style={css("resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 8px; font: 400 13px/1.4 'Roboto', sans-serif")} />
             </div>
@@ -1180,6 +1319,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         const hasAuthor = !!String(q.author || '').trim()
         return {
           text: q.text, author: q.author, authorId: 'sc-qa-' + k, meta: q.meta || '',
+          stances: d.poll ? [{ answer: 'Offen' }].concat(d.poll.answers).map((a, i) => ({ name: a.answer, on: (q.stance >= 0 ? q.stance : -1) === i - 1, pick: () => self.setQuote(k, { stance: i - 1 }) })) : [],
           onAuthor: (e) => self.setQuote(k, { author: e.target.value }),
           authorBorder: hasAuthor ? '#c9b2aa' : '#FF0D63', authorHint: hasAuthor ? '' : 'Wer spricht? Bitte eintragen.',
           photoInfo: q.photo >= 0 && d.photos[q.photo] ? 'Mit Foto ' + (q.photo + 1) : 'Ohne Foto',
@@ -1375,6 +1515,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           aria: 'Slide ' + (i + 1) + ': ' + s.text, textAria: 'Text von Slide ' + (i + 1),
           ratio: f.w + ' / ' + f.h, text: s.text, num: i + 1,
           head: s.head || '', headable: typeof s.field === 'number',
+          factable: !!(d.poll && s.field === 0), fact: d.fact ? d.fact.big : '',
+          onFact: (e) => { const v = e.target.value; self.setDeck({ fact: v.trim() ? { big: v, sentence: d.fact ? d.fact.sentence : '' } : null }) },
           onHead: (e) => { const h = d.texts.map((_, k) => (d.heads || [])[k] || ''); h[s.field] = e.target.value; self.setDeck({ heads: h }) },
           editable: s.kind !== 'end' && s.kind !== 'umfrage',
           editLabel: isOpen ? 'Wird bearbeitet' : 'Bild & Ausschnitte bearbeiten',

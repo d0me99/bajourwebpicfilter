@@ -1,13 +1,22 @@
 // Text helpers of the carousel generator that need no AI. Pure functions.
 
+/** The sentences of a text, in order. */
+export function sentences(text: string): string[] {
+  return (
+    String(text ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      // A sentence ends at . ! ? or », but not after a number ("23. Februar") or a
+      // common abbreviation ("St. Alban", "Dr. Muster").
+      .split(/(?<=[.!?»])(?<!\b\d{1,4}\.)(?<!\b(?:St|Dr|Prof|Nr|ca|bzw|vgl|Hr|Fr|Mio|Mia|Mrd)\.)\s+(?=[A-ZÄÖÜ«])/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+  )
+}
+
 /** Splits a lead into slide-sized chunks: sentences grouped up to ~140 characters, at most four. */
 export function splitLead(text: string): string[] {
-  const parts = String(text ?? '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    // A sentence ends at . ! ? or », but not after a number ("23. Februar") or a
-    // common abbreviation ("St. Alban", "Dr. Muster").
-    .split(/(?<=[.!?»])(?<!\b\d{1,4}\.)(?<!\b(?:St|Dr|Prof|Nr|ca|bzw|vgl|Hr|Fr|Mio|Mia|Mrd)\.)\s+(?=[A-ZÄÖÜ«])/)
+  const parts = sentences(text)
   const out: string[] = []
   let cur = ''
   for (const raw of parts) {
@@ -251,10 +260,9 @@ export function pollShares(answers: PollAnswer[]): number[] {
 
 /** The context of the question as at most `slides` slide texts of whole sentences. */
 export function contextSlides(context: string, slides = 2, max = 240): string[] {
-  const sentences = splitLead(context.replace(/\s+/g, ' ').trim())
   const out: string[] = []
   let cur = ''
-  for (const s of sentences) {
+  for (const s of sentences(context)) {
     if (cur && (cur + ' ' + s).length > max) {
       out.push(shortenTo(cur, max))
       cur = ''
@@ -276,4 +284,48 @@ export function pollCaption(question: string, answers: PollAnswer[]): string {
   return [question, result, 'Stimm ab und diskutiere mit auf bajour.ch – Link in der Bio.', '#FrageDesTages #Basel #Bajour']
     .filter(Boolean)
     .join('\n\n')
+}
+
+/** Up to two initials of a name for a monogram: «Herbert Blaser» → «HB». */
+export function initials(name: string): string {
+  const words = String(name ?? '')
+    .split(/[\s\-_.]+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter(Boolean)
+  const letters = words.length >= 2 ? [words[0], words[words.length - 1]] : words.length ? [words[0]] : []
+  return letters
+    .map((w) => (w ?? '').charAt(0).toUpperCase())
+    .join('')
+    .slice(0, 2)
+}
+
+const MONTHS = 'Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember'
+
+/**
+ * One striking figure from a text for a big number on a slide: a date («28. Februar»),
+ * else a share («30 %»), with the sentence it comes from. Null when there is none.
+ */
+export function keyFact(text: string): { big: string; sentence: string } | null {
+  const all = sentences(text)
+  const patterns: [RegExp, (m: RegExpMatchArray) => string][] = [
+    [new RegExp(`\\b(\\d{1,2})\\.\\s?(${MONTHS})\\b`), (m) => `${m[1]}. ${m[2]}`],
+    [/\b(\d{1,3}(?:[.,]\d)?)\s?(?:Prozent|%)/, (m) => `${m[1]} %`]
+  ]
+  for (const [re, fmt] of patterns) {
+    for (const s of all) {
+      const m = s.match(re)
+      if (m) return { big: fmt(m), sentence: shortenTo(s, 140) }
+    }
+  }
+  return null
+}
+
+/**
+ * How many of `cells` dots each answer gets in a dot grid of the vote: the shares,
+ * so the grid and the printed percentages always agree.
+ */
+export function dotGrid(answers: PollAnswer[], cells = 100): number[] {
+  const shares = pollShares(answers)
+  if (cells === 100) return shares
+  return shares.map((s) => Math.round((s * cells) / 100))
 }

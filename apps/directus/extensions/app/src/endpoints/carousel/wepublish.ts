@@ -87,6 +87,8 @@ export interface ArticleComment {
   ratings: number
   /** Written by someone Bajour invited to answer (WePublish author type «team»). */
   invited: boolean
+  /** The author's picture as shown next to the comment on bajour.ch, or null. */
+  photo: { img: string; credit: string } | null
 }
 
 export const LIST_QUERY = `query List($take: Int) {
@@ -150,10 +152,22 @@ export const TAGGED_LIST_QUERY = `query Tagged($take: Int, $tags: [String!]) {
 export const COMMENTS_QUERY = `query Comments($id: String!) {
   commentsForItem(itemId: $id, itemType: article) {
     title text guestUsername authorType
-    user { name firstName }
+    guestUserImage { source transformURL(input: { width: ${PHOTO_WIDTH} }) }
+    user { name firstName image { source transformURL(input: { width: ${PHOTO_WIDTH} }) } }
     calculatedRatings { mean count }
   }
 }`
+
+/**
+ * A photo credit as typed into the CMS, without the copyright sign (the slide adds its
+ * own «Foto:») and with «Â©» — a © saved as Latin-1 somewhere upstream — repaired.
+ */
+export function cleanCredit(source: string): string {
+  return source
+    .replace(/Â©/g, '©')
+    .replace(/^\s*(©|\(c\))\s*/i, '')
+    .trim()
+}
 
 /** The id of a tag by its name, or null. */
 export function tagIdOf(data: unknown, tag: string): string | null {
@@ -186,7 +200,10 @@ export function normalizeComments(data: unknown): ArticleComment[] {
     const count = ratings.reduce((m, r) => Math.max(m, Number(r['count']) || 0), 0)
     const score = (rating * count + 3 * 5) / (count + 5)
     const invited = str(c['authorType']) === 'team'
-    out.push({ title, text, author, rating: Math.round(rating * 10) / 10, ratings: count, invited, score })
+    const image = obj(c['guestUserImage']) ?? obj(user?.['image'])
+    const img = str(image?.['transformURL'])
+    const photo = img === '' ? null : { img, credit: cleanCredit(str(image?.['source'])) }
+    out.push({ title, text, author, rating: Math.round(rating * 10) / 10, ratings: count, invited, photo, score })
   }
   return out.sort((a, b) => Number(b.invited) - Number(a.invited) || b.score - a.score).map(({ score: _score, ...c }) => c)
 }

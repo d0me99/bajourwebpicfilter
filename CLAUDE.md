@@ -104,6 +104,10 @@ starts a post by hand: no article, uploaded photos, typed texts and Dachzeile.
 comments) has its own list: question as cover, context, a result slide
 (`umfrage`), then the answers as quote slides — invited voices (comment author type
 `team`) first, then readers by rating; the first four are switched on.
+FdT graphics: «?» filled with the rastered photo on the cover, one context slide
+with a big fact (`keyFact`), a 10 × 10 dot grid of the vote (`dotGrid`), answers with
+the commenter's own portrait from bajour.ch or a dotted monogram (`initials`), a
+stance per answer set by hand (Offen/Ja/Nein), rating dots, «Und du?» on the end.
 Nothing is stored. Every Claude feature has a no-AI fallback, and the AI buttons
 hide themselves when `ANTHROPIC_API_KEY` is not set (`GET /carousel/status`).
 

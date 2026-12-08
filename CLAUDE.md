@@ -201,6 +201,14 @@ On a server, deploy the same `docker-compose.yml` with real values in `.env`
 (`KEY`, `SECRET`, `DB_PASSWORD`, `ADMIN_PASSWORD`, the public URLs) and a reverse
 proxy in front for TLS.
 
+**This project ("carousel") on Dokploy** (apps.bajour.ch, project *Bajour*,
+environment *production*): compose service `carousel`, built from `docker-compose.yml`
+on `main` via the GitHub provider `dominik-asche`; a push to `main` redeploys
+automatically. Domains (Let's Encrypt): `carousel.apps.bajour.ch` → `carousel-front:3000`,
+`carousel-admin.apps.bajour.ch` → `carousel-directus:8055`. The environment (secrets,
+`ANTHROPIC_API_KEY`) is kept in Dokploy, never in the repo. Renaming a service in the
+compose file means updating the Service Name of its domain in Dokploy in the same change.
+
 ## Things to know before editing
 
 - **Not an npm workspace.** No hoisting, no shared `node_modules`. Always `cd` into

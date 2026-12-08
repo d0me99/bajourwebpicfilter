@@ -107,6 +107,8 @@ function makeDeck(art) {
     editPhoto: 0,
     pick: auto.pick,
     cfg: {},
+    // The title sits directly on the full picture; «Mit Balken» in the slide editor brings the box back.
+    tstyle: { cover: { mode: 'frei' } },
     quotes: (art.quotes || []).map((q) => ({ on: true, ...q }))
   }
 }
@@ -178,6 +180,24 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       genStatus: (art.listicle ? 'Listicle erkannt: eine Slide pro Abschnitt mit seinem Foto. ' : 'Die Slides nehmen Lead und Absätze aus dem Artikel. ') + (this.state.canSample ? 'Mit Claude werden die Texte runder.' : 'Passe die Texte direkt unter den Slides an.'),
       detectStatus: noPhoto ? 'Dieser Artikel hat keine Fotos. Lade Fotos hoch, jeweils mit Credit.' : ''
     })
+  }
+
+  /** A post built by hand: no article behind it, photos are uploaded and texts typed in. */
+  newPost() {
+    const st = this.state, n = st.arts.length
+    const art = { slug: 'eigen-' + Date.now(), url: '', pre: '', title: 'Eigener Post', lead: '', body: '', photos: [], quotes: [], sections: [], listicle: false, loaded: true, manual: true }
+    const deck = { ...makeDeck(art), cover: 'Titel hier eingeben', texts: ['Text für die zweite Slide hier eingeben.'], heads: [''], pick: {}, caption: '', end: 'Mehr dazu auf bajour.ch', source: 'eigen' }
+    this.setState({
+      arts: st.arts.concat([art]), decks: st.decks.concat([deck]), sel: n, editKey: null, saveStatus: '', quoteStatus: '', linkStatus: '',
+      genStatus: 'Leerer Post: Texte direkt unter den Slides eintippen, mit «Textslide hinzufügen» weitere Slides anlegen.',
+      detectStatus: 'Lade unter 3 Fotos hoch, jeweils mit Credit.'
+    })
+  }
+  setPre(pre) {
+    const arts = this.state.arts.slice(), n = this.state.sel
+    if (!arts[n]) return
+    arts[n] = { ...arts[n], pre }
+    this.setState({ arts })
   }
 
   loadLink() {
@@ -675,6 +695,13 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           <button type="button" className="btn" onClick={() => this.loadLink()} style={css("min-height: 40px; padding: 0 12px; border-radius: 8px; border: 2px solid #770A6A; background: #770A6A; color: #ffffff; font: 700 14px 'Roboto', sans-serif; cursor: pointer")}>Laden</button>
         </div>
         <div role="status" style={css(HINT)}>{st.linkStatus}</div>
+        <button type="button" className="btn" onClick={() => this.newPost()} style={css(BTN_OUTLINE + '; padding: 0 12px')}>+ Leerer Post (eigene Fotos und Texte)</button>
+        {this.art() && this.art().manual ? (
+          <div style={css('display: flex; flex-direction: column; gap: 4px')}>
+            <label htmlFor="sc-pre" style={css('font-size: 13px; font-weight: 500')}>Dachzeile über dem Titel</label>
+            <input id="sc-pre" type="text" value={this.art().pre} onChange={(e) => this.setPre(e.target.value)} placeholder="z.B. Basel" style={css("min-height: 40px; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 400 13px 'Roboto', sans-serif")} />
+          </div>
+        ) : null}
         <div style={css('display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow: auto; padding-right: 4px')}>
           {st.arts.map((a, n) => (
             <button key={a.slug} type="button" className="btn" onClick={() => this.pickArticle(n)} aria-pressed={st.sel === n} disabled={st.loadingArt === n} style={css(`display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 8px; border: 2px solid ${st.sel === n ? '#FF0D63' : '#ffffff'}; background: #ffffff; text-align: left; cursor: pointer; font-family: 'Roboto', sans-serif; color: #1a1a1a`)}>
@@ -682,7 +709,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
               <span style={css('display: flex; flex-direction: column; gap: 2px; min-width: 0')}>
                 <span style={css('font-size: 11px; font-weight: 700; color: #770A6A')}>{a.pre || 'Bajour'}</span>
                 <span className="clamp2" style={css('font-size: 13px; font-weight: 700; line-height: 1.25')}>{a.title}</span>
-                <span style={css('font-size: 11px; color: #3d3d3d')}>{st.loadingArt === n ? 'Wird geladen …' : typeof a.photos === 'number' ? (a.photos === 0 ? 'Ohne Foto' : a.photos === 1 ? '1 Foto' : a.photos + ' Fotos') : a.photos.length + ' Fotos'}</span>
+                <span style={css('font-size: 11px; color: #3d3d3d')}>{st.loadingArt === n ? 'Wird geladen …' : a.manual ? 'Von Hand' : typeof a.photos === 'number' ? (a.photos === 0 ? 'Ohne Foto' : a.photos === 1 ? '1 Foto' : a.photos + ' Fotos') : a.photos.length + ' Fotos'}</span>
               </span>
             </button>
           ))}

@@ -1,4 +1,4 @@
-import { bareQuote, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
+import { altText, bareQuote, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -157,5 +157,39 @@ describe('graphics for Frage des Tages', () => {
     const a = [{ answer: 'Ja', votes: 1091 }, { answer: 'Nein', votes: 257 }]
     expect(dotGrid(a)).toEqual([81, 19])
     expect(dotGrid(a).reduce((x, y) => x + y, 0)).toBe(100)
+  })
+})
+
+describe('altText', () => {
+  it('describes a cover with its photo, Dachzeile and title', () => {
+    expect(altText({ kind: 'cover', text: 'Schwitzst du schon?', pre: 'Saunen in Basel', photo: { caption: 'Die Sauna am Rhein' } })).toBe(
+      'Gerastertes Foto: Die Sauna am Rhein. Saunen in Basel: Schwitzst du schon?'
+    )
+  })
+  it('describes a quote with portrait, stance and speaker', () => {
+    expect(altText({ kind: 'zitat', text: '«Wir verzichten.»', author: 'Vera Muster', photo: { portrait: true }, stance: 'Ja' })).toBe(
+      'Gerastertes Porträt. Position: Ja. Zitat von Vera Muster: «Wir verzichten.»'
+    )
+  })
+  it('reads out the dot grid of a vote', () => {
+    const answers = [{ answer: 'Ja', votes: 3 }, { answer: 'Nein', votes: 1 }]
+    expect(altText({ kind: 'umfrage', text: 'Zwischenstand der Abstimmung', answers })).toBe(
+      'Zwischenstand der Abstimmung. Grafik aus 100 Punkten, einer pro Prozent: 75 % Ja, 25 % Nein. 4 Stimmen.'
+    )
+    expect(altText({ kind: 'end', text: 'Stimm ab', answers })).toBe('Kleine Punktegrafik mit dem Resultat: 75 % Ja, 25 % Nein. Und du? Stimm ab. Link in Bio.')
+  })
+  it('works without a photo', () => {
+    expect(altText({ kind: 'text', text: 'Ein Absatz', head: 'Darum geht es' })).toBe('Darum geht es: Ein Absatz.')
+    expect(altText({ kind: 'text', text: 'Kontext.', fact: '28. Februar', factSentence: 'Am 28. Februar wird abgestimmt.' })).toBe(
+      'Gross: 28. Februar. Am 28. Februar wird abgestimmt. Kontext.'
+    )
+  })
+  it('leaves out a caption that repeats the slide text, and reads the rating', () => {
+    expect(altText({ kind: 'cover', frage: true, text: 'Soll das so sein?', pre: 'Frage des Tages', photo: { caption: 'Soll das so sein?' } })).toBe(
+      'Grosses Fragezeichen, gefüllt mit einem gerasterten Foto. Frage des Tages: Soll das so sein?'
+    )
+    expect(altText({ kind: 'zitat', text: '«Gut.»', author: 'A', rating: 4.1, ratings: 13 })).toBe(
+      'Zitat von A: «Gut.» Bewertet von 13 Leser*innen, 4 von 5 Punkten.'
+    )
   })
 })

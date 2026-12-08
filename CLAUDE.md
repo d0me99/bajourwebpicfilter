@@ -108,6 +108,8 @@ FdT graphics: «?» filled with the rastered photo on the cover, one context sli
 with a big fact (`keyFact`), a 10 × 10 dot grid of the vote (`dotGrid`), answers with
 the commenter's own portrait from bajour.ch or a dotted monogram (`initials`), a
 stance per answer set by hand (Offen/Ja/Nein), rating dots, «Und du?» on the end.
+Every slide gets an alt text (`altText` in `text.ts`: picture, then every word on
+the slide), copyable per slide or all at once below the caption.
 Nothing is stored. Every Claude feature has a no-AI fallback, and the AI buttons
 hide themselves when `ANTHROPIC_API_KEY` is not set (`GET /carousel/status`).
 

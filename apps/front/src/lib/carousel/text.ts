@@ -329,3 +329,90 @@ export function dotGrid(answers: PollAnswer[], cells = 100): number[] {
   if (cells === 100) return shares
   return shares.map((s) => Math.round((s * cells) / 100))
 }
+
+// --- Alt text --------------------------------------------------------------------
+
+export interface AltInput {
+  kind: string
+  text: string
+  head?: string
+  author?: string
+  /** Dachzeile of the post. */
+  pre?: string
+  /** The photo on the slide, if any. */
+  photo?: { caption?: string; portrait?: boolean } | null
+  /** Cover of a «Frage des Tages»: the question mark filled with the photo. */
+  frage?: boolean
+  fact?: string
+  /** The sentence printed under the big fact. */
+  factSentence?: string
+  /** Reader rating of an answer: mean stars and how many rated. */
+  rating?: number
+  ratings?: number
+  /** Poll answers (result and end slide of a «Frage des Tages»). */
+  answers?: PollAnswer[]
+  /** The stance word on an answer slide. */
+  stance?: string
+}
+
+const tidy = (t: string | undefined): string => String(t ?? '').replace(/\s+/g, ' ').trim()
+const sentence = (t: string): string => (t === '' || /[.!?»…]$/.test(t) ? t : `${t}.`)
+
+/**
+ * A description of one slide for people who cannot see it (alt text on Instagram,
+ * LinkedIn, …): what the picture shows, then every word on the slide.
+ */
+export function altText(s: AltInput): string {
+  const text = tidy(s.text)
+  const head = tidy(s.head)
+  // A caption that only repeats the slide's own text says nothing new.
+  const rawCaption = tidy(s.photo?.caption)
+  const caption = rawCaption && !normText(text).includes(normText(rawCaption)) ? shortenTo(rawCaption, 120) : ''
+  const photoPart = (what: string): string => (s.photo ? sentence(caption ? `${what}: ${caption}` : what) : '')
+  const results = (answers: PollAnswer[]): string => {
+    const shares = pollShares(answers)
+    return answers.map((a, i) => `${shares[i]} % ${a.answer}`).join(', ')
+  }
+  const parts: string[] = []
+  switch (s.kind) {
+    case 'cover':
+      parts.push(s.frage ? photoPart('Grosses Fragezeichen, gefüllt mit einem gerasterten Foto') || 'Grosses Fragezeichen.' : photoPart('Gerastertes Foto'))
+      parts.push(sentence([tidy(s.pre), text].filter(Boolean).join(': ')))
+      break
+    case 'foto':
+    case 'detail':
+      parts.push(photoPart(s.kind === 'detail' ? 'Gerasterter Bildausschnitt' : 'Gerastertes Foto'))
+      parts.push(sentence([head, text].filter(Boolean).join(': ')))
+      break
+    case 'text':
+      if (s.fact) parts.push(sentence(`Gross: ${tidy(s.fact)}`), sentence(tidy(s.factSentence)))
+      else parts.push(photoPart('Bildstreifen'))
+      parts.push(sentence([head, text].filter(Boolean).join(': ')))
+      break
+    case 'zitat': {
+      if (s.photo) parts.push(s.photo.portrait ? 'Gerastertes Porträt.' : photoPart('Gerastertes Foto'))
+      if (s.stance) parts.push(sentence(`Position: ${tidy(s.stance)}`))
+      const quote = text.replace(/^[«"„“]+|[»"“”]+$/g, '')
+      parts.push(`${s.author ? `Zitat von ${tidy(s.author)}` : 'Zitat'}: «${quote}»`)
+      if (s.ratings) {
+        const n = s.ratings === 1 ? '1 Leser*in' : `${s.ratings} Leser*innen`
+        parts.push(`Bewertet von ${n}, ${Math.round(s.rating ?? 0)} von 5 Punkten.`)
+      }
+      break
+    }
+    case 'umfrage': {
+      const total = (s.answers ?? []).reduce((sum, a) => sum + a.votes, 0)
+      parts.push(sentence(text))
+      if (s.answers?.length) parts.push(`Grafik aus 100 Punkten, einer pro Prozent: ${results(s.answers)}. ${total} Stimmen.`)
+      break
+    }
+    case 'end':
+      if (s.answers?.length) parts.push(`Kleine Punktegrafik mit dem Resultat: ${results(s.answers)}. Und du?`)
+      else parts.push(photoPart('Gerastertes Foto'))
+      parts.push(sentence(text), 'Link in Bio.')
+      break
+    default:
+      parts.push(sentence(text))
+  }
+  return parts.filter(Boolean).join(' ')
+}

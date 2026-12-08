@@ -29,7 +29,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { bareQuote, bestTextColor, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
+import { altText, bareQuote, bestTextColor, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -824,6 +824,11 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     el.addEventListener('pointerup', finish)
     el.addEventListener('pointercancel', finish)
   }
+  /** Copies text to the clipboard and marks which button did it. */
+  copyText(text, mark) {
+    const done = () => this.setState({ altCopied: mark })
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => {})
+  }
   saveCanvas(i) {
     const el = this.slideEls[i], it = this.art()
     if (!el) return Promise.resolve()
@@ -1159,6 +1164,13 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
               {s.factable ? <input type="text" value={s.fact} onChange={s.onFact} placeholder="Grosser Fakt (leer = keiner)" aria-label={'Grosser Fakt auf Slide ' + s.num} style={css("min-height: 32px; box-sizing: border-box; border: 1px solid #c9b2aa; border-radius: 6px; padding: 0 8px; font: 700 12px 'Roboto', sans-serif")} /> : null}
               {s.headable ? <input type="text" value={s.head} onChange={s.onHead} placeholder="Zwischentitel (optional)" aria-label={'Zwischentitel von Slide ' + s.num} style={css("min-height: 32px; box-sizing: border-box; border: 1px solid #c9b2aa; border-radius: 6px; padding: 0 8px; font: 700 12px 'Roboto', sans-serif")} /> : null}
               <textarea value={s.text} onChange={s.onText} rows={4} aria-label={s.textAria} style={css("resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 8px; font: 400 13px/1.4 'Roboto', sans-serif")} />
+              <details style={css('font-size: 12px; line-height: 1.4; color: #3d3d3d')}>
+                <summary style={css('cursor: pointer; font-weight: 500; color: #770A6A')}>Alt-Text</summary>
+                <div style={css('display: flex; flex-direction: column; gap: 6px; margin-top: 6px')}>
+                  <div>{s.alt}</div>
+                  <button type="button" className="btn" onClick={s.copyAlt} style={css("align-self: flex-start; min-height: 30px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 12px 'Roboto', sans-serif; cursor: pointer")}>{st.altCopied === s.num ? 'Kopiert' : 'Alt-Text kopieren'}</button>
+                </div>
+              </details>
             </div>
           ))}
         </div>
@@ -1177,6 +1189,10 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           </div>
           <textarea id="sc-caption" ref={(el) => { this.captionEl = el }} value={v.caption} onChange={v.onCaption} rows={6} style={css("resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 10px; font: 400 14px/1.5 'Roboto', sans-serif")} />
           <div style={css('font-size: 13px; line-height: 1.4')}><strong>Bildnachweis</strong>, wird beim Kopieren angehängt: {v.credits}</div>
+          <div style={css('display: flex; gap: 12px; align-items: center; flex-wrap: wrap')}>
+            <button type="button" className="btn" onClick={v.copyAllAlt} style={css("min-height: 36px; padding: 0 12px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>{st.altCopied === 'all' ? 'Kopiert' : 'Alle Alt-Texte kopieren'}</button>
+            <span style={css(HINT)}>Beim Hochladen pro Bild unter «Barrierefreiheit» bzw. «Alternativtext» einfügen. Jede Slide hat ihren eigenen Text, aufklappbar unter der Slide.</span>
+          </div>
         </div>
       </>
     )
@@ -1294,6 +1310,13 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   vals() {
     const self = this, st = this.state, d = this.deck(), it = this.art(), plan = this.plan(), f = this.fmt()
     const match = COMBOS.filter((c) => c.c[0] === st.ink1 && c.c[1] === st.ink2 && c.c[2] === st.paper)[0]
+    // Alt text per slide, from what is drawn on it.
+    const alts = plan.map((s) => altText({
+      kind: s.kind, text: s.text || '', head: s.head, author: s.author, pre: it ? it.pre : '',
+      photo: s.photoObj && (s.kind !== 'text' || s.photoObj) ? { caption: s.photoObj.caption, portrait: s.photoObj.portrait } : null,
+      frage: !!s.frage, fact: s.fact ? s.fact.big : '', factSentence: s.fact ? s.fact.sentence : '', rating: s.rating, ratings: s.ratings, answers: s.answers || undefined,
+      stance: s.answers && s.stance >= 0 && s.answers[s.stance] ? s.answers[s.stance].answer : ''
+    }))
     const kinds = { cover: 'Titel', detail: 'Bild-Detail', foto: 'Foto', text: 'Text', zitat: 'Zitat', umfrage: 'Resultat', end: 'Schluss' }
     const ep = d.photos[d.editPhoto]
     const credits = creditLine(plan.filter((s) => s.photoObj).map((s) => s.photoObj.credit))
@@ -1513,6 +1536,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           key: st.sel + ':' + i,
           label: i + 1 + ' · ' + kinds[s.kind] + (s.kind === 'detail' && s.region && s.region.label ? ': ' + s.region.label : '') + (s.kind === 'foto' ? ' ' + (s.photo + 1) : '') + (s.kind === 'zitat' && s.author ? ': ' + s.author.split(',')[0] : '') + (s.custom || s.tstyle ? ' · angepasst' : ''),
           aria: 'Slide ' + (i + 1) + ': ' + s.text, textAria: 'Text von Slide ' + (i + 1),
+          alt: alts[i],
+          copyAlt: () => self.copyText(alts[i], i + 1),
           ratio: f.w + ' / ' + f.h, text: s.text, num: i + 1,
           head: s.head || '', headable: typeof s.field === 'number',
           factable: !!(d.poll && s.field === 0), fact: d.fact ? d.fact.big : '',
@@ -1548,6 +1573,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       caption: d.caption,
       onCaption: (e) => self.setDeck({ caption: e.target.value }, { copied: false }),
       credits: credits || 'Keine Fotos in den Slides.',
+      copyAllAlt: () => self.copyText(alts.map((a, k) => 'Slide ' + (k + 1) + ': ' + a).join('\n\n'), 'all'),
       copyCaption: () => {
         const full = d.caption + (credits && d.caption.indexOf(credits) < 0 ? '\n\n' + credits : '')
         const done = () => self.setState({ copied: true })

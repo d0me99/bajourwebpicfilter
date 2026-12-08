@@ -22,6 +22,7 @@ import {
   LIST_QUERY,
   normalizeArticle,
   normalizeSummaries,
+  withPhotos,
   slugFromLink,
   wepublishClient
 } from './wepublish'
@@ -29,7 +30,7 @@ import {
 // /carousel/* — backend of the Social-Media carousel generator.
 //
 //   GET  /carousel/status          → { ai }: whether Claude is configured
-//   GET  /carousel/articles        → latest bajour.ch articles
+//   GET  /carousel/articles        → latest bajour.ch articles that have photos
 //   GET  /carousel/article?link=…  → one article: text, photos with credits, quotes
 //   POST /carousel/slides          → slide texts and caption, written by Claude
 //   POST /carousel/quotes          → verbatim quotes found by Claude
@@ -63,8 +64,9 @@ export default defineEndpoint((router, { logger }) => {
 
   router.get('/articles', async (_req: ApiRequest, res: Response, next: NextFunction) => {
     try {
-      const data = await wepublish(LIST_QUERY, { take: 30 })
-      return res.json({ data: normalizeSummaries(data) })
+      // Many short news items have no picture; fetch more and keep the ones with photos.
+      const data = await wepublish(LIST_QUERY, { take: 80 })
+      return res.json({ data: withPhotos(normalizeSummaries(data), 30) })
     } catch (error) {
       logger.error(error, 'carousel: article list failed')
       return next(new SourceError())

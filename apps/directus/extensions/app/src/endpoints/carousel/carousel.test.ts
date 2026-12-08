@@ -9,7 +9,7 @@ import {
   parseRegions,
   parseSlides
 } from './prompts'
-import { normalizeArticle, normalizeSummaries, richTextToPlain, slugFromLink } from './wepublish'
+import { normalizeArticle, normalizeSummaries, richTextToPlain, slugFromLink, withPhotos } from './wepublish'
 
 describe('slugFromLink', () => {
   it('reads bajour.ch article links and bare slugs', () => {
@@ -82,6 +82,13 @@ describe('normalizeSummaries', () => {
       }
     })
     expect(list[0]).toMatchObject({ slug: 'a', img: 'https://img/1', photos: 1, url: 'https://bajour.ch/a/a' })
+  })
+})
+
+describe('withPhotos', () => {
+  it('drops articles without pictures and limits the list', () => {
+    const a = (slug: string, photos: number) => ({ slug, url: '', pre: '', title: slug, img: null, photos })
+    expect(withPhotos([a('x', 0), a('y', 2), a('z', 1), a('w', 3)], 2).map((s) => s.slug)).toEqual(['y', 'z'])
   })
 })
 

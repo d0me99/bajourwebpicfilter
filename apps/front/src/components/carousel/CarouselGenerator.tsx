@@ -681,7 +681,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           ))}
           {st.listStatus ? <div role="status" style={css(STATUS)}>{st.listStatus}</div> : null}
         </div>
-        <div style={css(HINT)}>Die neusten 30 Artikel von bajour.ch. Ältere Artikel holst du mit ihrem Link.</div>
+        <div style={css(HINT)}>Die neusten 30 Artikel von bajour.ch mit Fotos. Ältere Artikel oder solche ohne Foto holst du mit ihrem Link.</div>
       </div>
     )
   }

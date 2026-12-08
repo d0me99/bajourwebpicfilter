@@ -203,6 +203,11 @@ export function normalizeSummaries(data: unknown): ArticleSummary[] {
   return out
 }
 
+/** Only articles with at least one picture, newest first, at most `limit`. */
+export function withPhotos(list: ArticleSummary[], limit: number): ArticleSummary[] {
+  return list.filter((a) => a.photos > 0).slice(0, limit)
+}
+
 /**
  * The article as the carousel needs it: text, every photo with its credit (the
  * lead image first, each picture once), and the quotes marked as quote blocks.

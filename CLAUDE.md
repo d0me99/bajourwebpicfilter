@@ -130,6 +130,13 @@ the same cell grid at full frame (9:16 or 16:9) — «Punktblende» (covers, cut
 uncovers), «Raster-Maske» (black/white luma matte for Premiere's Track Matte Key) and
 «Raster-Glitch» (dot and pixel bands, a new pattern per frame from `cellHash`, so every
 export is identical); also exported as PNG sequences.
+A third channel, «Portfolio» (`renderPortfolio`), shows the look in every application for
+everyone signed in: palette, type, one photo in each «Bildfarbe», carousel slides, reel
+cover, all lower-third variants and transitions (animated, `loopRef`), web photo, FdT title
+image, teaser and link preview. It is a second instance of the generator
+(`<CarouselGenerator portfolio />`) with default settings and its own example article
+(`portfolioPick`), so it never touches the editor's work and follows every change to the
+drawing code without any stored pictures. A new tool belongs in the portfolio too.
 Slides carry content from the article body (lead plus paragraph openings, a
 picker for any paragraph); articles whose sub-headings each have a picture are
 treated as listicles (`sections`, `listicle` in the article payload) and get one

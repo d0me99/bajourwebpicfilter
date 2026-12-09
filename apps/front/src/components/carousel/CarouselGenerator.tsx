@@ -321,7 +321,17 @@ function makePollDeck(art) {
 
 // ---------------------------------------------------------------------------------
 
-export class CarouselGenerator extends Component<Record<string, never>, any> {
+/** Example question for the «Frage des Tages» title image in the portfolio. */
+const PF_QUESTION = 'Braucht Basel mehr Grün in der Innenstadt?'
+const PF_COLORS = [
+  { name: 'Pink', c: '#FF0D63', role: 'Akzent, Punkte, Hervorhebung' },
+  { name: 'Aubergine', c: '#770A6A', role: 'Hauptfarbe, Flächen, Schrift' },
+  { name: 'Pfirsich', c: '#FDDDD2', role: 'Papier, ruhige Flächen' },
+  { name: 'Schwarz', c: '#1A1A1A', role: 'Schrift, Kontrast' },
+  { name: 'Weiss', c: '#FFFFFF', role: 'Schrift auf Farbe' }
+]
+
+export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
   constructor(props) {
     super(props)
     this.state = {
@@ -432,6 +442,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     if (this.raf) cancelAnimationFrame(this.raf)
     if (this.ltRaf) cancelAnimationFrame(this.ltRaf)
     if (this.trRaf) cancelAnimationFrame(this.trRaf)
+    if (this.loopRaf) cancelAnimationFrame(this.loopRaf)
   }
 
   // --- Articles -------------------------------------------------------------------
@@ -442,11 +453,16 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       .then((list) => {
         const known = new Set(this.state.arts.map((a) => a.slug))
         const add = (list || []).filter((a) => !known.has(a.slug)).map((a) => ({ ...a, loaded: false }))
-        this.setState({
-          arts: this.state.arts.concat(add),
-          decks: this.state.decks.concat(add.map(() => null)),
-          listStatus: ''
-        })
+        this.setState(
+          {
+            arts: this.state.arts.concat(add),
+            decks: this.state.decks.concat(add.map(() => null)),
+            listStatus: ''
+          },
+          () => {
+            if (this.props.portfolio && this.state.sel < 0) this.portfolioPick(0)
+          }
+        )
       })
       .catch((e) => this.setState({ listStatus: e.message }))
   }
@@ -2180,7 +2196,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       photo = d && d.photos[spec.j],
       img = photo ? this.ready(this.imgs[photo.img]) : null
     if (!img) return
-    const look = photo.bkOff ? 'aus' : st.bkLook,
+    const look = spec.look || (photo.bkOff ? 'aus' : st.bkLook),
       fr = this.frame(img, true),
       aspect = spec.aspect || fr.sw / fr.sh
     const W = Math.round(spec.css * 2),
@@ -2462,14 +2478,19 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       tr = this.trSpec(),
       t = Math.min(this.trT || 0, st.trDur)
     ctx.clearRect(0, 0, W, H)
-    if (tr.kind === 'maske' && !st.trMatte) {
+    this.composeTr(ctx, W, H, t, tr, (c, which) => this.drawDemoClip(c, W, H, which), st.trMatte)
+  }
+
+  /** A transition over two clips as Premiere would show it; `clip(ctx, 'A' | 'B')` draws one. */
+  composeTr(ctx, W, H, t, tr, clip, showMatte) {
+    if (tr.kind === 'maske' && !showMatte) {
       // Clip B through the white dots of the matte, as Track Matte Key does it.
-      this.drawDemoClip(ctx, W, H, 'A')
+      clip(ctx, 'A')
       const off = this.trOff || (this.trOff = document.createElement('canvas')),
         clipB = this.trOffB || (this.trOffB = document.createElement('canvas'))
       off.width = clipB.width = W
       off.height = clipB.height = H
-      this.drawDemoClip(clipB.getContext('2d'), W, H, 'B')
+      clip(clipB.getContext('2d'), 'B')
       const o = off.getContext('2d')
       drawTransition(o, t, tr, W, H, 25, { alphaMatte: true })
       o.globalCompositeOperation = 'source-in' // one draw: clip B only where the dots are
@@ -2478,8 +2499,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       ctx.drawImage(off, 0, 0)
       return
     }
-    if (tr.kind !== 'maske')
-      this.drawDemoClip(ctx, W, H, tr.kind === 'blende' && t >= st.trDur / 2 ? 'B' : 'A')
+    if (tr.kind !== 'maske') clip(ctx, tr.kind === 'blende' && t >= tr.dur / 2 ? 'B' : 'A')
     drawTransition(ctx, t, tr, W, H)
   }
 
@@ -2535,6 +2555,94 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     } catch (err) {
       this.setState({ trBusy: false, trStatus: 'Export fehlgeschlagen. Bitte nochmals versuchen.' })
     }
+  }
+
+  // --- Portfolio ------------------------------------------------------------------
+  // A second instance of this component (props.portfolio) with default settings and its own
+  // example article; it shows every tool's output, drawn live by the same code as the tools.
+
+  portfolioPick(n) {
+    const st = this.state,
+      a = st.arts[n]
+    if (!a) return
+    if (st.decks[n]) {
+      this.setState({ sel: n, pfIdx: n })
+      return
+    }
+    this.setState({ pfIdx: n, pfStatus: 'Beispielartikel wird geladen …' })
+    api('article', { query: { link: a.slug } })
+      .then((full) => {
+        // Skip articles without photos: the portfolio is about pictures.
+        if (!(full.photos || []).length && n + 1 < this.state.arts.length && n < 10) {
+          this.portfolioPick(n + 1)
+          return
+        }
+        this.installArticle(n, full)
+        this.setState((s2) => {
+          const decks = s2.decks.slice()
+          decks[n] = { ...decks[n], fdtManual: true, fdtQ: PF_QUESTION, fdtPhoto: 0 }
+          return { decks, pfStatus: '' }
+        })
+      })
+      .catch((e) => this.setState({ pfStatus: e.message }))
+  }
+
+  /** Canvases that animate on their own; one shared loop at 25 frames per second. */
+  loopRef(key, draw) {
+    this.loops = this.loops || {}
+    this.loopRefs = this.loopRefs || {}
+    this.loops[key] = { ...(this.loops[key] || {}), draw }
+    if (!this.loopRefs[key])
+      this.loopRefs[key] = (el) => {
+        this.loops[key].el = el
+        if (el) this.startLoops()
+      }
+    return this.loopRefs[key]
+  }
+
+  startLoops() {
+    if (this.loopRaf) return
+    let last = 0
+    const tick = (now) => {
+      let any = false
+      const due = now - last >= 1000 / LT_FPS
+      if (due) last = now
+      for (const k in this.loops) {
+        const L = this.loops[k]
+        if (!L.el) continue
+        any = true
+        if (due) L.draw(L.el, now / 1000)
+      }
+      this.loopRaf = any ? requestAnimationFrame(tick) : 0
+    }
+    this.loopRaf = requestAnimationFrame(tick)
+  }
+
+  /** Photo `j` of the example article, filling the frame; a placeholder until it is loaded. */
+  pfPhoto(ctx, W, H, j, which) {
+    const d = this.deck(),
+      p = d && d.photos[j],
+      img = p ? this.ready(this.imgs[p.img]) : null
+    if (!img) {
+      this.drawDemoClip(ctx, W, H, which || 'A')
+      return
+    }
+    const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight)
+    ctx.drawImage(
+      img,
+      (W - img.naturalWidth * sc) / 2,
+      (H - img.naturalHeight * sc) / 2,
+      img.naturalWidth * sc,
+      img.naturalHeight * sc
+    )
+  }
+
+  pfSize(el, W, H) {
+    if (el.width !== W || el.height !== H) {
+      el.width = W
+      el.height = H
+    }
+    return el.getContext('2d')
   }
 
   reelRef = (el) => {
@@ -3185,9 +3293,11 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
 
   render(): ReactNode {
     const st = this.state
+    if (this.props.portfolio) return this.renderPortfolio()
     const d = this.deck()
     const step = d ? st.step : 1,
-      web = st.channel === 'web'
+      web = st.channel === 'web',
+      pf = st.channel === 'portfolio'
     return (
       <div
         className="bjc bjc-root"
@@ -3213,10 +3323,10 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
               className="bjc-h1"
               style={css('margin: 0; font-size: 34px; line-height: 1.1; font-weight: 900')}
             >
-              {web ? 'Bilder fürs Web' : 'Carousel-Generator'}
+              {pf ? 'Portfolio: der neue Bildlook' : web ? 'Bilder fürs Web' : 'Carousel-Generator'}
             </h1>
           </div>
-          {d ? (
+          {d && !pf ? (
             <div
               className="clamp2"
               style={css('max-width: 620px; font-size: 15px; font-weight: 700; color: #3d3d3d')}
@@ -3226,8 +3336,10 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
             </div>
           ) : null}
         </header>
-        {this.renderChannels(web)}
-        {web ? (
+        {this.renderChannels()}
+        {pf ? (
+          <CarouselGenerator portfolio />
+        ) : web ? (
           this.renderWeb()
         ) : (
           <>
@@ -3910,9 +4022,316 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   }
 
   /** The two channels: the carousel for social media, and the article's photos for the website. */
-  renderChannels(web): ReactNode {
+  /**
+   * The portfolio: the look in every application, drawn live from an example article with the
+   * default settings. Nothing here is a stored picture, so it follows every change to the tools.
+   */
+  renderPortfolio(): ReactNode {
+    const st = this.state,
+      d = this.deck(),
+      it = this.art()
+    const H2 = "margin: 0; font: 900 26px 'Roboto', sans-serif; color: #1a1a1a"
+    const H3 = "margin: 0; font: 700 16px 'Roboto', sans-serif; color: #770A6A"
+    const TXT = 'margin: 0; font-size: 15px; line-height: 1.5; color: #3d3d3d; max-width: 760px'
+    const section = (title, intro, body) => (
+      <section
+        style={css(
+          'display: flex; flex-direction: column; gap: 16px; padding-top: 28px; border-top: 1px solid #e6d8d2'
+        )}
+      >
+        <h2 style={css(H2)}>{title}</h2>
+        {intro ? <p style={css(TXT)}>{intro}</p> : null}
+        {body}
+      </section>
+    )
+    const item = (title, note, child, width) => (
+      <figure
+        style={css(
+          `margin: 0; display: flex; flex-direction: column; gap: 8px; width: ${width || 'auto'}; max-width: 100%`
+        )}
+      >
+        {child}
+        <figcaption style={css('display: flex; flex-direction: column; gap: 2px')}>
+          <span style={css(H3)}>{title}</span>
+          {note ? <span style={css(HINT)}>{note}</span> : null}
+        </figcaption>
+      </figure>
+    )
+    const row = (children) => (
+      <div style={css('display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start')}>{children}</div>
+    )
+    const cv = (ref, aspect, width, label) => (
+      <canvas
+        ref={ref}
+        role="img"
+        aria-label={label}
+        style={css(
+          `display: block; width: ${width}; max-width: 100%; aspect-ratio: ${aspect}; height: auto; border-radius: 6px; background: #f2ece8; box-shadow: 0 1px 6px rgba(0,0,0,0.15)`
+        )}
+      />
+    )
+    const n = d ? d.photos.length : 0,
+      j0 = 0,
+      j1 = n > 1 ? 1 : 0,
+      // Teaser and link preview crop hard: a picture that is not a portrait suits them better.
+      jWide = d
+        ? Math.max(
+            0,
+            d.photos.findIndex((p, k) => k !== j0 && !p.portrait)
+          )
+        : 0
+    // Animated examples: lower thirds over the example photo, transitions between two photos.
+    const ltDur = 4
+    const lowerThird = (style) =>
+      this.loopRef('lt-' + style, (el, now) => {
+        const W = 360,
+          H = 640,
+          ctx = this.pfSize(el, W, H),
+          t = now % (ltDur + 0.8)
+        ctx.clearRect(0, 0, W, H)
+        this.pfPhoto(ctx, W, H, j0, 'A')
+        const pr = LT_PRESETS[0]
+        drawLowerThird(
+          ctx,
+          Math.min(t, ltDur),
+          { ...pr, name: 'Vorname Nachname', role: 'Funktion', dur: ltDur, style },
+          W,
+          H
+        )
+      })
+    const trDur = 1.2
+    const transition = (key, tr) =>
+      this.loopRef('tr-' + key, (el, now) => {
+        const W = 360,
+          H = 640,
+          ctx = this.pfSize(el, W, H),
+          t = now % (trDur + 1.2)
+        ctx.clearRect(0, 0, W, H)
+        const clip = (c, which) =>
+          n > 1 || which === 'A'
+            ? this.pfPhoto(c, W, H, which === 'A' ? j0 : j1, which)
+            : this.drawDemoClip(c, W, H, which)
+        this.composeTr(ctx, W, H, Math.min(t, trDur), { ...tr, dur: trDur }, clip, false)
+      })
+    const v = d ? this.vals() : null
+    const slides = v ? v.slides.slice(0, 6) : []
+    return (
+      <div className="bjc" style={css('display: flex; flex-direction: column; gap: 28px')}>
+        <div style={css('display: flex; flex-direction: column; gap: 10px')}>
+          <p style={css(TXT)}>
+            «Basler Rasterfilm» nach Wolfgang Weingart: Fotos werden zu Punktrastern, Schrift steht klar in
+            Roboto darauf. Alles auf dieser Seite wird live mit dem aktuellen Stand der Werkzeuge gezeichnet,
+            mit den Standard-Einstellungen. Wird am Look etwas justiert, ist es hier sofort sichtbar.
+          </p>
+          <div style={css('display: flex; flex-wrap: wrap; gap: 10px; align-items: center')}>
+            <span style={css('font-size: 14px; color: #3d3d3d')}>
+              Beispiel: <b>{it && it.loaded ? (it.pre ? it.pre + ' · ' : '') + it.title : '…'}</b>
+            </span>
+            <button
+              type="button"
+              className="btn"
+              disabled={!st.arts.length}
+              onClick={() => this.portfolioPick(((st.pfIdx || 0) + 1) % Math.max(1, st.arts.length))}
+              style={css(BTN_OUTLINE + '; padding: 0 14px')}
+            >
+              Anderes Beispiel
+            </button>
+            <span role="status" style={css(STATUS)}>
+              {st.pfStatus || st.listStatus}
+            </span>
+          </div>
+        </div>
+
+        {section(
+          'Grundlagen',
+          'Fünf Farben, eine Schrift, ein Raster. Personen werden feiner gerastert als ihre Umgebung, damit sie erkennbar bleiben.',
+          <>
+            {row(
+              PF_COLORS.map((c) => (
+                <div key={c.c} style={css('display: flex; flex-direction: column; gap: 6px; width: 150px')}>
+                  <div
+                    style={css(
+                      `height: 90px; border-radius: 6px; background: ${c.c}; border: 1px solid #e6d8d2`
+                    )}
+                  />
+                  <span style={css(H3)}>{c.name}</span>
+                  <span style={css(HINT)}>
+                    {c.c} · {c.role}
+                  </span>
+                </div>
+              ))
+            )}
+            {row(
+              <>
+                <div style={css('display: flex; flex-direction: column; gap: 4px; min-width: 260px')}>
+                  <span style={css("font: 900 44px/1.05 'Roboto', sans-serif; color: #770A6A")}>
+                    Roboto Black
+                  </span>
+                  <span style={css(HINT)}>Titel, Namen, Fragen – 900</span>
+                </div>
+                <div style={css('display: flex; flex-direction: column; gap: 4px; min-width: 260px')}>
+                  <span style={css("font: 500 26px/1.3 'Roboto', sans-serif; color: #1a1a1a")}>
+                    Roboto Medium für Text, Funktionen und Dachzeilen
+                  </span>
+                  <span style={css(HINT)}>Lauftext auf Slides, Bauchbinden – 500</span>
+                </div>
+              </>
+            )}
+            <h3 style={css(H3 + '; font-size: 18px')}>Ein Foto, drei Bildfarben</h3>
+            {d && n
+              ? row(
+                  [
+                    ['aus', 'Original', 'zum Vergleich'],
+                    ['farbraster', 'Farbraster', 'Standard: Punkte in den Farben des Fotos'],
+                    ['palette', 'Rasterfilm', 'Punkte in der Palette'],
+                    ['overlay', 'Foto + Overlay', 'Punktraster in einer Farbe über dem Foto']
+                  ].map(([look, name, note]) =>
+                    item(
+                      name,
+                      note,
+                      cv(
+                        this.simRef('pf-' + look, { j: j0, css: 300, aspect: 4 / 5, look }),
+                        '4 / 5',
+                        '300px',
+                        name
+                      ),
+                      '300px'
+                    )
+                  )
+                )
+              : null}
+          </>
+        )}
+
+        {section(
+          'Social',
+          'Carousels aus dem Artikel, Reel-Titelbilder im 3:4-sicheren Bereich, animierte Bauchbinden, Blenden und Glitches für Reels und TikToks.',
+          <>
+            <h3 style={css(H3 + '; font-size: 18px')}>Instagram-Carousel</h3>
+            {row(
+              slides.map((s, i) => item('Slide ' + (i + 1), '', cv(s.ref, s.ratio, '220px', s.aria), '220px'))
+            )}
+            {row(
+              <>
+                {d
+                  ? item(
+                      'Reel-Titelbild 9:16',
+                      'Titel und Dachzeile im 3:4-Ausschnitt des Profilrasters',
+                      cv(this.reelRef, '9 / 16', '220px', 'Reel-Titelbild'),
+                      '220px'
+                    )
+                  : null}
+              </>
+            )}
+            <h3 style={css(H3 + '; font-size: 18px')}>Bauchbinden (animiert)</h3>
+            {row(
+              LT_STYLES.map((ls) =>
+                item(
+                  ls.name,
+                  ls.hint,
+                  cv(lowerThird(ls.id), '9 / 16', '200px', 'Bauchbinde ' + ls.name),
+                  '200px'
+                )
+              )
+            )}
+            <h3 style={css(H3 + '; font-size: 18px')}>Blenden & Glitches</h3>
+            {row(
+              <>
+                {item(
+                  'Punktblende',
+                  'Deckt zu, Schnitt in der Mitte, gibt frei',
+                  cv(
+                    transition('blende', { kind: 'blende', order: 'mitte', color: '#FF0D63' }),
+                    '9 / 16',
+                    '200px',
+                    'Punktblende'
+                  ),
+                  '200px'
+                )}
+                {item(
+                  'Raster-Maske',
+                  'Das nächste Bild erscheint durch die Punkte',
+                  cv(
+                    transition('maske', { kind: 'maske', order: 'diagonal', color: '#FF0D63' }),
+                    '9 / 16',
+                    '200px',
+                    'Raster-Maske'
+                  ),
+                  '200px'
+                )}
+                {item(
+                  'Raster-Glitch',
+                  'Kurze Störung aus Punkt- und Pixelbändern',
+                  cv(
+                    transition('glitch', { kind: 'glitch', order: 'links', color: 'mix' }),
+                    '9 / 16',
+                    '200px',
+                    'Raster-Glitch'
+                  ),
+                  '200px'
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        {section(
+          'Web',
+          'Auf bajour.ch: jedes Foto im Artikel im Look, Titelbilder für die «Frage des Tages», Teaser und Linkvorschau.',
+          d && n ? (
+            <>
+              {row(
+                <>
+                  {item(
+                    'Foto im Artikel',
+                    'Ganzes Bild, eigene Proportionen, Gesichter feiner',
+                    cv(this.webRef(j0), 'auto', '460px', 'Artikelfoto im Look'),
+                    '460px'
+                  )}
+                  {item(
+                    'Titelbild «Frage des Tages»',
+                    '3:2, Frage mittig auf dem gerasterten Foto',
+                    cv(this.fdtRef, '3 / 2', '460px', 'Titelbild Frage des Tages'),
+                    '460px'
+                  )}
+                </>
+              )}
+              {row(
+                <>
+                  {item(
+                    'Teaser 3:2',
+                    'Startseite und Übersichten',
+                    cv(
+                      this.simRef('pf-teaser', { j: jWide, css: 360, aspect: 1.5, look: 'farbraster' }),
+                      '3 / 2',
+                      '360px',
+                      'Teaser'
+                    ),
+                    '360px'
+                  )}
+                  {item(
+                    'Linkvorschau 1.91:1',
+                    'Geteilte Links in Messengern und Social Media',
+                    cv(
+                      this.simRef('pf-og', { j: jWide, css: 460, aspect: 1.91, look: 'farbraster' }),
+                      '1.91 / 1',
+                      '460px',
+                      'Linkvorschau'
+                    ),
+                    '460px'
+                  )}
+                </>
+              )}
+            </>
+          ) : null
+        )}
+      </div>
+    )
+  }
+
+  renderChannels(): ReactNode {
     const tab = (id, name, sub) => {
-      const on = (id === 'web') === web
+      const on = (this.state.channel || 'social') === id
       return (
         <button
           key={id}
@@ -3939,6 +4358,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       >
         {tab('social', 'Social', 'Instagram: Carousel und Reels')}
         {tab('web', 'Web', 'Bilder für bajour.ch')}
+        {tab('portfolio', 'Portfolio', 'So sieht der neue Look aus')}
       </div>
     )
   }

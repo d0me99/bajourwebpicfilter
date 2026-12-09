@@ -65,6 +65,16 @@ import {
   isImageFile,
   isHeic
 } from '@/lib/carousel/text'
+import {
+  LT_FPS,
+  LT_H,
+  LT_PRESETS,
+  LT_W,
+  drawLowerThird,
+  ltFrameName,
+  ltFrames
+} from '@/lib/carousel/lowerthird'
+import { zipStore } from '@/lib/carousel/zip'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -361,6 +371,14 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       webTool: 'artikel',
       socialTool: 'carousel',
       reelRed: true,
+      ltName: '',
+      ltRole: '',
+      ltPreset: 'aubergine',
+      ltDur: 5,
+      ltBg: 'karo',
+      ltPlay: true,
+      ltStatus: '',
+      ltBusy: false,
       bkLook: 'farbraster',
       bkView: 'desktop',
       bkSel: -1,
@@ -400,6 +418,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   }
   componentWillUnmount() {
     if (this.raf) cancelAnimationFrame(this.raf)
+    if (this.ltRaf) cancelAnimationFrame(this.ltRaf)
   }
 
   // --- Articles -------------------------------------------------------------------
@@ -2220,6 +2239,157 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       }
     return this.simRefs[key]
   }
+  // --- Bauchbinde (animated lower third) ------------------------------------------
+  // The preview loops on its own requestAnimationFrame; the time lives on the instance,
+  // not in state, so playing does not re-render the page 60 times a second.
+
+  ltSpec() {
+    const st = this.state
+    const pr = LT_PRESETS.find((x) => x.id === st.ltPreset) || LT_PRESETS[0]
+    return {
+      name: st.ltName.trim() || 'Vorname Nachname',
+      role: st.ltRole.trim() || 'Funktion',
+      dur: st.ltDur,
+      nameBg: pr.nameBg,
+      nameFg: pr.nameFg,
+      roleBg: pr.roleBg,
+      roleFg: pr.roleFg
+    }
+  }
+
+  ltRef = (el) => {
+    this.ltEl = el
+    if (this.ltRaf) cancelAnimationFrame(this.ltRaf)
+    this.ltRaf = 0
+    if (!el) return
+    if (this.ltT === undefined) this.ltT = 0
+    let last = performance.now()
+    const tick = (now) => {
+      const st = this.state,
+        dur = st.ltDur
+      if (st.ltPlay) this.ltT = (this.ltT + (now - last) / 1000) % (dur + 0.8) // a short pause between loops
+      last = now
+      this.drawLtPreview()
+      if (this.ltSlider && st.ltPlay) this.ltSlider.value = String(Math.min(this.ltT, dur))
+      this.ltRaf = requestAnimationFrame(tick)
+    }
+    this.ltRaf = requestAnimationFrame(tick)
+  }
+
+  drawLtPreview() {
+    const el = this.ltEl
+    if (!el) return
+    const W = 540,
+      H = 960
+    if (el.width !== W) {
+      el.width = W
+      el.height = H
+    }
+    const ctx = el.getContext('2d'),
+      bg = this.state.ltBg
+    ctx.clearRect(0, 0, W, H)
+    if (bg === 'bild' && this.ltBgImg) {
+      const im = this.ltBgImg,
+        sc = Math.max(W / im.naturalWidth, H / im.naturalHeight)
+      ctx.drawImage(
+        im,
+        (W - im.naturalWidth * sc) / 2,
+        (H - im.naturalHeight * sc) / 2,
+        im.naturalWidth * sc,
+        im.naturalHeight * sc
+      )
+    } else if (bg === 'dunkel' || bg === 'hell') {
+      ctx.fillStyle = bg === 'dunkel' ? '#3d3d3d' : '#f2ece8'
+      ctx.fillRect(0, 0, W, H)
+    } else {
+      // Checkerboard: the exported frames are transparent.
+      for (let y = 0; y < H; y += 20)
+        for (let x = 0; x < W; x += 20) {
+          ctx.fillStyle = (x + y) % 40 === 0 ? '#e9e9e9' : '#ffffff'
+          ctx.fillRect(x, y, 20, 20)
+        }
+    }
+    drawLowerThird(ctx, Math.min(this.ltT || 0, this.state.ltDur), this.ltSpec(), W, H)
+  }
+
+  ltBgFile(e) {
+    const f = e.target.files && e.target.files[0]
+    e.target.value = ''
+    if (!f) return
+    if (!isImageFile(f) || isHeic(f)) {
+      this.setState({ ltStatus: 'Bitte ein JPG oder PNG wählen (z. B. ein Standbild aus dem Video).' })
+      return
+    }
+    const im = new Image()
+    im.onload = () => {
+      this.ltBgImg = im
+      this.setState({ ltBg: 'bild', ltStatus: '' })
+    }
+    im.src = URL.createObjectURL(f)
+  }
+
+  ltBase() {
+    return this.state.ltName.trim() || 'bauchbinde'
+  }
+
+  /** One frame at full size, transparent, as PNG bytes. */
+  ltFrame(cv, t) {
+    const ctx = cv.getContext('2d')
+    ctx.clearRect(0, 0, LT_W, LT_H)
+    drawLowerThird(ctx, t, this.ltSpec(), LT_W, LT_H)
+    return new Promise((res, rej) =>
+      cv.toBlob(
+        (b) => (b ? b.arrayBuffer().then((a) => res(new Uint8Array(a)), rej) : rej(new Error('png'))),
+        'image/png'
+      )
+    )
+  }
+
+  async saveLtSequence() {
+    if (this.state.ltBusy) return
+    const dur = this.state.ltDur,
+      n = ltFrames(dur),
+      base = this.ltBase()
+    this.setState({ ltBusy: true, ltStatus: 'Bilder werden berechnet … 0 / ' + n })
+    try {
+      const cv = document.createElement('canvas')
+      cv.width = LT_W
+      cv.height = LT_H
+      const files = []
+      for (let i = 0; i < n; i++) {
+        files.push({ name: ltFrameName(base, i), data: await this.ltFrame(cv, i / LT_FPS) })
+        if (i % 10 === 9) this.setState({ ltStatus: 'Bilder werden berechnet … ' + (i + 1) + ' / ' + n })
+      }
+      const blob = new Blob([zipStore(files)], { type: 'application/zip' })
+      const u = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = u
+      link.download = ltFrameName(base, 0).replace(/_00000\.png$/, '') + '-' + LT_FPS + 'fps.zip'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 4000)
+      this.setState({ ltBusy: false, ltStatus: n + ' Bilder als ZIP geladen.' })
+    } catch (err) {
+      this.setState({ ltBusy: false, ltStatus: 'Export fehlgeschlagen. Bitte nochmals versuchen.' })
+    }
+  }
+
+  async saveLtStill() {
+    const cv = document.createElement('canvas')
+    cv.width = LT_W
+    cv.height = LT_H
+    const data = await this.ltFrame(cv, this.state.ltDur / 2)
+    const u = URL.createObjectURL(new Blob([data], { type: 'image/png' }))
+    const link = document.createElement('a')
+    link.href = u
+    link.download = ltFrameName(this.ltBase(), 0).replace(/_00000\.png$/, '') + '-standbild.png'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(u), 4000)
+  }
+
   reelRef = (el) => {
     this.reelEl = el
     if (el) {
@@ -2916,9 +3086,14 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           <>
             {this.renderToolSwitch('socialTool', [
               ['carousel', 'Carousel'],
-              ['reel', 'Reel-Titelbild 9:16']
+              ['reel', 'Reel-Titelbild 9:16'],
+              ['bauchbinde', 'Bauchbinde (animiert)']
             ])}
-            {st.socialTool === 'reel' ? this.renderReelTool() : this.renderSocialSteps(step, d)}
+            {st.socialTool === 'reel'
+              ? this.renderReelTool()
+              : st.socialTool === 'bauchbinde'
+                ? this.renderLowerThirdTool()
+                : this.renderSocialSteps(step, d)}
           </>
         )}
       </div>
@@ -3187,6 +3362,206 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         <div style={css(HINT + '; max-width: 400px')}>
           1080 × 1920 px. Rot: wird im Profilraster abgeschnitten. Gestrichelt: der 3:4-Ausschnitt. Titel und
           Dachzeile stehen immer darin.
+        </div>
+      </div>
+    )
+    return this.columns(left, right)
+  }
+
+  /** Animated lower third for reels and TikToks: name above, function below, PNG sequence for Premiere. */
+  renderLowerThirdTool(): ReactNode {
+    const st = this.state
+    const field =
+      "width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 700 16px 'Roboto', sans-serif"
+    const btn = (on) =>
+      css(
+        `min-height: 40px; padding: 0 10px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`
+      )
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Bauchbinde für Reels und TikToks</div>
+        <label htmlFor="sc-ltname" style={css('font-size: 14px; font-weight: 500')}>
+          Name (oben)
+        </label>
+        <input
+          id="sc-ltname"
+          type="text"
+          value={st.ltName}
+          placeholder="Vorname Nachname"
+          onChange={(e) => this.setState({ ltName: e.target.value })}
+          style={css(field)}
+        />
+        <label htmlFor="sc-ltrole" style={css('font-size: 14px; font-weight: 500')}>
+          Funktion (unten)
+        </label>
+        <input
+          id="sc-ltrole"
+          type="text"
+          value={st.ltRole}
+          placeholder="Funktion"
+          onChange={(e) => this.setState({ ltRole: e.target.value })}
+          style={css(field + '; font-weight: 400')}
+        />
+        <div style={css('font-size: 14px; font-weight: 500')}>Farben</div>
+        <div
+          role="radiogroup"
+          aria-label="Farben der Bauchbinde"
+          style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
+        >
+          {LT_PRESETS.map((pr) => (
+            <button
+              key={pr.id}
+              type="button"
+              role="radio"
+              aria-checked={st.ltPreset === pr.id}
+              className="btn"
+              onClick={() => this.setState({ ltPreset: pr.id })}
+              style={css(
+                `display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; border-radius: 8px; cursor: pointer; background: #ffffff; text-align: left; font: 500 13px 'Roboto', sans-serif; color: #1a1a1a; border: 3px solid ${st.ltPreset === pr.id ? '#FF0D63' : '#e6c7bb'}`
+              )}
+            >
+              <span aria-hidden="true" style={css('display: flex; flex-direction: column; flex: 0 0 28px')}>
+                <span style={css(`height: 14px; background: ${pr.nameBg}; border: 1px solid #c9b2aa`)} />
+                <span
+                  style={css(`height: 9px; width: 70%; background: ${pr.roleBg}; border: 1px solid #c9b2aa`)}
+                />
+              </span>
+              {pr.name}
+            </button>
+          ))}
+        </div>
+        <div style={css('font-size: 14px; font-weight: 500')}>Dauer (mit Ein- und Ausblenden)</div>
+        <div
+          role="radiogroup"
+          aria-label="Dauer"
+          style={css('display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px')}
+        >
+          {[3, 5, 8].map((sec) => (
+            <button
+              key={sec}
+              type="button"
+              role="radio"
+              aria-checked={st.ltDur === sec}
+              className="btn"
+              onClick={() => {
+                this.ltT = 0
+                this.setState({ ltDur: sec })
+              }}
+              style={btn(st.ltDur === sec)}
+            >
+              {sec} Sekunden
+            </button>
+          ))}
+        </div>
+        <div
+          style={css(
+            'display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #e6c7bb; padding-top: 12px'
+          )}
+        >
+          <button
+            type="button"
+            className="btn"
+            disabled={st.ltBusy}
+            onClick={() => this.saveLtSequence()}
+            style={css(BTN_MAIN + '; padding: 0 18px')}
+          >
+            {st.ltBusy ? 'Wird berechnet …' : 'PNG-Sequenz für Premiere (ZIP)'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => this.saveLtStill()}
+            style={css(BTN_OUTLINE + '; padding: 0 14px')}
+          >
+            Standbild (PNG, transparent)
+          </button>
+          <div role="status" style={css(STATUS)}>
+            {st.ltStatus}
+          </div>
+          <div style={css(HINT)}>
+            So geht es in Premiere: ZIP entpacken · Datei › Importieren · das erste Bild wählen ·
+            «Bildsequenz» ankreuzen. Der Clip hat {LT_FPS} Bilder pro Sekunde, 1080 × 1920 px mit
+            transparentem Hintergrund – einfach auf eine Spur über das Video legen.
+          </div>
+        </div>
+      </>
+    )
+    const right = (
+      <div style={css('display: flex; flex-direction: column; gap: 10px; align-items: flex-start')}>
+        <canvas
+          ref={this.ltRef}
+          role="img"
+          aria-label={'Bauchbinde: ' + this.ltSpec().name + ', ' + this.ltSpec().role}
+          style={css(
+            'display: block; width: min(100%, 400px); aspect-ratio: 9 / 16; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)'
+          )}
+        />
+        <div style={css('display: flex; gap: 8px; align-items: center; width: min(100%, 400px)')}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => this.setState({ ltPlay: !st.ltPlay })}
+            style={css(BTN_OUTLINE + '; padding: 0 12px; flex: 0 0 auto')}
+          >
+            {st.ltPlay ? 'Pause' : 'Abspielen'}
+          </button>
+          <input
+            ref={(el) => (this.ltSlider = el)}
+            type="range"
+            aria-label="Zeitpunkt"
+            min={0}
+            max={st.ltDur}
+            step={1 / LT_FPS}
+            defaultValue={0}
+            onInput={(e) => {
+              this.ltT = Number(e.target.value)
+              if (st.ltPlay) this.setState({ ltPlay: false })
+            }}
+            style={css('flex: 1 1 auto')}
+          />
+        </div>
+        <div
+          role="radiogroup"
+          aria-label="Hintergrund der Vorschau"
+          style={css('display: flex; flex-wrap: wrap; gap: 6px')}
+        >
+          {[
+            ['karo', 'Transparent'],
+            ['dunkel', 'Dunkel'],
+            ['hell', 'Hell'],
+            ...(this.ltBgImg ? [['bild', 'Standbild']] : [])
+          ].map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={st.ltBg === id}
+              className="btn"
+              onClick={() => this.setState({ ltBg: id })}
+              style={btn(st.ltBg === id)}
+            >
+              {name}
+            </button>
+          ))}
+          <label
+            className="btn"
+            style={css(
+              BTN_OUTLINE +
+                '; position: relative; display: inline-flex; align-items: center; padding: 0 10px; border-style: dashed'
+            )}
+          >
+            Standbild aus dem Video …
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => this.ltBgFile(e)}
+              style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
+            />
+          </label>
+        </div>
+        <div style={css(HINT + '; max-width: 400px')}>
+          Hintergrund nur für die Vorschau – exportiert wird die Bauchbinde allein. Sie steht über dem unteren
+          Rand des 3:4-Ausschnitts, frei von Untertiteln und App-Knöpfen.
         </div>
       </div>
     )

@@ -118,6 +118,11 @@ preview. A simulation only — nothing is written anywhere.
 `drawReel`, 1080 × 1920, no logo): title and roof line on the rastered photo or in a
 box, kept inside the 3:4 crop of the profile grid (`reelZones` in `text.ts`); the
 «Redzone» (above and below that crop) is preview only, never exported.
+«Social» → «Bauchbinde (animiert)» (`renderLowerThirdTool`, `lib/carousel/lowerthird.ts`):
+name above, function below, wiped in as a growing dot screen; exported as a transparent
+PNG sequence (1080 × 1920, 25 fps) in a ZIP built in the browser (`lib/carousel/zip.ts`,
+store only) for Premiere («Bildsequenz»). Not a .mogrt: that format is an After
+Effects/Premiere project and cannot be written in the browser.
 Slides carry content from the article body (lead plus paragraph openings, a
 picker for any paragraph); articles whose sub-headings each have a picture are
 treated as listicles (`sections`, `listicle` in the article payload) and get one

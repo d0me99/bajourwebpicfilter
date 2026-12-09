@@ -578,3 +578,36 @@ export function reelZones(W = 1080, H = 1920): { red: Rect[]; grid: Rect; safe: 
   ]
   return { red, grid, safe: { x: m, y: grid.y + m, w: W - 2 * m, h: grid.h - 2 * m } }
 }
+
+/**
+ * Baukasten simulation: the address an image server with a «look» setting would serve a
+ * picture under — the original's address with the look and the display width. Only shown,
+ * never requested.
+ */
+export function lookImageUrl(src: string, look: string, width: number): string {
+  const base = String(src || '').split('?')[0] || 'bild'
+  const clean = /^blob:/.test(base) ? 'https://is-bajour.wepublish.cloud/images/eigenes-foto' : base
+  return `${clean}?width=${Math.round(width)}&look=${look || 'original'}`
+}
+
+/**
+ * Raster width for a picture shown `cssWidth` pixels wide, so the dots keep the same size on
+ * screen as on the desktop article (760 px wide) — on a phone the image server renders the
+ * smaller picture with fewer, not tinier, dots.
+ */
+export function lookCell(cell: number, cssWidth: number, reference = 760): number {
+  return Math.round(((cell * reference) / Math.max(1, cssWidth)) * 10) / 10
+}
+
+/**
+ * Whether an uploaded file is a picture. Some browsers leave the type empty (iPhone HEIC
+ * photos on a Mac, for one), so the file name counts too.
+ */
+export function isImageFile(file: { name?: string; type?: string }): boolean {
+  return /^image\//.test(String(file.type || '')) || /\.(jpe?g|png|webp|gif|avif|heic|heif)$/i.test(String(file.name || ''))
+}
+
+/** HEIC/HEIF (iPhone): most browsers other than Safari cannot draw it. */
+export function isHeic(file: { name?: string; type?: string }): boolean {
+  return /hei[cf]/i.test(String(file.type || '')) || /\.hei[cf]$/i.test(String(file.name || ''))
+}

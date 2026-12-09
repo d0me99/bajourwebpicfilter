@@ -30,7 +30,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { altText, answerKey, mergeAnswers, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle, textLayout, TEXT_LAYOUTS, webFileName, webItems, fdtPhotoIndex, reelZones } from '@/lib/carousel/text'
+import { altText, answerKey, mergeAnswers, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle, textLayout, TEXT_LAYOUTS, webFileName, webItems, fdtPhotoIndex, reelZones, lookImageUrl, lookCell, isImageFile, isHeic } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -250,12 +250,15 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       link: '', linkStatus: '', editKey: null, logoOn: true, logoPos: 'tr', logoColor: 'schwarz', logoWhere: 'alle',
       genStatus: '', detectStatus: '', saveStatus: '', copied: false,
       step: 1, ctab: 'text', igIdx: 0, refreshing: false, refreshStatus: '',
-      channel: 'social', webLook: 'fenster', webStatus: '', webTool: 'artikel', socialTool: 'carousel', reelRed: true
+      channel: 'social', webLook: 'fenster', webStatus: '', webTool: 'artikel', socialTool: 'carousel', reelRed: true, bkLook: 'farbraster', bkView: 'desktop', bkSel: -1, uploadStatus: ''
     }
     this.imgs = {}
     this.slideEls = {}
     this.webEls = {}
     this.webRefs = {}
+    this.simEls = {}
+    this.simRefs = {}
+    this.simSpecs = {}
     this.layerCache = {}
     this.raf = 0
   }
@@ -326,10 +329,10 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   }
 
   /** A post built by hand: no article behind it, photos are uploaded and texts typed in. */
-  newPost() {
-    const st = this.state, n = st.arts.length
-    const art = { slug: 'eigen-' + Date.now(), url: '', pre: '', title: 'Eigener Post', lead: '', body: '', photos: [], quotes: [], sections: [], listicle: false, loaded: true, manual: true }
-    const deck = { ...makeDeck(art), cover: 'Titel hier eingeben', texts: ['Text für die zweite Slide hier eingeben.'], heads: [''], pick: {}, caption: '', end: 'Mehr dazu auf bajour.ch', source: 'eigen' }
+  newPost(extra) {
+    const st = this.state, n = st.arts.length, x = extra || {}
+    const art = { slug: 'eigen-' + Date.now(), url: '', pre: '', title: 'Eigener Post', lead: '', body: '', photos: [], quotes: [], sections: [], listicle: false, loaded: true, manual: true, ...(x.art || {}) }
+    const deck = { ...makeDeck(art), cover: 'Titel hier eingeben', texts: ['Text für die zweite Slide hier eingeben.'], heads: [''], pick: {}, caption: '', end: 'Mehr dazu auf bajour.ch', source: 'eigen', ...(x.deck || {}) }
     this.setState({
       arts: st.arts.concat([art]), decks: st.decks.concat([deck]), sel: n, editKey: null, saveStatus: '', quoteStatus: '', linkStatus: '', step: 2, ctab: 'text', igIdx: 0,
       genStatus: 'Leerer Post: Texte rechts bei den Slides eintippen, mit «Textslide hinzufügen» weitere Slides anlegen.',
@@ -395,7 +398,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
 
   // --- Images and drawing -----------------------------------------------------------
 
-  loadImg(url) {
+  loadImg(url, onFail) {
     if (!url || this.imgs[url] !== undefined) return
     this.imgs[url] = null
     const im = new Image()
@@ -403,7 +406,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     // and neither the raster nor the PNG export would work.
     if (!url.startsWith('blob:') && !url.startsWith('data:')) im.crossOrigin = 'anonymous'
     im.onload = () => { this.imgs[url] = im; this.forceAll() }
-    im.onerror = () => { this.imgs[url] = false }
+    im.onerror = () => { this.imgs[url] = false; if (onFail) onFail() }
     im.src = url
   }
   ready(img) { return img && img !== true ? img : null }
@@ -412,6 +415,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     for (const k in this.webEls) if (this.webEls[k]) this.webEls[k].dataset.key = ''
     if (this.fdtEl) this.fdtEl.dataset.key = ''
     if (this.reelEl) this.reelEl.dataset.key = ''
+    for (const k in this.simEls) if (this.simEls[k]) this.simEls[k].dataset.key = ''
     this.schedule()
   }
   schedule() {
@@ -558,7 +562,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const st = this.state
     o = o || {}
     const cell = o.cell != null ? o.cell : st.cell, bright = o.bright != null ? o.bright : st.bright, rseed = st.seed + (o.seedOff || 0)
-    const cacheKey = key + '|' + photo.img + '|' + JSON.stringify([rect, W, H, look, regions, mode, band, cell, bright, o.coarse, o.zoom, st.ink1, st.ink2, st.paper, rseed, st.colorMode, st.ocol, st.oalpha, st.winColor])
+    const cm = o.colorMode || st.colorMode
+    const cacheKey = key + '|' + photo.img + '|' + JSON.stringify([rect, W, H, look, regions, mode, band, cell, bright, o.coarse, o.zoom, st.ink1, st.ink2, st.paper, rseed, cm, st.ocol, st.oalpha, st.winColor])
     if (this.layerCache[cacheKey]) return this.layerCache[cacheKey]
     const img = this.imgs[photo.img], fr = this.frame(img, photo.full)
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H
@@ -577,7 +582,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     let seed = 0
     for (let i = 0; i < photo.img.length; i++) seed = (seed * 31 + photo.img.charCodeAt(i)) % 9973
     let res
-    if ((look === 'weingart' || look === 'duotone') && st.colorMode !== 'palette') {
+    if ((look === 'weingart' || look === 'duotone') && cm !== 'palette') {
       // Colour screen: dot colours come from the photo; windows show a finer (faces) or coarser screen.
       const coarse = o.coarse || 3.5
       const cw = Math.max(1, Math.round(W / (s * coarse))), ch = Math.max(1, Math.round(H / (s * coarse)))
@@ -586,7 +591,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       const big2 = document.createElement('canvas'); big2.width = W; big2.height = H
       const bc2 = big2.getContext('2d', { willReadFrequently: true }); bc2.imageSmoothingQuality = 'high'; bc2.drawImage(small2, 0, 0, W, H)
       const cex = {
-        base: st.colorMode, regions, mode: look === 'duotone' ? 'aus' : mode, winColor: st.winColor, coarse, zoom: o.zoom, ocol: hexRgb(st.ocol), alpha: st.oalpha / 100,
+        base: cm, regions, mode: look === 'duotone' ? 'aus' : mode, winColor: st.winColor, coarse, zoom: o.zoom, ocol: hexRgb(st.ocol), alpha: st.oalpha / 100,
         follow: 'schatten', gap: 0.3, paper: [255, 255, 255], sat: 0.1, bright: (bright / 100) * 0.6
       }
       res = renderColorLook(data, bc.getImageData(0, 0, W, H), bc2.getImageData(0, 0, W, H), W, H, s, rseed * 31 + seed, cex)
@@ -931,6 +936,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     for (const k in this.webEls) if (this.webEls[k]) this.drawWeb(this.webEls[k], Number(k))
     if (this.fdtEl) this.drawFdt(this.fdtEl)
     if (this.reelEl) this.drawReel(this.reelEl)
+    for (const k in this.simEls) if (this.simEls[k] && this.simSpecs[k]) this.drawSim(this.simEls[k], this.simSpecs[k])
     const es = this.editSlide(plan)
     if (es) {
       if (this.editPrevEl) this.drawSlide(this.editPrevEl, es.s, es.i, plan.length)
@@ -963,7 +969,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
    */
   drawFdt(el) {
     const st = this.state, d = this.deck()
-    if (!d || !d.poll) return
+    if (!d || !(d.poll || d.fdtManual)) return
     const j = fdtPhotoIndex(this.ownPhotos(d), d.fdtPhoto), photo = j >= 0 ? d.photos[j] : null
     const img = photo ? this.ready(this.imgs[photo.img]) : null, layout = d.fdtLayout || (photo ? 'bild' : 'fuellen')
     const q = String(d.fdtQ !== undefined ? d.fdtQ : d.cover || '').trim()
@@ -982,7 +988,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       regs = this.mapRegions(on, rect)
     }
     const rastered = () => this.rasterLayer(ph, rect, W, H, 'weingart', regs, regs.length ? 'ort' : 'aus', false, 'fdt-' + layout)
-    const question = (x, yBottom, maxW, maxH, maxSize, fill) => this.outlinedTitle(ctx, W, H, q || 'Frage des Tages?', x, yBottom, maxW, maxH, maxSize, fill)
+    // The question sits in the middle of the image, centred line by line.
+    const question = (maxW, maxH, maxSize, fill) => this.outlinedTitle(ctx, W, H, q || 'Frage des Tages?', W / 2, 0, maxW, maxH, maxSize, fill, { center: true, middle: H / 2 + 20 })
     // «Frage des Tages» as a label in the corner, as on the current title images.
     const tag = (right) => {
       ctx.font = '900 40px Roboto, sans-serif'
@@ -994,7 +1001,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const qMark = (size) => {
       ctx.font = '900 ' + size + 'px Roboto, sans-serif'
       const qw = ctx.measureText('?').width
-      return { size, x: W - pad - qw + size * 0.04, y: H / 2 + size * 0.37 }
+      return { size, x: (W - qw) / 2, y: H / 2 + size * 0.37 }
     }
     if (layout === 'fuellen') {
       ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
@@ -1006,21 +1013,21 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         t2.globalCompositeOperation = 'destination-in'; t2.font = '900 ' + m.size + 'px Roboto, sans-serif'; t2.fillStyle = '#000'; t2.fillText('?', m.x, m.y)
         ctx.drawImage(tmp, 0, 0)
       } else { ctx.fillStyle = I2; ctx.fillText('?', m.x, m.y) }
-      tag(false)
-      question(pad, H - pad - 20, Math.round(W * 0.6), H - pad * 2 - 160, 128, PA)
+      tag(true)
+      question(Math.round(W * 0.8), H - pad * 2 - 200, 136, PA)
     } else {
       if (img) ctx.putImageData(rastered(), 0, 0)
       else { ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H) }
       if (layout === 'raster') {
         const m = qMark(Math.round(H * 0.95))
         this.dotWord(ctx, '?', m.x, m.y, m.size, I2, Math.max(18, Math.round(W / 50)))
-        question(pad, H - pad - 20, Math.round(W * 0.66), H - pad * 2 - 160, 132, '')
+        question(Math.round(W * 0.8), H - pad * 2 - 200, 136, '')
       } else {
-        question(pad, H - pad - 20, Math.round(W * 0.8), Math.round(H * 0.62), 150, '')
+        question(Math.round(W * 0.82), H - pad * 2 - 200, 150, '')
       }
       tag(true)
     }
-    if (img) this.credit(ctx, photo, W, layout === 'fuellen' ? H - 24 : pad + 120, layout === 'fuellen' ? 24 : pad - 18)
+    if (img) this.credit(ctx, photo, W, H - 24, 24)
   }
   fdtRef = (el) => {
     this.fdtEl = el
@@ -1031,22 +1038,28 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
    * any picture. Without a fill colour it takes the one with the most contrast to the pixels
    * beneath. Returns the top of the first line.
    */
-  outlinedTitle(ctx, W, H, text, x, yBottom, maxW, maxH, maxSize, fill) {
-    const st = this.state, I1 = st.ink1, PA = st.paper
+  outlinedTitle(ctx, W, H, text, x, yBottom, maxW, maxH, maxSize, fill, opts) {
+    const st = this.state, I1 = st.ink1, PA = st.paper, o = opts || {}
     ctx.font = '900 ' + maxSize + 'px Roboto, sans-serif'
     const ft = fitText(ctx, text, '900', maxW, maxH, maxSize, 56, 1.04)
-    const lh = ft.size * 1.04, y0 = yBottom - (ft.lines.length - 1) * lh
+    const lh = ft.size * 1.04
+    // Centred: x is the middle of the block; o.middle sets the visual middle of the lines.
+    if (o.middle !== undefined) yBottom = o.middle + ((ft.lines.length - 1) * lh) / 2 + ft.size * 0.275
+    const y0 = yBottom - (ft.lines.length - 1) * lh, left = o.center ? x - maxW / 2 : x
     let tc = fill
     if (!tc) {
       const top = Math.max(0, Math.round(y0 - ft.size)), hh = Math.min(H - top, Math.round(yBottom - y0 + ft.size * 1.2))
-      tc = bestTextColor(ctx.getImageData(Math.round(x), top, Math.round(maxW), hh).data, Math.round(maxW), [PA, '#ffffff', I1, '#1a1a1a'], 40)
+      const lx = Math.max(0, Math.round(left)), lw = Math.min(W - lx, Math.round(maxW))
+      tc = bestTextColor(ctx.getImageData(lx, top, lw, hh).data, lw, [PA, '#ffffff', I1, '#1a1a1a'], 40)
     }
     const light = luminanceOf(tc) > 0.5
     ctx.font = '900 ' + ft.size + 'px Roboto, sans-serif'; ctx.lineJoin = 'round'
+    if (o.center) ctx.textAlign = 'center'
     ctx.lineWidth = Math.max(8, ft.size * 0.16); ctx.strokeStyle = light ? I1 : PA
     ft.lines.forEach((ln, k) => ctx.strokeText(ln, x, y0 + k * lh))
     ctx.fillStyle = tc
     ft.lines.forEach((ln, k) => ctx.fillText(ln, x, y0 + k * lh))
+    ctx.textAlign = 'left'
     return y0 - ft.size
   }
   /** The picture a reel cover starts from: the editor's choice, else the carousel's cover photo. */
@@ -1119,6 +1132,31 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       out.fillText('Im Profilraster abgeschnitten', 24, z.grid.y + z.grid.h + 48)
     }
   }
+  /**
+   * Baukasten simulation: one picture as a website would get it from an image server with a
+   * look setting — cropped to `aspect` (or whole), rendered for `css` pixels at twice the
+   * resolution, dots the same size on screen at every width (`lookCell`). The site-wide look
+   * (`bkLook`) applies unless the picture keeps its original (`bkOff`).
+   */
+  drawSim(el, spec) {
+    const st = this.state, d = this.deck(), photo = d && d.photos[spec.j], img = photo ? this.ready(this.imgs[photo.img]) : null
+    if (!img) return
+    const look = photo.bkOff ? 'aus' : st.bkLook, fr = this.frame(img, true), aspect = spec.aspect || fr.sw / fr.sh
+    const W = Math.round(spec.css * 2), H = Math.round(W / aspect)
+    const key = JSON.stringify([photo.img, photo.regions, look, spec, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, st.ocol, st.oalpha, st.winColor])
+    if (el.dataset.key === key) return
+    el.dataset.key = key; el.width = W; el.height = H
+    const ctx = el.getContext('2d'), on = this.onRegs(photo), f0 = on[0]
+    const rect = this.cropRect(fr, f0 ? f0.x + f0.w / 2 : 0.5, f0 ? f0.y + f0.h / 2 : 0.5, 1, aspect)
+    if (look === 'aus') { ctx.drawImage(img, fr.ox + rect.x * fr.sw, fr.oy + rect.y * fr.sh, rect.w * fr.sw, rect.h * fr.sh, 0, 0, W, H); return }
+    const regs = this.mapRegions(on, rect)
+    ctx.putImageData(this.rasterLayer({ ...photo, full: true }, rect, W, H, 'weingart', regs, regs.length ? 'ort' : 'aus', false, 'sim', { cell: lookCell(st.cell, spec.css), colorMode: look }), 0, 0)
+  }
+  simRef(key, spec) {
+    this.simSpecs[key] = spec
+    if (!this.simRefs[key]) this.simRefs[key] = (el) => { if (el) { this.simEls[key] = el; el.dataset.key = ''; this.schedule() } else delete this.simEls[key] }
+    return this.simRefs[key]
+  }
   reelRef = (el) => {
     this.reelEl = el
     if (el) { el.dataset.key = ''; this.schedule() }
@@ -1132,6 +1170,20 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       link.href = u; link.download = 'reel-titelbild-' + String(it.slug || it.pre || 'bajour').toLowerCase().replace(/[^a-z0-9äöü]+/g, '-').slice(0, 60) + (type === 'png' ? '.png' : '.jpg'); document.body.appendChild(link); link.click(); link.remove()
       setTimeout(() => URL.revokeObjectURL(u), 2000)
     }, type === 'png' ? 'image/png' : 'image/jpeg', 0.92)
+  }
+  /**
+   * Reads one uploaded picture for the title-image tools and hands the new photo to `put`.
+   * Says so when the browser cannot read the file (HEIC from an iPhone, outside Safari).
+   */
+  takeUpload(e, put) {
+    const file = Array.prototype.slice.call(e.target.files || []).filter(isImageFile)[0]
+    e.target.value = ''
+    if (!file) { this.setState({ uploadStatus: 'Das ist kein Bild. Erlaubt sind JPG, PNG, WebP oder HEIC.' }); return }
+    const u = URL.createObjectURL(file)
+    const fail = () => this.setState({ uploadStatus: isHeic(file) ? 'Dieses iPhone-Foto (HEIC) kann der Browser nicht lesen. Exportiere es als JPG (oder öffne die Seite in Safari) und lade es nochmals hoch.' : 'Dieses Bild konnte nicht gelesen werden. Versuche es als JPG.' })
+    this.loadImg(u, fail)
+    this.setState({ uploadStatus: 'Foto «' + file.name + '» hochgeladen. Trage den Credit ein.' })
+    put({ img: u, credit: '', caption: file.name, full: true, use: false, own: true, regions: [] })
   }
   /** Photos with `own` set for those uploaded by hand (object URLs), for fdtPhotoIndex. */
   ownPhotos(d) { return d.photos.map((p) => ({ portrait: p.portrait, own: p.own || /^blob:/.test(p.img) })) }
@@ -1453,14 +1505,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     }
     const v = this.vals(), j = this.reelPhotoIndex(d), layout = d.reelLayout || 'bild', photo = j >= 0 ? d.photos[j] : null
     const choices = d.photos.map((p, k) => ({ p, k })).filter((x) => !x.p.portrait)
-    const onFile = (e) => {
-      const files = Array.prototype.slice.call(e.target.files || []).filter((fl) => /^image\//.test(fl.type))
-      if (!files.length) return
-      const u = URL.createObjectURL(files[0])
-      this.loadImg(u)
-      this.setDeck({ photos: d.photos.concat([{ img: u, credit: '', caption: files[0].name, full: true, use: false, own: true, regions: [] }]), reelPhoto: d.photos.length })
-      e.target.value = ''
-    }
+    const onFile = (e) => this.takeUpload(e, (ph) => this.setDeck({ photos: d.photos.concat([ph]), reelPhoto: d.photos.length }))
     const btn = (on) => css(`min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)
     const field = "width: 100%; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 8px; font: 700 16px 'Roboto', sans-serif"
     const left = (
@@ -1484,8 +1529,9 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           <button type="button" className="btn" onClick={() => this.setDeck({ reelPhoto: -1 })} aria-pressed={j === -1} style={css(`width: 62px; min-height: 90px; border-radius: 6px; cursor: pointer; border: 3px solid ${j === -1 ? '#FF0D63' : '#c9b2aa'}; background: #FDDDD2; color: #770A6A; font: 700 12px 'Roboto', sans-serif`)}>Ohne Foto</button>
         </div>
         <label className="btn" style={css("position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 8px; border: 2px dashed #770A6A; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>Foto hochladen (z. B. Standbild aus dem Reel)
-          <input type="file" accept="image/*" onChange={onFile} style={css('position: absolute; width: 1px; height: 1px; opacity: 0')} />
+          <input type="file" accept="image/*,.heic,.heif" onChange={onFile} style={css('position: absolute; width: 1px; height: 1px; opacity: 0')} />
         </label>
+        <div role="status" style={css(STATUS)}>{st.uploadStatus}</div>
         {photo ? (
           <>
             <label htmlFor="sc-reelcredit" style={css('font-size: 14px; font-weight: 500')}>Credit</label>
@@ -1543,33 +1589,186 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const pick = (id) => { if (id === 'fdt' && !(d && d.poll)) this.loadFdt() }
     return (
       <>
-        {this.renderToolSwitch('webTool', [['artikel', 'Fotos im Artikel'], ['fdt', 'Titelbild Frage des Tages']], pick)}
-        {st.webTool === 'fdt' ? this.renderFdtTool() : this.renderWebArticle()}
+        {this.renderToolSwitch('webTool', [['artikel', 'Fotos im Artikel'], ['fdt', 'Titelbild Frage des Tages'], ['baukasten', 'Baukasten-Simulation']], pick)}
+        {st.webTool === 'fdt' ? this.renderFdtTool() : st.webTool === 'baukasten' ? this.renderBaukasten() : this.renderWebArticle()}
       </>
+    )
+  }
+
+  /**
+   * Simulation of the look inside a website builder (WePublish, in the long run): a mock CMS
+   * editor with a site-wide «Bildlook» and per-picture «Look / Original», next to the live
+   * site at desktop and phone width and as teaser and link preview. Nothing is saved.
+   */
+  renderBaukasten(): ReactNode {
+    const st = this.state, d = this.deck(), it = this.art()
+    if (!d) {
+      return this.columns(this.renderArticles(), (
+        <div style={css('display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.5; color: #3d3d3d; max-width: 640px')}>
+          <div style={css('font-size: 18px; font-weight: 900; color: #1a1a1a')}>{st.loadingArt >= 0 ? 'Artikel wird geladen …' : 'Baukasten-Simulation'}</div>
+          <div>Wähle links einen Artikel. Die Simulation zeigt, wie der Rasterfilm-Look in einem Website-Baukasten wie WePublish funktionieren könnte: eine Einstellung für die ganze Website, pro Bild ein Schalter, und ein Bild-Server, der jedes Bild passend zur Grösse rastert. Es wird nichts gespeichert.</div>
+        </div>
+      ))
+    }
+    const photos = d.photos || [], hero = photos.length && !photos[0].portrait ? 0 : -1
+    const items = webItems(it.flow, d.body || it.body || '', photos, hero)
+    const imgs = (hero >= 0 ? [hero] : []).concat(items.filter((x) => x.kind === 'photo').map((x) => x.photo))
+    const looks = [['farbraster', 'Farbraster'], ['overlay', 'Foto + Overlay'], ['palette', 'Rasterfilm'], ['aus', 'Aus (Originale)']]
+    const lookName = (l) => (looks.filter((x) => x[0] === l)[0] || ['', 'Original'])[1]
+    const mobile = st.bkView === 'mobile', cssW = mobile ? 358 : 680
+    const sel = st.bkSel
+    const cms = "font: 400 13px 'Roboto', sans-serif; color: #1f2933"
+    const box = 'background: #ffffff; border: 1px solid #d5dbe1; border-radius: 6px; padding: 10px 12px'
+    const pill = (on) => css(`min-height: 32px; padding: 0 10px; border-radius: 4px; border: 1px solid ${on ? '#1f2933' : '#c3cbd3'}; background: ${on ? '#1f2933' : '#ffffff'}; color: ${on ? '#ffffff' : '#1f2933'}; font: 500 12px 'Roboto', sans-serif; cursor: pointer`)
+    const fig = (j, cap, k, w) => {
+      const p = photos[j]
+      if (!p) return null
+      return (
+        <figure key={'f' + k} onClick={() => this.setState({ bkSel: j })} style={css(`margin: 6px 0; display: flex; flex-direction: column; gap: 4px; cursor: pointer; outline: ${sel === j ? '3px solid #3b82f6' : 'none'}; outline-offset: 3px`)}>
+          <canvas ref={this.simRef('a' + (mobile ? 'm' : 'd') + j, { j, css: w })} role="img" aria-label={'Bild ' + (j + 1)} style={css('display: block; width: 100%; height: auto; background: #eee')} />
+          <figcaption style={css('font-size: 12px; line-height: 1.4; color: #555')}>{String(cap || p.caption || '').trim()}{p.credit ? ' · ' + creditText(p.credit) : ''}</figcaption>
+        </figure>
+      )
+    }
+    const page = (w) => (
+      <article style={css(`width: 100%; display: flex; flex-direction: column; gap: 10px; color: #1a1a1a; font-family: Roboto, sans-serif`)}>
+        {it.pre ? <div style={css('font-size: 13px; font-weight: 700; text-transform: uppercase; color: #FF0D63')}>{it.pre}</div> : null}
+        <h2 style={css(`margin: 0; font-size: ${mobile ? 26 : 38}px; line-height: 1.1; font-weight: 900`)}>{d.cover || it.title}</h2>
+        {it.lead ? <p style={css(`margin: 0; font-size: ${mobile ? 16 : 19}px; line-height: 1.45; font-weight: 700`)}>{it.lead}</p> : null}
+        {hero >= 0 ? fig(hero, '', 'h', w) : null}
+        {items.slice(0, mobile ? 14 : 24).map((x, k) => {
+          if (x.kind === 'photo') return fig(x.photo, x.caption, k, w)
+          if (x.kind === 'heading') return <h3 key={k} style={css(`margin: 8px 0 0; font-size: ${mobile ? 20 : 23}px; font-weight: 900`)}>{x.text}</h3>
+          if (x.kind === 'quote') return <blockquote key={k} style={css('margin: 6px 0; padding-left: 16px; border-left: 5px solid #FF0D63; font-size: 20px; font-weight: 900; color: #770A6A')}>{x.text}</blockquote>
+          return <p key={k} style={css(`margin: 0; font-size: ${mobile ? 15 : 17}px; line-height: 1.6; white-space: pre-line`)}>{x.text}</p>
+        })}
+      </article>
+    )
+    const selP = sel >= 0 ? photos[sel] : null
+    const editor = (
+      <div style={css(cms + '; display: flex; flex-direction: column; gap: 12px')}>
+        <div style={css('display: flex; align-items: center; gap: 8px; font: 700 12px Roboto, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; color: #52606d')}>
+          <span style={css('display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #3b82f6')} /> Simulation · Website-Baukasten
+        </div>
+        <section style={css(box + '; display: flex; flex-direction: column; gap: 8px')}>
+          <div style={css('font-weight: 700')}>Website-Einstellungen → Bilder</div>
+          <div style={css('color: #52606d')}>Bildlook für alle Bilder auf der Website</div>
+          <div role="radiogroup" aria-label="Bildlook der Website" style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+            {looks.map(([id, name]) => <button key={id} type="button" role="radio" aria-checked={st.bkLook === id} className="btn" onClick={() => this.setState({ bkLook: id })} style={pill(st.bkLook === id)}>{name}</button>)}
+          </div>
+          <div style={css('color: #52606d; font-size: 12px')}>Gesichter werden beim Hochladen erkannt und fein gerastert. Rasterweite und Farben kommen aus der Markenvorgabe (hier: Einstellungen unter «Social»).</div>
+        </section>
+        <section style={css(box + '; display: flex; flex-direction: column; gap: 6px')}>
+          <div style={css('font-weight: 700')}>Artikel · Blöcke</div>
+          <div style={css('padding: 6px 8px; background: #f5f7fa; border-radius: 4px')}><span style={css('color: #52606d')}>Titel</span> · {d.cover || it.title}</div>
+          {[hero >= 0 ? { kind: 'photo', photo: hero, caption: 'Titelbild' } : null].concat(items).filter(Boolean).reduce((acc, x) => {
+            // Runs of text, headings and quotes fold into one line between the picture blocks.
+            const last = acc[acc.length - 1]
+            if (x.kind === 'photo') acc.push(x)
+            else if (last && last.kind === 'run') { last.n++; if (x.kind === 'heading') last.h++ }
+            else acc.push({ kind: 'run', n: 1, h: x.kind === 'heading' ? 1 : 0, first: x.text })
+            return acc
+          }, []).map((x, k) => {
+            if (x.kind === 'run') return <div key={k} className="clamp2" style={css('padding: 4px 8px; color: #52606d; border-left: 2px solid #e4e7eb')}>{x.n === 1 ? 'Text · ' + x.first : x.n + ' Textblöcke' + (x.h ? ' (davon ' + x.h + ' Zwischentitel)' : '') + ' · ' + x.first}</div>
+            const p = photos[x.photo]
+            if (!p) return null
+            const on = sel === x.photo
+            return (
+              <div key={k} style={css(`display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 4px; border: 1px solid ${on ? '#3b82f6' : '#e4e7eb'}; background: ${on ? '#eff6ff' : '#ffffff'}`)}>
+                <button type="button" className="btn" onClick={() => this.setState({ bkSel: x.photo })} aria-label={'Bildblock ' + (x.photo + 1) + ' wählen'} style={css('padding: 0; border: none; background: none; cursor: pointer')}><img src={p.img} alt="" style={css('display: block; width: 64px; height: 44px; object-fit: cover; border-radius: 3px')} /></button>
+                <div style={css('flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px')}>
+                  <div style={css('font-weight: 700')}>Bildblock {x.photo + 1}{(p.regions || []).some((r) => r.on && r.kind === 'gesicht') ? ' · Gesicht erkannt' : ''}</div>
+                  <div style={css('display: flex; gap: 4px')}>
+                    <button type="button" className="btn" onClick={() => this.setPhoto(x.photo, { bkOff: false })} aria-pressed={!p.bkOff} style={pill(!p.bkOff)}>Look</button>
+                    <button type="button" className="btn" onClick={() => this.setPhoto(x.photo, { bkOff: true })} aria-pressed={!!p.bkOff} style={pill(!!p.bkOff)}>Original behalten</button>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+        </section>
+        {selP ? (
+          <section style={css(box + '; display: flex; flex-direction: column; gap: 6px')}>
+            <div style={css('font-weight: 700')}>Bildblock {sel + 1} · Auslieferung</div>
+            <div style={css('color: #52606d')}>{selP.bkOff ? 'Dieses Bild bleibt im Original (z. B. Grafik, Inserat, heikles Bild).' : 'Look: ' + lookName(st.bkLook) + '. Der Bild-Server rechnet jede Breite eigens, die Punkte bleiben auf dem Bildschirm gleich gross.'}</div>
+            {[[1440, 'Desktop'], [716, 'Handy'], [720, 'Teaser']].map(([w, name]) => (
+              <code key={name} style={css('display: block; font: 400 11px ui-monospace, Menlo, monospace; color: #1f2933; background: #f5f7fa; padding: 4px 6px; border-radius: 3px; overflow-wrap: anywhere')}>{name}: {lookImageUrl(selP.img, selP.bkOff ? 'original' : st.bkLook, w)}</code>
+            ))}
+            {st.canImages ? <button type="button" className="btn" onClick={() => this.detect(sel)} disabled={st.detecting} style={pill(false)}>{st.detecting ? 'Claude sucht …' : 'Gesichter erkennen'}</button> : null}
+          </section>
+        ) : <div style={css('color: #52606d; font-size: 12px')}>Tipp: Klicke ein Bild an, um seine Einstellungen und Bild-Adressen zu sehen.</div>}
+        <details style={css('border-top: 1px solid #d5dbe1; padding-top: 10px')}>
+          <summary style={css('cursor: pointer; font-weight: 700')}>Anderen Artikel wählen</summary>
+          <div style={css('padding-top: 10px')}>{this.renderArticles()}</div>
+        </details>
+      </div>
+    )
+    const views = [['desktop', 'Desktop'], ['mobile', 'Handy'], ['teaser', 'Teaser & Teilen']]
+    const preview = (
+      <div style={css('display: flex; flex-direction: column; gap: 12px; min-width: 0')}>
+        <div role="radiogroup" aria-label="Vorschau" style={css('display: flex; gap: 6px')}>
+          {views.map(([id, name]) => <button key={id} type="button" role="radio" aria-checked={st.bkView === id} className="btn" onClick={() => this.setState({ bkView: id })} style={pill(st.bkView === id)}>{name}</button>)}
+        </div>
+        {st.bkView === 'teaser' ? (
+          <div style={css('display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start')}>
+            <div style={css('width: 360px; max-width: 100%; display: flex; flex-direction: column; gap: 6px')}>
+              <div style={css(cms + '; font-weight: 700; color: #52606d')}>Teaser auf der Startseite (3:2)</div>
+              <div style={css('border: 1px solid #e4e7eb; border-radius: 8px; overflow: hidden; background: #fff')}>
+                {imgs[0] !== undefined ? <canvas ref={this.simRef('t' + imgs[0], { j: imgs[0], css: 360, aspect: 1.5 })} role="img" aria-label="Teaserbild" style={css('display: block; width: 100%; height: auto')} /> : null}
+                <div style={css('padding: 10px 12px; display: flex; flex-direction: column; gap: 4px')}>
+                  <div style={css('font-size: 12px; font-weight: 700; text-transform: uppercase; color: #FF0D63')}>{it.pre}</div>
+                  <div style={css('font-size: 19px; line-height: 1.15; font-weight: 900')}>{d.cover || it.title}</div>
+                </div>
+              </div>
+            </div>
+            <div style={css('width: 500px; max-width: 100%; display: flex; flex-direction: column; gap: 6px')}>
+              <div style={css(cms + '; font-weight: 700; color: #52606d')}>Link-Vorschau beim Teilen (og:image, 1.91:1)</div>
+              <div style={css('border: 1px solid #d5dbe1; border-radius: 10px; overflow: hidden; background: #f0f2f5')}>
+                {imgs[0] !== undefined ? <canvas ref={this.simRef('o' + imgs[0], { j: imgs[0], css: 500, aspect: 1.91 })} role="img" aria-label="Vorschaubild beim Teilen" style={css('display: block; width: 100%; height: auto')} /> : null}
+                <div style={css('padding: 8px 12px; display: flex; flex-direction: column; gap: 2px')}>
+                  <div style={css('font-size: 12px; color: #65676b; text-transform: uppercase')}>bajour.ch</div>
+                  <div style={css('font-size: 16px; font-weight: 700; color: #050505')}>{d.cover || it.title}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : mobile ? (
+          <div style={css('width: 390px; max-width: 100%; height: 760px; border: 12px solid #1a1a1a; border-radius: 40px; overflow-y: auto; background: #ffffff; box-sizing: border-box; padding: 16px')}>{page(cssW)}</div>
+        ) : (
+          <div style={css('border: 1px solid #d5dbe1; border-radius: 8px; overflow: hidden; background: #ffffff')}>
+            <div style={css('display: flex; gap: 6px; align-items: center; padding: 8px 12px; background: #f0f2f5; border-bottom: 1px solid #d5dbe1')}>
+              <span style={css('width: 10px; height: 10px; border-radius: 50%; background: #ff5f57')} /><span style={css('width: 10px; height: 10px; border-radius: 50%; background: #febc2e')} /><span style={css('width: 10px; height: 10px; border-radius: 50%; background: #28c840')} />
+              <span style={css('margin-left: 10px; font: 400 12px Roboto, sans-serif; color: #52606d')}>bajour.ch/a/{it.slug || 'artikel'}</span>
+            </div>
+            <div style={css('max-width: 680px; margin: 0 auto; padding: 24px 20px')}>{page(cssW)}</div>
+          </div>
+        )}
+      </div>
+    )
+    return (
+      <section style={css('display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start')}>
+        <div className="bjc-panel" style={css('flex: 1 1 340px; max-width: 420px; min-width: 0; background: #eef1f4; border-radius: 10px; padding: 16px; box-sizing: border-box')}>{editor}</div>
+        <div style={css('flex: 999 1 560px; min-width: 0')}>{preview}</div>
+      </section>
     )
   }
 
   /** The title image of a «Frage des Tages»: question, picture, layout, export. */
   renderFdtTool(): ReactNode {
     const st = this.state, d = this.deck()
-    if (!d || !d.poll) {
+    if (!d || !(d.poll || d.fdtManual)) {
+      const fresh = () => this.newPost({ art: { pre: 'Frage des Tages', title: 'Neue Frage des Tages' }, deck: { fdtManual: true, cover: 'Frage hier eingeben?' } })
       return this.columns(this.renderArticles(), (
-        <div style={css('display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.5; color: #3d3d3d; max-width: 640px')}>
+        <div style={css('display: flex; flex-direction: column; gap: 12px; font-size: 16px; line-height: 1.5; color: #3d3d3d; max-width: 640px')}>
           <div style={css('font-size: 18px; font-weight: 900; color: #1a1a1a')}>{st.loadingArt >= 0 ? 'Frage wird geladen …' : 'Titelbild für die Frage des Tages'}</div>
-          <div>Wähle links unter «Frage des Tages» eine Frage. Das Titelbild entsteht aus der Frage und dem Foto des Artikels, im Format 3:2 wie bisher, und lässt sich als JPG herunterladen. Ein eigenes Foto kannst du danach hochladen.</div>
+          <button type="button" className="btn" onClick={fresh} style={css(BTN_MAIN + '; align-self: flex-start; padding: 0 18px')}>+ Neue Frage (noch nicht veröffentlicht)</button>
+          <div>Für eine neue Frage: Frage eintippen, Originalfoto hochladen, Titelbild herunterladen. Oder wähle links unter «Frage des Tages» eine bestehende Frage. Das Titelbild ist 3:2 wie bisher.</div>
         </div>
       ))
     }
     const v = this.vals(), j = fdtPhotoIndex(this.ownPhotos(d), d.fdtPhoto), layout = d.fdtLayout || (j >= 0 ? 'bild' : 'fuellen')
     const choices = d.photos.map((p, k) => ({ p, k })).filter((x) => !x.p.portrait)
-    const onFile = (e) => {
-      const files = Array.prototype.slice.call(e.target.files || []).filter((fl) => /^image\//.test(fl.type))
-      if (!files.length) return
-      const u = URL.createObjectURL(files[0])
-      this.loadImg(u)
-      this.setDeck({ photos: d.photos.concat([{ img: u, credit: '', caption: files[0].name, full: true, use: false, own: true, regions: [] }]), fdtPhoto: d.photos.length, fdtLayout: d.fdtLayout || 'bild' })
-      e.target.value = ''
-    }
+    const onFile = (e) => this.takeUpload(e, (ph) => this.setDeck({ photos: d.photos.concat([ph]), fdtPhoto: d.photos.length, fdtLayout: d.fdtLayout || 'bild' }))
     const btn = (on) => css(`min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)
     const photo = j >= 0 ? d.photos[j] : null
     const left = (
@@ -1592,8 +1791,9 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         </div>
         <div style={css(HINT)}>Das Titelbild im Artikel ist meist eine fertige Grafik mit Schrift darauf. Lade für den neuen Look das Originalfoto hoch.</div>
         <label className="btn" style={css("position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 8px; border: 2px dashed #770A6A; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>Originalfoto hochladen
-          <input type="file" accept="image/*" onChange={onFile} style={css('position: absolute; width: 1px; height: 1px; opacity: 0')} />
+          <input type="file" accept="image/*,.heic,.heif" onChange={onFile} style={css('position: absolute; width: 1px; height: 1px; opacity: 0')} />
         </label>
+        <div role="status" style={css(STATUS)}>{st.uploadStatus}</div>
         {photo ? (
           <>
             <label htmlFor="sc-fdtcredit" style={css('font-size: 14px; font-weight: 500')}>Credit</label>

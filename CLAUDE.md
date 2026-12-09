@@ -106,7 +106,14 @@ in the article payload: paragraphs, headings, pictures, quotes in reading order;
 the 3:2 title image of a «Frage des Tages» (1800 × 1200 px) in three layouts — question
 on the rastered photo, «?» cut out of the photo, dotted «?» over it. It starts from a
 photo uploaded by hand (`fdtPhotoIndex` in `text.ts`), not from the article's title
-image, which is a finished graphic with the question already on it.
+image, which is a finished graphic with the question already on it. The question is centred;
+«+ Neue Frage» starts one that is not published yet (`newPost` with `fdtManual`).
+Uploads in the title-image tools go through `takeUpload` (`isImageFile`, `isHeic`).
+«Web» → «Baukasten-Simulation» (`renderBaukasten`, `drawSim`) mocks how the look
+could live in a website builder such as WePublish: a site-wide «Bildlook», per picture
+«Look / Original behalten», an image server that renders every width with the same dot
+size on screen (`lookCell`, `lookImageUrl`), shown at desktop, phone, teaser and link
+preview. A simulation only — nothing is written anywhere.
 «Social» likewise has «Carousel» and «Reel-Titelbild 9:16» (`renderReelTool`,
 `drawReel`, 1080 × 1920, no logo): title and roof line on the rastered photo or in a
 box, kept inside the 3:4 crop of the profile grid (`reelZones` in `text.ts`); the

@@ -1,4 +1,4 @@
-import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead, textLayout, webFileName, webItems, fdtPhotoIndex, reelZones, type WebItem } from './text'
+import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead, textLayout, webFileName, webItems, fdtPhotoIndex, reelZones, lookImageUrl, lookCell, isImageFile, isHeic, type WebItem } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -311,5 +311,30 @@ describe('reelZones', () => {
     }
     expect(s.y).toBeGreaterThanOrEqual(z.grid.y)
     expect(s.y + s.h).toBeLessThanOrEqual(z.grid.y + z.grid.h)
+  })
+})
+
+describe('Baukasten simulation', () => {
+  it('builds the image address with look and width', () => {
+    expect(lookImageUrl('https://media-bajour.wepublish.cloud/abc?resize=x&sig=y', 'farbraster', 1440.4)).toBe(
+      'https://media-bajour.wepublish.cloud/abc?width=1440&look=farbraster'
+    )
+    expect(lookImageUrl('blob:http://x/1', '', 720)).toBe('https://is-bajour.wepublish.cloud/images/eigenes-foto?width=720&look=original')
+  })
+  it('keeps the dot size on screen when the picture is shown smaller', () => {
+    expect(lookCell(6, 760)).toBe(6)
+    expect(lookCell(6, 380)).toBe(12)
+  })
+})
+
+describe('uploads', () => {
+  it('takes pictures by type or by name', () => {
+    expect(isImageFile({ name: 'a.jpg', type: 'image/jpeg' })).toBe(true)
+    expect(isImageFile({ name: 'IMG_1234.HEIC', type: '' })).toBe(true)
+    expect(isImageFile({ name: 'notiz.pdf', type: 'application/pdf' })).toBe(false)
+  })
+  it('recognises iPhone HEIC photos', () => {
+    expect(isHeic({ name: 'IMG_1234.HEIC', type: '' })).toBe(true)
+    expect(isHeic({ name: 'x.jpg', type: 'image/jpeg' })).toBe(false)
   })
 })

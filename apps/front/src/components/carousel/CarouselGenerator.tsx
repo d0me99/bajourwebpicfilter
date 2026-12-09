@@ -30,7 +30,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { altText, answerKey, mergeAnswers, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle, textLayout, TEXT_LAYOUTS, webFileName, webItems, fdtPhotoIndex } from '@/lib/carousel/text'
+import { altText, answerKey, mergeAnswers, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle, textLayout, TEXT_LAYOUTS, webFileName, webItems, fdtPhotoIndex, reelZones } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -250,7 +250,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       link: '', linkStatus: '', editKey: null, logoOn: true, logoPos: 'tr', logoColor: 'schwarz', logoWhere: 'alle',
       genStatus: '', detectStatus: '', saveStatus: '', copied: false,
       step: 1, ctab: 'text', igIdx: 0, refreshing: false, refreshStatus: '',
-      channel: 'social', webLook: 'fenster', webStatus: '', webTool: 'artikel'
+      channel: 'social', webLook: 'fenster', webStatus: '', webTool: 'artikel', socialTool: 'carousel', reelRed: true
     }
     this.imgs = {}
     this.slideEls = {}
@@ -411,6 +411,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     for (const k in this.slideEls) if (this.slideEls[k]) this.slideEls[k].dataset.key = ''
     for (const k in this.webEls) if (this.webEls[k]) this.webEls[k].dataset.key = ''
     if (this.fdtEl) this.fdtEl.dataset.key = ''
+    if (this.reelEl) this.reelEl.dataset.key = ''
     this.schedule()
   }
   schedule() {
@@ -929,6 +930,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     }
     for (const k in this.webEls) if (this.webEls[k]) this.drawWeb(this.webEls[k], Number(k))
     if (this.fdtEl) this.drawFdt(this.fdtEl)
+    if (this.reelEl) this.drawReel(this.reelEl)
     const es = this.editSlide(plan)
     if (es) {
       if (this.editPrevEl) this.drawSlide(this.editPrevEl, es.s, es.i, plan.length)
@@ -980,23 +982,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       regs = this.mapRegions(on, rect)
     }
     const rastered = () => this.rasterLayer(ph, rect, W, H, 'weingart', regs, regs.length ? 'ort' : 'aus', false, 'fdt-' + layout)
-    // Question with an outline: light type gets a dark outline and the other way round.
-    const question = (x, yBottom, maxW, maxH, maxSize, fill) => {
-      ctx.font = '900 ' + maxSize + 'px Roboto, sans-serif'
-      const ft = fitText(ctx, q || 'Frage des Tages?', '900', maxW, maxH, maxSize, 56, 1.04)
-      const lh = ft.size * 1.04, y0 = yBottom - (ft.lines.length - 1) * lh
-      let tc = fill
-      if (!tc) {
-        const top = Math.max(0, Math.round(y0 - ft.size)), hh = Math.min(H - top, Math.round(yBottom - y0 + ft.size * 1.2))
-        tc = bestTextColor(ctx.getImageData(x, top, maxW, hh).data, maxW, [PA, '#ffffff', I1, '#1a1a1a'], 40)
-      }
-      const light = luminanceOf(tc) > 0.5
-      ctx.font = '900 ' + ft.size + 'px Roboto, sans-serif'; ctx.lineJoin = 'round'
-      ctx.lineWidth = Math.max(8, ft.size * 0.16); ctx.strokeStyle = light ? I1 : PA
-      ft.lines.forEach((ln, k) => ctx.strokeText(ln, x, y0 + k * lh))
-      ctx.fillStyle = tc
-      ft.lines.forEach((ln, k) => ctx.fillText(ln, x, y0 + k * lh))
-    }
+    const question = (x, yBottom, maxW, maxH, maxSize, fill) => this.outlinedTitle(ctx, W, H, q || 'Frage des Tages?', x, yBottom, maxW, maxH, maxSize, fill)
     // «Frage des Tages» as a label in the corner, as on the current title images.
     const tag = (right) => {
       ctx.font = '900 40px Roboto, sans-serif'
@@ -1039,6 +1025,118 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   fdtRef = (el) => {
     this.fdtEl = el
     if (el) { el.dataset.key = ''; this.schedule() }
+  }
+  /**
+   * A title set from its last line up, with an outline in a contrasting colour so it reads on
+   * any picture. Without a fill colour it takes the one with the most contrast to the pixels
+   * beneath. Returns the top of the first line.
+   */
+  outlinedTitle(ctx, W, H, text, x, yBottom, maxW, maxH, maxSize, fill) {
+    const st = this.state, I1 = st.ink1, PA = st.paper
+    ctx.font = '900 ' + maxSize + 'px Roboto, sans-serif'
+    const ft = fitText(ctx, text, '900', maxW, maxH, maxSize, 56, 1.04)
+    const lh = ft.size * 1.04, y0 = yBottom - (ft.lines.length - 1) * lh
+    let tc = fill
+    if (!tc) {
+      const top = Math.max(0, Math.round(y0 - ft.size)), hh = Math.min(H - top, Math.round(yBottom - y0 + ft.size * 1.2))
+      tc = bestTextColor(ctx.getImageData(Math.round(x), top, Math.round(maxW), hh).data, Math.round(maxW), [PA, '#ffffff', I1, '#1a1a1a'], 40)
+    }
+    const light = luminanceOf(tc) > 0.5
+    ctx.font = '900 ' + ft.size + 'px Roboto, sans-serif'; ctx.lineJoin = 'round'
+    ctx.lineWidth = Math.max(8, ft.size * 0.16); ctx.strokeStyle = light ? I1 : PA
+    ft.lines.forEach((ln, k) => ctx.strokeText(ln, x, y0 + k * lh))
+    ctx.fillStyle = tc
+    ft.lines.forEach((ln, k) => ctx.fillText(ln, x, y0 + k * lh))
+    return y0 - ft.size
+  }
+  /** The picture a reel cover starts from: the editor's choice, else the carousel's cover photo. */
+  reelPhotoIndex(d) {
+    if (d.reelPhoto !== undefined && (d.reelPhoto === -1 || d.photos[d.reelPhoto])) return d.reelPhoto
+    if (d.poll) return fdtPhotoIndex(this.ownPhotos(d), undefined)
+    return d.coverPhoto >= 0 && d.photos[d.coverPhoto] ? d.coverPhoto : -1
+  }
+  /**
+   * Cover of a reel, 9:16 (1080 × 1920). Title and logo stay inside the area that is neither
+   * covered by Instagram's interface nor cut off in the 3:4 profile grid (`reelZones`).
+   * «bild»: title with outline on the rastered photo; «balken»: title in a box on the photo.
+   * The clean image is kept for export; the preview adds the Redzone on request.
+   */
+  drawReel(el) {
+    const st = this.state, d = this.deck(), it = this.art()
+    if (!d) return
+    const j = this.reelPhotoIndex(d), photo = j >= 0 ? d.photos[j] : null, img = photo ? this.ready(this.imgs[photo.img]) : null
+    const layout = d.reelLayout || 'bild', title = String(d.reelText !== undefined ? d.reelText : d.cover || '').trim()
+    const pre = String(d.reelPre !== undefined ? d.reelPre : (it && it.pre) || '').trim()
+    const key = JSON.stringify([title, pre, photo && photo.img, photo && photo.regions, photo && photo.credit, !!img, layout, st.reelRed, st.logoOn, st.logoColor, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, st.colorMode, st.ocol, st.oalpha, st.winColor, this.fontKey])
+    if (el.dataset.key === key) return
+    el.dataset.key = key
+    const W = 1080, H = 1920, z = reelZones(W, H), S = z.safe, I1 = st.ink1, I2 = st.ink2, PA = st.paper
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H
+    const ctx = cv.getContext('2d')
+    if (img) {
+      const ph = { ...photo, full: true }, fr = this.frame(img, true), on = this.onRegs(photo), f0 = on[0]
+      const rect = this.cropRect(fr, f0 ? f0.x + f0.w / 2 : 0.5, f0 ? f0.y + f0.h / 2 : 0.5, 1, W / H), regs = this.mapRegions(on, rect)
+      ctx.putImageData(this.rasterLayer(ph, rect, W, H, 'weingart', regs, regs.length ? 'ort' : 'aus', false, 'reel'), 0, 0)
+    } else { ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H) }
+    const yBottom = S.y + S.h - 10
+    // One line, cut with «…» when it does not fit.
+    const oneLine = (t, maxW) => {
+      let out = t
+      while (out.length > 4 && ctx.measureText(out).width > maxW) out = out.slice(0, -2).trim() + '…'
+      return out.replace(/…+$/, '…')
+    }
+    if (layout === 'balken') {
+      ctx.font = '900 84px Roboto, sans-serif'
+      const ft = fitText(ctx, title, '900', S.w - 80, S.h * 0.42, 84, 46, 1.06)
+      const bh = 40 + (pre ? 50 : 0) + ft.lines.length * ft.size * 1.06 + 30, by = yBottom - bh
+      ctx.fillStyle = PA; ctx.fillRect(S.x, by, S.w, bh)
+      if (pre) { ctx.fillStyle = I1; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(oneLine(pre.toUpperCase(), S.w - 80), S.x + 40, by + 64) }
+      ctx.fillStyle = '#1a1a1a'; ctx.font = '900 ' + ft.size + 'px Roboto, sans-serif'
+      drawLines(ctx, ft, S.x + 40, by + 40 + (pre ? 50 : 0) + ft.size * 0.9, 1.06)
+    } else {
+      const top = this.outlinedTitle(ctx, W, H, title || 'Titel', S.x, yBottom, S.w, S.h * 0.5, 120, img ? '' : PA)
+      if (pre) {
+        ctx.font = '900 32px Roboto, sans-serif'
+        const pt = oneLine(pre.toUpperCase(), S.w - 32), pw = ctx.measureText(pt).width + 32
+        ctx.fillStyle = I2; ctx.fillRect(S.x, top - 72, pw, 52)
+        ctx.fillStyle = '#ffffff'; ctx.fillText(pt, S.x + 16, top - 34)
+      }
+    }
+    if (st.logoOn) {
+      const lc = LOGO_COLORS.filter((c) => c.id === st.logoColor)[0] || LOGO_COLORS[0]
+      const col = (v) => (v === 'ink1' ? I1 : v === 'ink2' ? I2 : v === 'paper' ? PA : v)
+      drawLogo(ctx, S.x, S.y, 120, col(lc.circle), col(lc.b))
+    }
+    if (img) this.credit(ctx, photo, S.x + S.w, S.y + 40, 0)
+    this.reelClean = cv
+    el.width = W; el.height = H
+    const out = el.getContext('2d')
+    out.drawImage(cv, 0, 0)
+    if (st.reelRed) {
+      // Redzone: what Instagram covers, and the 3:4 crop of the profile grid. Preview only.
+      out.fillStyle = 'rgba(255, 0, 0, 0.32)'
+      z.red.forEach((r) => out.fillRect(r.x, r.y, r.w, r.h))
+      out.setLineDash([18, 12]); out.lineWidth = 4; out.strokeStyle = '#ffffff'
+      out.strokeRect(z.grid.x + 2, z.grid.y, z.grid.w - 4, z.grid.h)
+      out.setLineDash([])
+      out.font = '700 30px Roboto, sans-serif'; out.fillStyle = '#ffffff'
+      out.fillText('Profilraster 3:4', 24, z.grid.y + z.grid.h - 16)
+      out.fillText('Von Instagram verdeckt', 24, 60)
+    }
+  }
+  reelRef = (el) => {
+    this.reelEl = el
+    if (el) { el.dataset.key = ''; this.schedule() }
+  }
+  saveReel(type) {
+    const el = this.reelClean, it = this.art()
+    if (!el) return
+    el.toBlob((blob) => {
+      if (!blob) return
+      const u = URL.createObjectURL(blob), link = document.createElement('a')
+      link.href = u; link.download = 'reel-titelbild-' + String(it.slug || it.pre || 'bajour').toLowerCase().replace(/[^a-z0-9äöü]+/g, '-').slice(0, 60) + (type === 'png' ? '.png' : '.jpg'); document.body.appendChild(link); link.click(); link.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 2000)
+    }, type === 'png' ? 'image/png' : 'image/jpeg', 0.92)
   }
   /** Photos with `own` set for those uploaded by hand (object URLs), for fdtPhotoIndex. */
   ownPhotos(d) { return d.photos.map((p) => ({ portrait: p.portrait, own: p.own || /^blob:/.test(p.img) })) }
@@ -1316,13 +1414,114 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         {this.renderChannels(web)}
         {web ? this.renderWeb() : (
           <>
-            {this.renderStepBar(step, !!d)}
-            {step === 1 ? this.renderStep1() : step === 2 ? this.renderStep2() : step === 3 ? this.renderStep3() : this.renderStep4()}
-            {d ? this.renderNav(step) : null}
+            {this.renderToolSwitch('socialTool', [['carousel', 'Carousel'], ['reel', 'Reel-Titelbild 9:16']])}
+            {st.socialTool === 'reel' ? this.renderReelTool() : this.renderSocialSteps(step, d)}
           </>
         )}
       </div>
     )
+  }
+
+  renderSocialSteps(step, d): ReactNode {
+    return (
+      <>
+        {this.renderStepBar(step, !!d)}
+        {step === 1 ? this.renderStep1() : step === 2 ? this.renderStep2() : step === 3 ? this.renderStep3() : this.renderStep4()}
+        {d ? this.renderNav(step) : null}
+      </>
+    )
+  }
+
+  /** Pill buttons that switch between the tools of a channel (state[field]). */
+  renderToolSwitch(field, tools, onPick): ReactNode {
+    const st = this.state
+    return (
+      <div role="radiogroup" aria-label="Werkzeug" style={css('display: flex; flex-wrap: wrap; gap: 8px')}>
+        {tools.map(([id, name]) => {
+          const on = st[field] === id
+          return <button key={id} type="button" role="radio" aria-checked={on} className="btn" onClick={() => { this.setState({ [field]: id, editKey: null }); if (onPick) onPick(id) }} style={css(`min-height: 40px; padding: 0 16px; border-radius: 20px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : '#ffffff'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 700 14px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
+        })}
+      </div>
+    )
+  }
+
+  /** Reel cover, 9:16: title, roof line, picture, layout, Redzone, export. */
+  renderReelTool(): ReactNode {
+    const st = this.state, d = this.deck(), it = this.art()
+    if (!d) {
+      return this.columns(this.renderArticles(), (
+        <div style={css('display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.5; color: #3d3d3d; max-width: 640px')}>
+          <div style={css('font-size: 18px; font-weight: 900; color: #1a1a1a')}>{st.loadingArt >= 0 ? 'Artikel wird geladen …' : 'Titelbild für ein Reel'}</div>
+          <div>Wähle links einen Artikel oder starte einen leeren Post. Das Titelbild entsteht im Format 9:16 (1080 × 1920 px). Die Redzone zeigt, was Instagram mit Knöpfen und Text verdeckt und was im Profilraster (3:4) abgeschnitten wird. Titel und Logo bleiben automatisch im sicheren Bereich.</div>
+        </div>
+      ))
+    }
+    const v = this.vals(), j = this.reelPhotoIndex(d), layout = d.reelLayout || 'bild', photo = j >= 0 ? d.photos[j] : null
+    const choices = d.photos.map((p, k) => ({ p, k })).filter((x) => !x.p.portrait)
+    const onFile = (e) => {
+      const files = Array.prototype.slice.call(e.target.files || []).filter((fl) => /^image\//.test(fl.type))
+      if (!files.length) return
+      const u = URL.createObjectURL(files[0])
+      this.loadImg(u)
+      this.setDeck({ photos: d.photos.concat([{ img: u, credit: '', caption: files[0].name, full: true, use: false, own: true, regions: [] }]), reelPhoto: d.photos.length })
+      e.target.value = ''
+    }
+    const btn = (on) => css(`min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)
+    const field = "width: 100%; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 8px; font: 700 16px 'Roboto', sans-serif"
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Reel-Titelbild 9:16</div>
+        <label htmlFor="sc-reelpre" style={css('font-size: 14px; font-weight: 500')}>Dachzeile</label>
+        <input id="sc-reelpre" type="text" value={d.reelPre !== undefined ? d.reelPre : (it && it.pre) || ''} onChange={(e) => this.setDeck({ reelPre: e.target.value })} style={css(field + '; min-height: 40px')} />
+        <label htmlFor="sc-reeltext" style={css('font-size: 14px; font-weight: 500')}>Titel</label>
+        <textarea id="sc-reeltext" rows={3} value={d.reelText !== undefined ? d.reelText : d.cover} onChange={(e) => this.setDeck({ reelText: e.target.value })} style={css(field + '; resize: vertical')} />
+        <div style={css('font-size: 14px; font-weight: 500')}>Aufbau</div>
+        <div role="radiogroup" aria-label="Aufbau des Reel-Titelbilds" style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
+          {[['bild', 'Titel aufs Bild'], ['balken', 'Mit Balken']].map(([id, name]) => <button key={id} type="button" role="radio" aria-checked={layout === id} className="btn" onClick={() => this.setDeck({ reelLayout: id })} style={btn(layout === id)}>{name}</button>)}
+        </div>
+        <div style={css('font-size: 14px; font-weight: 500')}>Foto</div>
+        <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+          {choices.map(({ p, k }) => (
+            <button key={k} type="button" className="btn" onClick={() => this.setDeck({ reelPhoto: k })} aria-pressed={j === k} aria-label={'Foto ' + (k + 1)} style={css(`padding: 0; border-radius: 6px; overflow: hidden; cursor: pointer; border: 3px solid ${j === k ? '#FF0D63' : '#c9b2aa'}; background: #ffffff`)}>
+              <img src={p.img} alt="" style={css('display: block; width: 56px; height: 84px; object-fit: cover')} />
+            </button>
+          ))}
+          <button type="button" className="btn" onClick={() => this.setDeck({ reelPhoto: -1 })} aria-pressed={j === -1} style={css(`width: 62px; min-height: 90px; border-radius: 6px; cursor: pointer; border: 3px solid ${j === -1 ? '#FF0D63' : '#c9b2aa'}; background: #FDDDD2; color: #770A6A; font: 700 12px 'Roboto', sans-serif`)}>Ohne Foto</button>
+        </div>
+        <label className="btn" style={css("position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 8px; border: 2px dashed #770A6A; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>Foto hochladen (z. B. Standbild aus dem Reel)
+          <input type="file" accept="image/*" onChange={onFile} style={css('position: absolute; width: 1px; height: 1px; opacity: 0')} />
+        </label>
+        {photo ? (
+          <>
+            <label htmlFor="sc-reelcredit" style={css('font-size: 14px; font-weight: 500')}>Credit</label>
+            <input id="sc-reelcredit" type="text" value={photo.credit || ''} onChange={(e) => this.setPhoto(j, { credit: e.target.value })} placeholder="Name Fotograf*in" style={css("min-height: 40px; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 400 14px 'Roboto', sans-serif")} />
+            {st.canImages ? <button type="button" className="btn" onClick={() => this.detect(j)} disabled={st.detecting} style={css(BTN_OUTLINE)}>{st.detecting ? 'Claude sucht …' : 'Gesichter erkennen (fein gerastert)'}</button> : null}
+            <div role="status" style={css(STATUS)}>{st.detectStatus}</div>
+            {this.renderLookControls(v, true)}
+          </>
+        ) : null}
+        <button type="button" className="btn" onClick={() => this.setState({ logoOn: !st.logoOn })} aria-pressed={st.logoOn} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #1a1a1a; background: ${st.logoOn ? '#1a1a1a' : 'transparent'}; color: ${st.logoOn ? '#ffffff' : '#1a1a1a'}; font: 700 14px 'Roboto', sans-serif; cursor: pointer`)}>{st.logoOn ? '«b»-Logo eingeblendet ✓' : '«b»-Logo ausgeblendet'}</button>
+        <details style={css('border-top: 1px solid #e6c7bb; padding-top: 12px')}>
+          <summary style={css('cursor: pointer; font-size: 14px; font-weight: 700; color: #770A6A')}>Anderen Artikel wählen</summary>
+          <div style={css('padding-top: 10px')}>{this.renderArticles()}</div>
+        </details>
+      </>
+    )
+    const right = (
+      <div style={css('display: flex; flex-direction: column; gap: 12px; align-items: flex-start')}>
+        <canvas ref={this.reelRef} role="img" aria-label={'Reel-Titelbild: ' + (d.reelText !== undefined ? d.reelText : d.cover)} style={css('display: block; width: min(100%, 400px); aspect-ratio: 9 / 16; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)')} />
+        <label style={css('display: flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 500; cursor: pointer')}>
+          <input type="checkbox" checked={st.reelRed} onChange={(e) => this.setState({ reelRed: e.target.checked })} />
+          Redzone zeigen (nur Vorschau, nicht im Export)
+        </label>
+        <div style={css('display: flex; flex-wrap: wrap; gap: 8px; align-items: center')}>
+          <button type="button" className="btn" onClick={() => this.saveReel('jpg')} style={css(BTN_MAIN + '; padding: 0 18px')}>Als JPG laden</button>
+          <button type="button" className="btn" onClick={() => this.saveReel('png')} style={css(BTN_OUTLINE + '; padding: 0 14px')}>PNG</button>
+        </div>
+        <div style={css(HINT + '; max-width: 400px')}>1080 × 1920 px. Rot: verdeckt Instagram mit Profil, Text und Knöpfen. Gestrichelt: der Ausschnitt im Profilraster (3:4). Titel, Dachzeile und Logo stehen immer im freien Bereich.</div>
+      </div>
+    )
+    return this.columns(left, right)
   }
 
   /** The two channels: the carousel for social media, and the article's photos for the website. */
@@ -1338,7 +1537,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     }
     return (
       <div role="tablist" aria-label="Kanal" className="bjc-channels" style={css('display: flex; gap: 8px; border-bottom: 1px solid #e6d8d2')}>
-        {tab('social', 'Social', 'Carousel für Instagram')}
+        {tab('social', 'Social', 'Instagram: Carousel und Reels')}
         {tab('web', 'Web', 'Bilder für bajour.ch')}
       </div>
     )
@@ -1347,18 +1546,10 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   /** Web: two tools, the article's photos and the title image of a «Frage des Tages». */
   renderWeb(): ReactNode {
     const st = this.state, d = this.deck()
-    const pick = (id) => {
-      this.setState({ webTool: id })
-      if (id === 'fdt' && !(d && d.poll)) this.loadFdt()
-    }
+    const pick = (id) => { if (id === 'fdt' && !(d && d.poll)) this.loadFdt() }
     return (
       <>
-        <div role="radiogroup" aria-label="Werkzeug" style={css('display: flex; flex-wrap: wrap; gap: 8px')}>
-          {[['artikel', 'Fotos im Artikel'], ['fdt', 'Titelbild Frage des Tages']].map(([id, name]) => {
-            const on = st.webTool === id
-            return <button key={id} type="button" role="radio" aria-checked={on} className="btn" onClick={() => pick(id)} style={css(`min-height: 40px; padding: 0 16px; border-radius: 20px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : '#ffffff'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 700 14px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
-          })}
-        </div>
+        {this.renderToolSwitch('webTool', [['artikel', 'Fotos im Artikel'], ['fdt', 'Titelbild Frage des Tages']], pick)}
         {st.webTool === 'fdt' ? this.renderFdtTool() : this.renderWebArticle()}
       </>
     )

@@ -1,4 +1,4 @@
-import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead, textLayout, webFileName, webItems, fdtPhotoIndex, type WebItem } from './text'
+import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead, textLayout, webFileName, webItems, fdtPhotoIndex, reelZones, type WebItem } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -289,5 +289,21 @@ describe('fdtPhotoIndex', () => {
   it('else takes the last uploaded photo, never the finished title graphic', () => {
     expect(fdtPhotoIndex(photos, undefined)).toBe(3)
     expect(fdtPhotoIndex([{}, { portrait: true }], undefined)).toBe(-1)
+  })
+})
+
+describe('reelZones', () => {
+  const z = reelZones()
+  it('crops the profile grid to 3:4 in the middle', () => {
+    expect(z.grid).toEqual({ x: 0, y: 240, w: 1080, h: 1440 })
+  })
+  it('keeps the safe area out of every red zone and inside the grid crop', () => {
+    const s = z.safe
+    for (const r of z.red) {
+      const overlap = s.x < r.x + r.w && r.x < s.x + s.w && s.y < r.y + r.h && r.y < s.y + s.h
+      expect(overlap).toBe(false)
+    }
+    expect(s.y).toBeGreaterThanOrEqual(z.grid.y)
+    expect(s.y + s.h).toBeLessThanOrEqual(z.grid.y + z.grid.h)
   })
 })

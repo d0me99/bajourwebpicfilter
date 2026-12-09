@@ -107,6 +107,10 @@ the 3:2 title image of a «Frage des Tages» (1800 × 1200 px) in three layouts 
 on the rastered photo, «?» cut out of the photo, dotted «?» over it. It starts from a
 photo uploaded by hand (`fdtPhotoIndex` in `text.ts`), not from the article's title
 image, which is a finished graphic with the question already on it.
+«Social» likewise has «Carousel» and «Reel-Titelbild 9:16» (`renderReelTool`,
+`drawReel`, 1080 × 1920): title and roof line on the rastered photo or in a box, kept
+inside the area Instagram neither covers nor crops in the 3:4 profile grid
+(`reelZones` in `text.ts`); the «Redzone» overlay is preview only, never exported.
 Slides carry content from the article body (lead plus paragraph openings, a
 picker for any paragraph); articles whose sub-headings each have a picture are
 treated as listicles (`sections`, `listicle` in the article payload) and get one

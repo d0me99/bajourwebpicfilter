@@ -4798,8 +4798,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     const H2 = "margin: 0; font: 900 26px 'Roboto', sans-serif; color: #1a1a1a"
     const H3 = "margin: 0; font: 700 16px 'Roboto', sans-serif; color: #770A6A"
     const TXT = 'margin: 0; font-size: 15px; line-height: 1.5; color: #3d3d3d; max-width: 760px'
+    const anchor = (title) => 'pf-' + title.toLowerCase().replace(/[^a-z0-9äöü]+/g, '-')
     const section = (title, intro, body) => (
       <section
+        id={anchor(title)}
         style={css(
           'display: flex; flex-direction: column; gap: 16px; padding-top: 28px; border-top: 1px solid #e6d8d2'
         )}
@@ -4909,6 +4911,119 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
             </span>
           </div>
         </div>
+
+        {(() => {
+          // Status board: where to find what, what the tests showed, what is still to decide.
+          // Plain text, kept by hand: update it when a question is settled.
+          const go = (title, label) => (
+            <a
+              href={'#' + anchor(title)}
+              onClick={(e) => {
+                e.preventDefault()
+                const el = document.getElementById(anchor(title))
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }}
+              style={css('color: #770A6A; font-weight: 700')}
+            >
+              {label || title}
+            </a>
+          )
+          const box = (title, children) => (
+            <div
+              style={css(
+                'flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 8px; background: #FDDDD2; border-radius: 12px; padding: 18px 20px; box-sizing: border-box'
+              )}
+            >
+              <h3 style={css(H3 + '; font-size: 17px')}>{title}</h3>
+              {children}
+            </div>
+          )
+          const LI = 'margin: 0 0 6px; font-size: 14px; line-height: 1.45; color: #1a1a1a'
+          const list = (items) => (
+            <ul style={css('margin: 0; padding-left: 18px')}>
+              {items.map((x, i) => (
+                <li key={i} style={css(LI)}>
+                  {x}
+                </li>
+              ))}
+            </ul>
+          )
+          return (
+            <section
+              id="pf-uebersicht"
+              style={css(
+                'display: flex; flex-direction: column; gap: 16px; padding-top: 28px; border-top: 1px solid #e6d8d2'
+              )}
+            >
+              <h2 style={css(H2)}>Übersicht und offene Fragen</h2>
+              <nav
+                aria-label="Inhalt des Portfolios"
+                style={css('display: flex; flex-wrap: wrap; gap: 8px 18px')}
+              >
+                {[
+                  'Grundlagen',
+                  'Personen freistellen',
+                  'CI im Härtetest',
+                  'Freistellen im Härtetest',
+                  'Social',
+                  'Serien-Posts',
+                  'Sales',
+                  'Web'
+                ].map((t) => (
+                  <span key={t} style={css('font-size: 15px')}>
+                    {go(t)}
+                  </span>
+                ))}
+              </nav>
+              <div style={css('display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch')}>
+                {box(
+                  'Neu',
+                  list([
+                    <>
+                      {go('Serien-Posts')}: Abstimmungssonntag, Kulturtipp und «Bajour, was lauft?» im neuen
+                      Look statt in Adobe Express. Im Generator unter Social › Serien-Posts.
+                    </>,
+                    <>
+                      {go('Sales')}: dieselben Formate im Partner-Grün, mit «präsentiert von …» auf jeder
+                      Slide. Im Werkzeug unter «Absender».
+                    </>,
+                    <>
+                      {go('Personen freistellen')}: fünf Varianten. «Person fein» hat jetzt einen weichen
+                      Übergang: Der Raster wird vom Umriss nach aussen schrittweise gröber.
+                    </>,
+                    <>
+                      {go('CI im Härtetest')} und {go('Freistellen im Härtetest')}: echte bajour-Fotos, wo es
+                      trägt und wo es hakt.
+                    </>,
+                    <>Rasterfilm in echten Farben, Raster nach Einstellungsgrösse, Titel ohne Umrandung.</>
+                  ])
+                )}
+                {box(
+                  'Was der Härtetest zeigt',
+                  list([
+                    'Trägt: kräftige Farben, Muster, klare Silhouetten, Nahaufnahmen, Architektur.',
+                    'Das grobe Fenster landet bei Porträts oft auf dem Gesicht und verdeckt es.',
+                    'In «Rasterfilm (echte Farben)» kann ein Gesicht im Fenster doppelt erscheinen.',
+                    'Nachtbilder saufen ab, nur die Palette hält sie zusammen. Helle Bilder wirken blass.',
+                    'Grafiken mit Text im Bild werden unleserlich und sollten «Original behalten».',
+                    'Freistellen: stark bei Porträts und Personen vor unruhigem Grund. Unsicher bei Masken und Kostümen, Gruppen, Totalen, Nahaufnahmen, einzelnen Händen und Grafiken.'
+                  ])
+                )}
+                {box(
+                  'Zu entscheiden',
+                  list([
+                    'Grobes Fenster bei Porträts automatisch von Gesichtern fernhalten?',
+                    'Dunkle Bilder automatisch in der Palette zeigen?',
+                    'Freistellen: «Person fein» als Standard, sobald ein Mensch erkannt wird? Bei Gruppen, Totalen und Nahaufnahmen weglassen? Welche der fünf Varianten bleiben?',
+                    'Sales: eigene Formate (z. B. Event-Ankündigung, Jubiläum) oder reichen die drei Serien? Neben Grün eine zweite Farbe?',
+                    'Bauchbinde als .mogrt mit anpassbarem Text: Gibt es After Effects im Team?',
+                    'Soll das Portfolio auch ohne Login sichtbar sein?'
+                  ])
+                )}
+              </div>
+            </section>
+          )
+        })()}
 
         {section(
           'Grundlagen',

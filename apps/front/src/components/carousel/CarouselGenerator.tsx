@@ -79,7 +79,19 @@ import {
 import { zipStore } from '@/lib/carousel/zip'
 import { SCALE_WIDTH, edgeDensity, luminance, shotCellFactor } from '@/lib/carousel/scale'
 import { CUT_STYLES, edgeAlpha, haloDot } from '@/lib/carousel/cutout'
-import { CUT_CASES } from '@/lib/carousel/cutcases'
+import { CUT_CASES, LOOK_CASES } from '@/lib/carousel/cutcases'
+import {
+  SENDERS,
+  SERIES,
+  SERIES_H,
+  SERIES_W,
+  drawSeriesSlide,
+  newSeriesPost,
+  seriesCaption,
+  seriesFileName,
+  seriesPalette,
+  seriesSlides
+} from '@/lib/carousel/series'
 import { TR_COLORS, TR_KINDS, TR_ORDERS, drawTransition } from '@/lib/carousel/transitions'
 
 // ---------------------------------------------------------------------------------
@@ -382,6 +394,17 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       webStatus: '',
       webTool: 'artikel',
       socialTool: 'carousel',
+      // «Serien-Posts»: one post per series, kept while switching; sender and partner apply to all.
+      seriesKind: 'waslauft',
+      seriesPosts: {
+        abstimmung: newSeriesPost('abstimmung'),
+        kulturtipp: newSeriesPost('kulturtipp'),
+        waslauft: newSeriesPost('waslauft')
+      },
+      seriesSender: 'redaktion',
+      seriesPartner: '',
+      seriesPhotos: [],
+      seriesStatus: '',
       reelRed: true,
       ltName: '',
       ltRole: '',
@@ -448,7 +471,12 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     if (!this.props.portfolio) return
     const pd = this.deck()
     const all = [...(pd ? pd.photos : []), ...this.cutCases().map((c) => this.casePhoto(c))]
+    for (const c of this.lookCases()) this.loadImg(c.img)
     for (const ph of all) if (this.ready(this.imgs[ph.img])) this.ensureMask(ph)
+  }
+  /** The portfolio's look test cases; `pfLookCases` on the instance replaces them (for curating). */
+  lookCases() {
+    return this.pfLookCases || LOOK_CASES
   }
   /** The portfolio's cut-out test cases; `pfCases` on the instance replaces them (for curating). */
   cutCases() {
@@ -746,6 +774,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     this.raf = requestAnimationFrame(() => {
       this.raf = 0
       if (this.deck()) this.draw()
+      this.drawSeriesAll()
     })
   }
   art() {
@@ -2456,8 +2485,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         H,
         'weingart',
         regs,
-        regs.length ? 'ort' : 'aus',
-        false,
+        // `full`: the whole film as on a carousel cover (coarse windows, moiré band).
+        spec.full ? 'collage' : regs.length ? 'ort' : 'aus',
+        !!spec.full,
         'sim',
         { cell: lookCell(st.cell, spec.css), colorMode: look, cut: spec.cut }
       ),
@@ -3557,15 +3587,18 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
               ['carousel', 'Carousel'],
               ['reel', 'Reel-Titelbild 9:16'],
               ['bauchbinde', 'Bauchbinde (animiert)'],
-              ['blenden', 'Blenden & Glitches']
+              ['blenden', 'Blenden & Glitches'],
+              ['serien', 'Serien-Posts']
             ])}
-            {st.socialTool === 'reel'
-              ? this.renderReelTool()
-              : st.socialTool === 'bauchbinde'
-                ? this.renderLowerThirdTool()
-                : st.socialTool === 'blenden'
-                  ? this.renderTransitionTool()
-                  : this.renderSocialSteps(step, d)}
+            {st.socialTool === 'serien'
+              ? this.renderSeriesTool()
+              : st.socialTool === 'reel'
+                ? this.renderReelTool()
+                : st.socialTool === 'bauchbinde'
+                  ? this.renderLowerThirdTool()
+                  : st.socialTool === 'blenden'
+                    ? this.renderTransitionTool()
+                    : this.renderSocialSteps(step, d)}
           </>
         )}
       </div>
@@ -3616,6 +3649,528 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         })}
       </div>
     )
+  }
+
+  // --- Serien-Posts (lib/carousel/series.ts) -------------------------------------------
+  // Recurring graphic posts filled in by hand: voting Sunday, Kulturtipp, «Was lauft». They
+  // need no article; photos are uploaded here. «Sales» draws the same formats in the partner green.
+
+  /** The current series post with the sender applied. */
+  seriesPost() {
+    const st = this.state
+    return { ...st.seriesPosts[st.seriesKind], sender: st.seriesSender, partner: st.seriesPartner }
+  }
+  setSeries(patch) {
+    this.setState((s) => ({
+      seriesPosts: { ...s.seriesPosts, [s.seriesKind]: { ...s.seriesPosts[s.seriesKind], ...patch } }
+    }))
+  }
+  setSeriesItem(field, k, patch) {
+    const post = this.state.seriesPosts[this.state.seriesKind]
+    this.setSeries({ [field]: post[field].map((x, j) => (j === k ? { ...x, ...patch } : x)) })
+  }
+  /** Canvas ref for one series slide; `spec` = { post, photos, i, slide }. */
+  seriesRef(key, spec) {
+    this.seriesSpecs = this.seriesSpecs || {}
+    this.seriesRefs = this.seriesRefs || {}
+    this.seriesEls = this.seriesEls || {}
+    this.seriesSpecs[key] = spec
+    for (const ph of spec.photos) this.loadImg(ph.img)
+    if (!this.seriesRefs[key])
+      this.seriesRefs[key] = (el) => {
+        if (el) {
+          this.seriesEls[key] = el
+          el.dataset.key = ''
+          this.schedule()
+        } else delete this.seriesEls[key]
+      }
+    return this.seriesRefs[key]
+  }
+  drawSeriesAll() {
+    for (const k in this.seriesEls || {}) {
+      const el = this.seriesEls[k],
+        spec = this.seriesSpecs[k]
+      if (el && spec) this.drawSeriesEl(el, spec)
+    }
+  }
+  drawSeriesEl(el, spec, force) {
+    const st = this.state
+    const key = JSON.stringify([
+      spec.slide,
+      spec.post.sender,
+      spec.post.partner,
+      spec.photos.map((p) => [p.img, p.credit, !!this.ready(this.imgs[p.img])]),
+      st.cell,
+      st.autoCell,
+      st.cutout,
+      st.maskVer,
+      st.bright,
+      st.ink1,
+      st.ink2,
+      st.paper,
+      st.seed,
+      st.colorMode,
+      st.ocol,
+      st.oalpha,
+      st.winColor,
+      this.fontKey
+    ])
+    if (!force && el.dataset.key === key) return
+    el.dataset.key = key
+    el.width = SERIES_W
+    el.height = SERIES_H
+    const ctx = el.getContext('2d')
+    drawSeriesSlide(ctx, spec.slide, {
+      pal: seriesPalette(spec.post.sender, st.ink1, st.ink2, st.paper),
+      sender: spec.post.sender,
+      partner: spec.post.partner,
+      photo: (j, x, y, w, h) => {
+        const ph = spec.photos[j],
+          img = ph ? this.ready(this.imgs[ph.img]) : null
+        if (!img) return false
+        const fr = this.frame(img, true),
+          rect = this.cropRect(fr, 0.5, 0.42, 1, w / h)
+        ctx.putImageData(
+          this.rasterLayer(
+            { ...ph, full: true },
+            rect,
+            Math.round(w),
+            Math.round(h),
+            'weingart',
+            [],
+            // Full-bleed covers get the whole film (coarse windows, moiré band), pictures in a slide the screen.
+            'collage',
+            w >= SERIES_W,
+            'serie'
+          ),
+          Math.round(x),
+          Math.round(y)
+        )
+        return true
+      },
+      credit: (j) => (spec.photos[j] && spec.photos[j].credit ? creditText(spec.photos[j].credit) : '')
+    })
+  }
+  seriesUpload(e) {
+    this.takeUpload(e, (ph) => this.setState((s) => ({ seriesPhotos: s.seriesPhotos.concat([ph]) })))
+  }
+  async saveSeries(only) {
+    const post = this.seriesPost(),
+      photos = this.state.seriesPhotos,
+      slides = seriesSlides(post)
+    const pngOf = (slide) =>
+      new Promise((res, rej) => {
+        const cv = document.createElement('canvas')
+        this.drawSeriesEl(cv, { post, photos, slide }, true)
+        cv.toBlob(
+          (b) => (b ? b.arrayBuffer().then((a) => res(new Uint8Array(a))) : rej(new Error('png'))),
+          'image/png'
+        )
+      })
+    const download = (blob, name) => {
+      const u = URL.createObjectURL(blob),
+        link = document.createElement('a')
+      link.href = u
+      link.download = name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 4000)
+    }
+    try {
+      if (only != null) {
+        download(
+          new Blob([await pngOf(slides[only])], { type: 'image/png' }),
+          seriesFileName(post.kind, only)
+        )
+        return
+      }
+      const files = []
+      for (let i = 0; i < slides.length; i++)
+        files.push({ name: seriesFileName(post.kind, i), data: await pngOf(slides[i]) })
+      download(
+        new Blob([zipStore(files)], { type: 'application/zip' }),
+        post.kind + (post.sender === 'sales' ? '-sales' : '') + '.zip'
+      )
+      this.setState({ seriesStatus: slides.length + ' Slides als ZIP geladen.' })
+    } catch (err) {
+      this.setState({ seriesStatus: 'Export fehlgeschlagen. Bitte nochmals versuchen.' })
+    }
+  }
+
+  renderSeriesTool(): ReactNode {
+    const st = this.state,
+      post = this.seriesPost(),
+      raw = st.seriesPosts[st.seriesKind],
+      photos = st.seriesPhotos,
+      slides = seriesSlides(post)
+    const field =
+      "width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 400 16px 'Roboto', sans-serif; background: #ffffff"
+    const area = field + '; padding: 8px; min-height: 84px; resize: vertical; line-height: 1.4'
+    const LBL = 'font-size: 14px; font-weight: 500'
+    const btn = (on) =>
+      css(
+        `min-height: 40px; padding: 0 10px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`
+      )
+    const input = (id, label, value, onChange, placeholder, multi) => (
+      <>
+        <label htmlFor={id} style={css(LBL)}>
+          {label}
+        </label>
+        {multi ? (
+          <textarea
+            id={id}
+            value={value}
+            placeholder={placeholder}
+            onChange={(e) => onChange(e.target.value)}
+            style={css(area)}
+          />
+        ) : (
+          <input
+            id={id}
+            type="text"
+            value={value}
+            placeholder={placeholder}
+            onChange={(e) => onChange(e.target.value)}
+            style={css(field)}
+          />
+        )}
+      </>
+    )
+    const photoSelect = (id, label, value, onChange) => (
+      <>
+        <label htmlFor={id} style={css(LBL)}>
+          {label}
+        </label>
+        <select id={id} value={value} onChange={(e) => onChange(Number(e.target.value))} style={css(field)}>
+          <option value={-1}>Kein Foto</option>
+          {photos.map((p, j) => (
+            <option key={j} value={j}>
+              {'Foto ' + (j + 1) + ' · ' + String(p.caption || '').slice(0, 40)}
+            </option>
+          ))}
+        </select>
+      </>
+    )
+    const group = (children, key) => (
+      <div
+        key={key}
+        style={css(
+          'display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #e6c7bb; padding-top: 12px'
+        )}
+      >
+        {children}
+      </div>
+    )
+    const k = st.seriesKind
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Wiederkehrende Posts</div>
+        <div
+          role="radiogroup"
+          aria-label="Serie"
+          style={css('display: grid; grid-template-columns: 1fr; gap: 6px')}
+        >
+          {SERIES.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="radio"
+              aria-checked={k === x.id}
+              className="btn"
+              onClick={() => this.setState({ seriesKind: x.id })}
+              style={btn(k === x.id)}
+            >
+              {x.name}
+            </button>
+          ))}
+        </div>
+        <div style={css(HINT)}>{SERIES.find((x) => x.id === k).hint}</div>
+        <div style={css(LBL)}>Absender</div>
+        <div
+          role="radiogroup"
+          aria-label="Absender"
+          style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
+        >
+          {SENDERS.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="radio"
+              aria-checked={st.seriesSender === x.id}
+              className="btn"
+              onClick={() => this.setState({ seriesSender: x.id })}
+              style={btn(st.seriesSender === x.id)}
+            >
+              {x.name}
+            </button>
+          ))}
+        </div>
+        {st.seriesSender === 'sales'
+          ? input(
+              'se-partner',
+              'Präsentiert von',
+              st.seriesPartner,
+              (v) => this.setState({ seriesPartner: v }),
+              'Basel Tourismus'
+            )
+          : null}
+        {group(
+          <>
+            <div style={css(LBL)}>Fotos</div>
+            {photos.map((p, j) => (
+              <div key={j} style={css('display: flex; gap: 6px; align-items: center')}>
+                <span style={css('font-size: 13px; flex: 0 0 auto')}>{'Foto ' + (j + 1)}</span>
+                <input
+                  type="text"
+                  aria-label={'Credit Foto ' + (j + 1)}
+                  value={p.credit}
+                  placeholder="Credit, z. B. Name / Agentur"
+                  onChange={(e) =>
+                    this.setState((s) => ({
+                      seriesPhotos: s.seriesPhotos.map((q, i) =>
+                        i === j ? { ...q, credit: e.target.value } : q
+                      )
+                    }))
+                  }
+                  style={css(field + '; min-height: 34px; font-size: 14px')}
+                />
+              </div>
+            ))}
+            <label
+              className="btn"
+              style={css(
+                BTN_OUTLINE +
+                  '; position: relative; display: inline-flex; align-items: center; justify-content: center; border-style: dashed'
+              )}
+            >
+              Foto hochladen …
+              <input
+                type="file"
+                accept="image/*,.heic,.heif"
+                onChange={(e) => this.seriesUpload(e)}
+                style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
+              />
+            </label>
+            {st.uploadStatus ? <div style={css(HINT)}>{st.uploadStatus}</div> : null}
+          </>,
+          'fotos'
+        )}
+        {group(
+          <>
+            <div style={css(LBL + '; font-weight: 700')}>Titelbild</div>
+            {photoSelect('se-cover', 'Foto', raw.photo, (v) => this.setSeries({ photo: v }))}
+            {input(
+              'se-title',
+              k === 'abstimmung'
+                ? 'Titel'
+                : k === 'kulturtipp'
+                  ? 'Titel (leer: Name des Anlasses)'
+                  : 'Titel (optional)',
+              raw.title,
+              (v) => this.setSeries({ title: v }),
+              k === 'abstimmung' ? 'Die Resultate' : k === 'kulturtipp' ? '«FOR SAND»' : ''
+            )}
+            {input(
+              'se-sub',
+              'Zeile unter dem Label',
+              raw.sub,
+              (v) => this.setSeries({ sub: v }),
+              k === 'abstimmung' ? '29. November 2026' : 'dieses Wochenende in Basel'
+            )}
+          </>,
+          'titel'
+        )}
+        {k === 'abstimmung'
+          ? raw.votes.map((g, j) =>
+              group(
+                <>
+                  {input(
+                    'se-vh' + j,
+                    'Ebene ' + (j + 1),
+                    g.heading,
+                    (v) => this.setSeriesItem('votes', j, { heading: v }),
+                    'Basel-Stadt'
+                  )}
+                  {input(
+                    'se-vl' + j,
+                    'Vorlagen, eine pro Zeile mit Ja-Anteil in %',
+                    g.lines,
+                    (v) => this.setSeriesItem('votes', j, { lines: v }),
+                    '«Fairer Arbeitsmarkt» 38\n«Bezahlbares U-Abo» 55',
+                    true
+                  )}
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => this.setSeries({ votes: raw.votes.filter((_, i) => i !== j) })}
+                    style={css(BTN_OUTLINE + '; min-height: 34px')}
+                  >
+                    Ebene entfernen
+                  </button>
+                </>,
+                'v' + j
+              )
+            )
+          : raw.events.map((ev, j) =>
+              group(
+                <>
+                  <div style={css(LBL + '; font-weight: 700')}>
+                    {k === 'kulturtipp' ? 'Anlass' : 'Anlass ' + (j + 1)}
+                  </div>
+                  {input(
+                    'se-et' + j,
+                    'Name',
+                    ev.title,
+                    (v) => this.setSeriesItem('events', j, { title: v }),
+                    'Filmfestival Frauenstark'
+                  )}
+                  {k === 'waslauft'
+                    ? input(
+                        'se-ed' + j,
+                        'Tag',
+                        ev.day,
+                        (v) => this.setSeriesItem('events', j, { day: v }),
+                        'Freitag & Samstag'
+                      )
+                    : null}
+                  {input(
+                    'se-ex' + j,
+                    'Text',
+                    ev.text,
+                    (v) => this.setSeriesItem('events', j, { text: v }),
+                    'Zwei, drei Sätze zum Anlass',
+                    true
+                  )}
+                  {input(
+                    'se-ew' + j,
+                    'Wann?',
+                    ev.when,
+                    (v) => this.setSeriesItem('events', j, { when: v }),
+                    '27. November, 19 Uhr'
+                  )}
+                  {input(
+                    'se-eo' + j,
+                    'Wo?',
+                    ev.where,
+                    (v) => this.setSeriesItem('events', j, { where: v }),
+                    'Neues Kino Basel'
+                  )}
+                  {input(
+                    'se-ep' + j,
+                    'Wieviel?',
+                    ev.price,
+                    (v) => this.setSeriesItem('events', j, { price: v }),
+                    'Eintritt frei'
+                  )}
+                  {photoSelect('se-ef' + j, 'Foto', ev.photo, (v) =>
+                    this.setSeriesItem('events', j, { photo: v })
+                  )}
+                  {k === 'waslauft' ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => this.setSeries({ events: raw.events.filter((_, i) => i !== j) })}
+                      style={css(BTN_OUTLINE + '; min-height: 34px')}
+                    >
+                      Anlass entfernen
+                    </button>
+                  ) : null}
+                </>,
+                'e' + j
+              )
+            )}
+        {k !== 'kulturtipp' ? (
+          <button
+            type="button"
+            className="btn"
+            onClick={() =>
+              k === 'abstimmung'
+                ? this.setSeries({ votes: raw.votes.concat([{ heading: '', lines: '' }]) })
+                : this.setSeries({
+                    events: raw.events.concat([
+                      { title: '', text: '', when: '', where: '', price: '', day: '', photo: -1 }
+                    ])
+                  })
+            }
+            style={css(BTN_OUTLINE)}
+          >
+            {k === 'abstimmung' ? '+ Ebene' : '+ Anlass'}
+          </button>
+        ) : null}
+        {group(
+          input(
+            'se-cta',
+            'Frage auf der letzten Slide (leer: keine)',
+            raw.cta,
+            (v) => this.setSeries({ cta: v }),
+            ''
+          ),
+          'cta'
+        )}
+      </>
+    )
+    const caption = seriesCaption(post)
+    const right = (
+      <>
+        <div style={css('display: flex; flex-wrap: wrap; gap: 16px')}>
+          {slides.map((sl, i) => (
+            <figure
+              key={i}
+              style={css('margin: 0; display: flex; flex-direction: column; gap: 6px; width: 260px')}
+            >
+              <canvas
+                ref={this.seriesRef('tool-' + i, { post, photos, slide: sl })}
+                role="img"
+                aria-label={'Slide ' + (i + 1) + ' von ' + slides.length}
+                style={css(
+                  'display: block; width: 260px; aspect-ratio: 4 / 5; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)'
+                )}
+              />
+              <button
+                type="button"
+                className="btn"
+                onClick={() => this.saveSeries(i)}
+                style={css(BTN_OUTLINE + '; min-height: 34px')}
+              >
+                {'Slide ' + (i + 1) + ' als PNG'}
+              </button>
+            </figure>
+          ))}
+        </div>
+        <div style={css('display: flex; gap: 12px; align-items: center; flex-wrap: wrap')}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => this.saveSeries()}
+            style={css(BTN_MAIN + '; padding: 0 18px')}
+          >
+            Alle Slides (ZIP)
+          </button>
+          <div role="status" style={css(STATUS)}>
+            {st.seriesStatus}
+          </div>
+        </div>
+        <label htmlFor="se-caption" style={css(LBL)}>
+          Caption
+        </label>
+        <textarea
+          id="se-caption"
+          readOnly
+          value={caption}
+          style={css(area + '; min-height: 160px; max-width: 640px')}
+        />
+        <button
+          type="button"
+          className="btn"
+          onClick={() => navigator.clipboard && navigator.clipboard.writeText(caption)}
+          style={css(BTN_OUTLINE + '; align-self: flex-start; padding: 0 14px')}
+        >
+          Caption kopieren
+        </button>
+      </>
+    )
+    return this.columns(left, right)
   }
 
   /** Reel cover, 9:16: title, roof line, picture, layout, Redzone, export. */
@@ -4453,6 +5008,70 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
           ) : null
         )}
 
+        {this.lookCases().length
+          ? section(
+              'CI im Härtetest',
+              'Echte Fotos aus bajour-Artikeln in den drei Bildfarben des Looks: Farbraster (Standard), Rasterfilm in echten Farben und Rasterfilm in der Palette. Wo der Look trägt und wo er an Grenzen kommt.',
+              [
+                ['gut', 'Trägt'],
+                ['unklar', 'Hier wird es schwierig']
+              ].map(([v, label]) => {
+                const cases = this.lookCases().filter((c) => c.verdict === v && this.imgs[c.img] !== false)
+                if (!cases.length) return null
+                return (
+                  <div key={v} style={css('display: flex; flex-direction: column; gap: 14px')}>
+                    <h3 style={css(H3 + '; font-size: 18px')}>{label}</h3>
+                    {row(
+                      cases.map((c) => {
+                        const ph = this.casePhoto(c)
+                        const pic = (look, name) =>
+                          cv(
+                            this.simRef('pf-look-' + look + '-' + c.img, {
+                              photo: ph,
+                              css: 170,
+                              aspect: 4 / 5,
+                              look,
+                              cut: 'aus',
+                              full: true
+                            }),
+                            '4 / 5',
+                            '170px',
+                            name + ': ' + c.title
+                          )
+                        return (
+                          <figure
+                            key={c.img}
+                            style={css(
+                              'margin: 0; display: flex; flex-direction: column; gap: 8px; width: 534px; max-width: 100%'
+                            )}
+                          >
+                            <div style={css('display: flex; gap: 12px')}>
+                              {pic('farbraster', 'Farbraster')}
+                              {pic('film', 'Rasterfilm echt')}
+                              {pic('palette', 'Rasterfilm Palette')}
+                            </div>
+                            <figcaption style={css('display: flex; flex-direction: column; gap: 4px')}>
+                              <span style={css(H3)}>{c.title}</span>
+                              <span style={css(HINT)}>{c.note}</span>
+                              <a
+                                href={'https://bajour.ch/a/' + c.slug}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={css(HINT + '; color: #770A6A')}
+                              >
+                                Zum Artikel
+                              </a>
+                            </figcaption>
+                          </figure>
+                        )
+                      })
+                    )}
+                  </div>
+                )
+              })
+            )
+          : null}
+
         {this.cutCases().length
           ? section(
               'Freistellen im Härtetest',
@@ -4595,6 +5214,100 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
             )}
           </>
         )}
+
+        {d && n
+          ? (() => {
+              // Example posts with placeholder content and the example article's photos.
+              const ph = d.photos
+              const ev = (title, day, photo, text) => ({
+                title,
+                day,
+                photo,
+                text,
+                when: 'Samstag, 18 bis 20 Uhr',
+                where: 'Ort, Adresse',
+                price: 'Eintritt frei'
+              })
+              const posts = {
+                abstimmung: {
+                  ...newSeriesPost('abstimmung'),
+                  sub: 'Beispielwerte',
+                  photo: jWide,
+                  votes: [
+                    { heading: 'Basel-Stadt', lines: '«Vorlage A» 38\n«Vorlage B» 55\n«Vorlage C» 61' },
+                    { heading: 'Schweiz', lines: '«Vorlage D» 45\n«Vorlage E» 70' }
+                  ]
+                },
+                kulturtipp: {
+                  ...newSeriesPost('kulturtipp'),
+                  title: '«Name des Anlasses»',
+                  sub: 'Heute',
+                  photo: j1,
+                  events: [
+                    ev(
+                      'Ausstellung im Kunstraum',
+                      '',
+                      j0,
+                      'Zwei, drei Sätze zum Anlass: was es zu sehen gibt, für wen es sich lohnt und was man nicht verpassen sollte.'
+                    )
+                  ]
+                },
+                waslauft: {
+                  ...newSeriesPost('waslauft'),
+                  photo: j0,
+                  events: [
+                    ev('Konzert im Münster', 'Freitag', j1, 'Ein Satz, warum man hingehen sollte.'),
+                    ev('Filmfestival', 'Ganzes Wochenende', jWide, 'Ein Satz, warum man hingehen sollte.'),
+                    ev('Weihnachtsmarkt', 'Samstag', -1, 'Ein Anlass ohne Foto: der Text bekommt mehr Platz.')
+                  ]
+                }
+              }
+              const strip = (key, post, count) =>
+                row(
+                  seriesSlides(post)
+                    .slice(0, count)
+                    .map((sl, i) =>
+                      item(
+                        i === 0 ? 'Titel' : sl.type === 'cta' ? 'Schluss' : 'Slide ' + (i + 1),
+                        '',
+                        cv(
+                          this.seriesRef('pf-' + key + '-' + i, { post, photos: ph, slide: sl }),
+                          '4 / 5',
+                          '220px',
+                          'Serien-Post ' + key + ', Slide ' + (i + 1)
+                        ),
+                        '220px'
+                      )
+                    )
+                )
+              const sales = {
+                ...posts.kulturtipp,
+                sender: 'sales',
+                partner: 'Name der Partnerin',
+                title: 'Ein neues Zuhause für Basel-Fans',
+                sub: 'Eröffnung am Samstag'
+              }
+              return (
+                <>
+                  {section(
+                    'Serien-Posts',
+                    'Wiederkehrende Grafik-Posts, bisher in Adobe Express: Abstimmungssonntag, Kulturtipp und «Bajour, was lauft?». Im Generator unter Social › Serien-Posts, Inhalte von Hand, Fotos zum Hochladen. Texte hier sind Platzhalter.',
+                    SERIES.map((x) => (
+                      <div key={x.id} style={css('display: flex; flex-direction: column; gap: 12px')}>
+                        <h3 style={css(H3 + '; font-size: 18px')}>{x.name}</h3>
+                        {strip(x.id, { ...posts[x.id], sender: 'redaktion', partner: '' }, 5)}
+                      </div>
+                    ))
+                  )}
+                  {section(
+                    'Sales',
+                    'Partner-Posts des Sales-Teams: dieselben Formate und derselbe Raster, aber im Partner-Grün statt in Aubergine und Pink, mit «präsentiert von …» auf jeder Slide. So ist bezahlter Inhalt auf einen Blick vom redaktionellen zu unterscheiden.',
+                    strip('sales', sales, 3)
+                  )}
+                </>
+              )
+            })()
+          : null}
 
         {section(
           'Web',

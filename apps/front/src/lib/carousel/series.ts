@@ -1,0 +1,579 @@
+// Recurring graphic posts («Serien») in the Rasterfilm look: the voting Sunday results, the
+// weekly «Kulturtipp» and the Friday «Bajour, was lauft?». Filled in by hand (nothing comes
+// from an article), drawn at 1080 × 1350 and exported as PNGs. The same formats serve the
+// sales team: «Sales» swaps the colours for the partner green and adds «präsentiert von …».
+
+import { drawLines, drawLogo, fitText } from './engine'
+
+export const SERIES_W = 1080
+export const SERIES_H = 1350
+
+export const SERIES = [
+  {
+    id: 'abstimmung',
+    name: 'Abstimmungssonntag',
+    hint: 'Resultate als Ja/Nein-Balken, eine Slide pro Ebene'
+  },
+  { id: 'kulturtipp', name: 'Kulturtipp', hint: 'Ein Anlass: Titelbild, Details, Frage an die Community' },
+  {
+    id: 'waslauft',
+    name: '«Bajour, was lauft?»',
+    hint: 'Freitag: die Anlässe des Wochenendes, einer pro Slide'
+  }
+] as const
+export type SeriesKind = (typeof SERIES)[number]['id']
+
+export const SENDERS = [
+  { id: 'redaktion', name: 'Redaktion' },
+  { id: 'sales', name: 'Sales (Partner)' }
+] as const
+export type Sender = (typeof SENDERS)[number]['id']
+
+/** The partner green of the sales posts (measured on their Instagram posts) and its companions. */
+export const SALES_COLORS = { accent: '#A8EEA6', dark: '#1A1A1A', bg: '#ECFBEA' }
+
+export const SERIES_LABELS: Record<SeriesKind, string> = {
+  abstimmung: 'Abstimmungssonntag',
+  kulturtipp: 'Kulturtipp',
+  waslauft: '«Bajour, was lauft?»'
+}
+
+export interface SeriesEvent {
+  title: string
+  text: string
+  when: string
+  where: string
+  price: string
+  /** «Freitag», «Ganzes Wochenende» … (Was lauft only). */
+  day: string
+  /** Index into the post's photos, -1 for none. */
+  photo: number
+}
+
+export interface VoteGroup {
+  heading: string
+  /** One vote per line: «Fairer Arbeitsmarkt 38» (the number is the yes share in percent). */
+  lines: string
+}
+
+export interface SeriesPost {
+  kind: SeriesKind
+  sender: Sender
+  partner: string
+  /** Cover: title (Kulturtipp: the event's name is used when empty) and a line below it. */
+  title: string
+  sub: string
+  /** Cover photo, -1 for none. */
+  photo: number
+  votes: VoteGroup[]
+  events: SeriesEvent[]
+  /** Question on the last slide; empty leaves the slide out. */
+  cta: string
+}
+
+export interface Vote {
+  title: string
+  yes: number
+  no: number
+}
+
+/** Yes and no shares, rounded and clamped so they always add up to 100. */
+export function votePair(yes: number): { yes: number; no: number } {
+  const y = Math.max(0, Math.min(100, Math.round(Number.isFinite(yes) ? yes : 0)))
+  return { yes: y, no: 100 - y }
+}
+
+/**
+ * Reads «Vorlage 38», «Vorlage: 38 %», «Vorlage; 38,4» … one per line. A line without a number
+ * is skipped. The title keeps its quotation marks if typed; trailing colons go.
+ */
+export function parseVotes(lines: string): Vote[] {
+  const out: Vote[] = []
+  for (const raw of String(lines || '').split(/\n/)) {
+    const m = raw.trim().match(/^(.*?)[\s:;,-]*(\d{1,3}(?:[.,]\d+)?)\s*%?\s*$/)
+    if (!m) continue
+    const title = (m[1] ?? '').trim().replace(/[\s:;,-]+$/, '')
+    if (!title) continue
+    out.push({ title, ...votePair(parseFloat((m[2] ?? '0').replace(',', '.'))) })
+  }
+  return out
+}
+
+/** «Wann? …», «Wo? …», «Wieviel? …» for the lines that are filled in. */
+export function eventInfo(ev: Pick<SeriesEvent, 'when' | 'where' | 'price'>): [string, string][] {
+  const rows: [string, string][] = [
+    ['Wann?', ev.when],
+    ['Wo?', ev.where],
+    ['Wieviel?', ev.price]
+  ]
+  return rows.map(([k, v]) => [k, String(v || '').trim()] as [string, string]).filter(([, v]) => v)
+}
+
+export type SeriesSlide =
+  | { type: 'cover'; label: string; title: string; sub: string; list: string[]; photo: number }
+  | { type: 'vote'; heading: string; votes: Vote[] }
+  | { type: 'event'; event: SeriesEvent }
+  | { type: 'cta'; text: string }
+
+/** The slides of a post, in order. Empty events and vote groups are left out. */
+export function seriesSlides(post: SeriesPost): SeriesSlide[] {
+  const label = SERIES_LABELS[post.kind]
+  const events = post.events.filter((e) => e.title.trim())
+  const out: SeriesSlide[] = []
+  if (post.kind === 'abstimmung') {
+    out.push({
+      type: 'cover',
+      label,
+      title: post.title.trim(),
+      sub: post.sub.trim(),
+      list: [],
+      photo: post.photo
+    })
+    for (const g of post.votes) {
+      const votes = parseVotes(g.lines)
+      if (votes.length) out.push({ type: 'vote', heading: g.heading.trim(), votes })
+    }
+  } else if (post.kind === 'kulturtipp') {
+    const ev = events[0]
+    out.push({
+      type: 'cover',
+      label,
+      title: post.title.trim() || (ev ? ev.title.trim() : ''),
+      sub: post.sub.trim(),
+      list: [],
+      photo: post.photo
+    })
+    if (ev) out.push({ type: 'event', event: ev })
+  } else {
+    out.push({
+      type: 'cover',
+      label,
+      title: post.title.trim(),
+      sub: post.sub.trim(),
+      list: events.map((e) => e.title.trim()),
+      photo: post.photo
+    })
+    for (const ev of events) out.push({ type: 'event', event: ev })
+  }
+  if (post.cta.trim()) out.push({ type: 'cta', text: post.cta.trim() })
+  return out
+}
+
+/** Instagram caption: the content in words, the hashtags of the series, the partner for sales. */
+export function seriesCaption(post: SeriesPost): string {
+  const events = post.events.filter((e) => e.title.trim())
+  const parts: string[] = []
+  if (post.kind === 'abstimmung') {
+    parts.push(post.title.trim() || 'Das sind die Resultate vom Abstimmungssonntag.')
+    for (const g of post.votes) {
+      const votes = parseVotes(g.lines)
+      if (!votes.length) continue
+      parts.push(
+        [g.heading.trim(), ...votes.map((v) => `${v.title}: ${v.yes} % Ja, ${v.no} % Nein`)]
+          .filter(Boolean)
+          .join('\n')
+      )
+    }
+    parts.push('#abstimmungen #basel #bajour')
+  } else if (post.kind === 'kulturtipp') {
+    const ev = events[0]
+    if (ev) {
+      parts.push([ev.title.trim(), ev.text.trim()].filter(Boolean).join(': '))
+      const info = eventInfo(ev)
+        .map(([k, v]) => `${k} ${v}`)
+        .join('\n')
+      if (info) parts.push(info)
+    }
+    parts.push('#kulturtipp #agendabasel #bajour')
+  } else {
+    parts.push(post.sub.trim() || 'Das läuft dieses Wochenende in Basel:')
+    if (events.length)
+      parts.push(events.map((e) => `– ${e.title.trim()}${e.day ? ` (${e.day.trim()})` : ''}`).join('\n'))
+    parts.push('Was hast du für Pläne? Lass es uns wissen.')
+    parts.push('#baslerwochenende #basel #bajour')
+  }
+  if (post.sender === 'sales' && post.partner.trim())
+    parts.push(`In Zusammenarbeit mit ${post.partner.trim()}.`)
+  return parts.filter(Boolean).join('\n\n')
+}
+
+/** File name of one slide: «kulturtipp-01.png». */
+export function seriesFileName(kind: SeriesKind, index: number): string {
+  return `${kind}-${String(index + 1).padStart(2, '0')}.png`
+}
+
+/** A fresh post of a series, with examples that show what goes where. */
+export function newSeriesPost(kind: SeriesKind, sender: Sender = 'redaktion'): SeriesPost {
+  const ev = (title: string, day: string): SeriesEvent => ({
+    title,
+    text: '',
+    when: '',
+    where: '',
+    price: '',
+    day,
+    photo: -1
+  })
+  return {
+    kind,
+    sender,
+    partner: '',
+    title: kind === 'abstimmung' ? 'Die Resultate' : '',
+    sub: kind === 'waslauft' ? 'dieses Wochenende in Basel' : kind === 'abstimmung' ? '' : '',
+    photo: -1,
+    votes:
+      kind === 'abstimmung'
+        ? [
+            { heading: 'Basel-Stadt', lines: '' },
+            { heading: 'Schweiz', lines: '' }
+          ]
+        : [],
+    events:
+      kind === 'kulturtipp'
+        ? [ev('', '')]
+        : kind === 'waslauft'
+          ? [ev('', 'Freitag'), ev('', 'Samstag')]
+          : [],
+    cta:
+      kind === 'abstimmung'
+        ? 'Hast du so abgestimmt? Schreib es in die Kommentare!'
+        : kind === 'kulturtipp'
+          ? "Und wo zieht es dich heute hin? Schreib's in die Kommentare!"
+          : 'Was hast du für Pläne? Lass es uns wissen!'
+  }
+}
+
+// --- Drawing -----------------------------------------------------------------------------
+
+export interface SeriesPalette {
+  /** Slide background. */
+  bg: string
+  /** Type and solid bars. */
+  dark: string
+  /** Label boxes and dots. */
+  accent: string
+  /** Text on the accent colour. */
+  onAccent: string
+  /** Text on the dark colour. */
+  onDark: string
+}
+
+/** Colours for a sender: the redaction uses the bajour inks, sales the partner green. */
+export function seriesPalette(sender: Sender, ink1: string, ink2: string, paper: string): SeriesPalette {
+  if (sender === 'sales')
+    return {
+      bg: SALES_COLORS.bg,
+      dark: SALES_COLORS.dark,
+      accent: SALES_COLORS.accent,
+      onAccent: SALES_COLORS.dark,
+      onDark: '#FFFFFF'
+    }
+  return { bg: paper, dark: ink1, accent: ink2, onAccent: '#FFFFFF', onDark: '#FFFFFF' }
+}
+
+export interface SeriesDraw {
+  pal: SeriesPalette
+  sender: Sender
+  partner: string
+  /** Paints photo `index` rastered into the rectangle; false when there is none. */
+  photo: (index: number, x: number, y: number, w: number, h: number) => boolean
+  /** Credit line of photo `index` («Bild: …»), empty when unknown. */
+  credit: (index: number) => string
+}
+
+type Ctx = CanvasRenderingContext2D
+
+/** Text on a box, one box per line (the bajour «Balken»). Returns the height used. */
+function boxLines(
+  ctx: Ctx,
+  lines: string[],
+  x: number,
+  y: number,
+  size: number,
+  weight: string,
+  bg: string,
+  fg: string,
+  lh = 1.18
+): number {
+  ctx.font = `${weight} ${size}px Roboto, sans-serif`
+  ctx.textBaseline = 'middle'
+  const h = Math.round(size * lh),
+    padX = Math.round(size * 0.28)
+  lines.forEach((t, i) => {
+    const w = ctx.measureText(t).width
+    ctx.fillStyle = bg
+    ctx.fillRect(x, y + i * h, w + padX * 2, h)
+    ctx.fillStyle = fg
+    ctx.fillText(t, x + padX, y + i * h + h / 2 + size * 0.04)
+  })
+  ctx.textBaseline = 'alphabetic'
+  return lines.length * h
+}
+
+/** The raster motif: dots on a grid that grow along x from `r0` to `r1` (0 … 1 of a cell). */
+export function dotField(
+  ctx: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+  cell: number,
+  r0: number,
+  r1: number
+) {
+  ctx.fillStyle = color
+  const cols = Math.max(1, Math.floor(w / cell)),
+    rows = Math.max(1, Math.floor(h / cell))
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < cols; i++) {
+      const t = cols > 1 ? i / (cols - 1) : 1
+      const r = (cell / 2) * (r0 + (r1 - r0) * t)
+      if (r < 0.6) continue
+      ctx.beginPath()
+      ctx.arc(x + (i + 0.5) * cell, y + (j + 0.5) * cell, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+}
+
+/** Dots that grow from nothing at the top of the area to full size at its bottom. */
+function dotRows(ctx: Ctx, x: number, y: number, w: number, h: number, color: string, cell: number) {
+  ctx.fillStyle = color
+  const cols = Math.floor(w / cell),
+    rows = Math.max(1, Math.floor(h / cell))
+  for (let j = 0; j < rows; j++) {
+    const r = (cell / 2) * (0.05 + 0.85 * (rows > 1 ? j / (rows - 1) : 1))
+    if (r < 0.6) continue
+    for (let i = 0; i < cols; i++) {
+      ctx.beginPath()
+      ctx.arc(x + (i + 0.5) * cell, y + (j + 0.5) * cell, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+}
+
+function wrapFit(
+  ctx: Ctx,
+  text: string,
+  weight: string,
+  maxW: number,
+  maxH: number,
+  max: number,
+  min: number,
+  lh: number
+) {
+  return fitText(ctx, text, weight, maxW, maxH, max, min, lh) as { size: number; lines: string[] }
+}
+
+function logo(ctx: Ctx, x: number, y: number, s: number) {
+  drawLogo(ctx, x, y, s, '#000000', '#FFFFFF')
+}
+
+function presented(ctx: Ctx, d: SeriesDraw, W: number, H: number) {
+  if (d.sender !== 'sales' || !d.partner.trim()) return
+  const t = `präsentiert von ${d.partner.trim()}`
+  ctx.font = '700 30px Roboto, sans-serif'
+  const w = ctx.measureText(t).width + 40
+  ctx.fillStyle = d.pal.accent
+  ctx.fillRect((W - w) / 2, H - 92, w, 50)
+  ctx.fillStyle = d.pal.onAccent
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'center'
+  ctx.fillText(t, W / 2, H - 66)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+}
+
+function creditTag(ctx: Ctx, text: string, x: number, y: number) {
+  if (!text) return
+  ctx.font = '500 20px Roboto, sans-serif'
+  const w = ctx.measureText(text).width + 16
+  ctx.fillStyle = 'rgba(0,0,0,0.75)'
+  ctx.fillRect(x, y - 30, w, 30)
+  ctx.fillStyle = '#FFFFFF'
+  ctx.fillText(text, x + 8, y - 9)
+}
+
+/** Draws one slide of a series post at W × H (1080 × 1350). */
+export function drawSeriesSlide(ctx: Ctx, s: SeriesSlide, d: SeriesDraw, W = SERIES_W, H = SERIES_H) {
+  const P = d.pal,
+    pad = 64
+  ctx.clearRect(0, 0, W, H)
+  ctx.fillStyle = P.bg
+  ctx.fillRect(0, 0, W, H)
+  if (s.type === 'cover') {
+    const has = s.photo >= 0 && d.photo(s.photo, 0, 0, W, H)
+    if (!has) {
+      ctx.fillStyle = P.dark
+      ctx.fillRect(0, 0, W, H)
+      dotField(ctx, 0, H * 0.45, W, H * 0.55, P.accent, 36, 0.15, 1.05)
+    }
+    logo(ctx, pad, pad, 120)
+    let y = 300
+    ctx.font = '900 76px Roboto, sans-serif'
+    y += boxLines(ctx, [s.label], pad - 12, y, 76, '900', P.accent, P.onAccent) + 6
+    if (s.sub) y += boxLines(ctx, [s.sub], pad - 12, y, 42, '700', P.dark, P.onDark) + 30
+    else y += 30
+    if (s.title) {
+      const f = wrapFit(ctx, s.title, '900', W - pad * 2 - 40, s.list.length ? 260 : 420, 104, 48, 1.14)
+      y += boxLines(ctx, f.lines, pad - 12, y, f.size, '900', P.bg, P.dark, 1.14) + 30
+    }
+    if (s.list.length) {
+      const size = s.list.length > 4 ? 40 : 48,
+        lh = Math.round(size * 1.5),
+        boxH = s.list.length * lh + 40
+      const top = Math.min(y, H - 150 - boxH)
+      ctx.fillStyle = P.bg
+      ctx.fillRect(pad - 12, top, W - pad * 2 + 24, boxH)
+      ctx.font = `700 ${size}px Roboto, sans-serif`
+      s.list.slice(0, 7).forEach((t, i) => {
+        const cy = top + 20 + i * lh + lh / 2
+        ctx.fillStyle = P.accent === '#FFFFFF' ? P.dark : P.accent
+        ctx.beginPath()
+        ctx.arc(pad + 16, cy, size * 0.22, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = P.dark
+        ctx.textBaseline = 'middle'
+        let line = t
+        while (ctx.measureText(line).width > W - pad * 2 - 70 && line.length > 4) line = line.slice(0, -2)
+        ctx.fillText(line === t ? t : line.trimEnd() + ' …', pad + 50, cy)
+        ctx.textBaseline = 'alphabetic'
+      })
+    }
+    if (has) creditTag(ctx, d.credit(s.photo), 0, H)
+    presented(ctx, d, W, H)
+    return
+  }
+  if (s.type === 'event') {
+    const ev = s.event
+    logo(ctx, W - pad - 96, pad - 10, 96)
+    let y = pad
+    if (ev.day.trim()) y += boxLines(ctx, [ev.day.trim()], pad - 12, y, 54, '900', P.accent, P.onAccent) + 28
+    else y += 110
+    const ph = ev.photo >= 0
+    const phH = ph ? 520 : 0
+    if (ph && d.photo(ev.photo, pad, y, W - pad * 2, phH)) {
+      creditTag(ctx, d.credit(ev.photo), pad, y + phH)
+      y += phH + 36
+    } else if (ph) y += 0
+    const info = eventInfo(ev),
+      infoH = info.length ? info.length * 52 + 40 : 0,
+      foot = d.sender === 'sales' && d.partner.trim() ? 110 : 40,
+      limit = H - foot - infoH - 40
+    ctx.fillStyle = P.dark
+    const ft = wrapFit(
+      ctx,
+      ev.title,
+      '900',
+      W - pad * 2,
+      Math.min(260, (limit - y) * 0.45),
+      ph ? 84 : 104,
+      44,
+      1.1
+    )
+    drawLines(ctx, ft, pad, y + ft.size, 1.1)
+    y += ft.lines.length * ft.size * 1.1 + 26
+    if (ev.text.trim()) {
+      ctx.fillStyle = P.dark
+      const fx = wrapFit(ctx, ev.text, '500', W - pad * 2, limit - y, ph ? 40 : 48, 26, 1.32)
+      drawLines(ctx, fx, pad, y + fx.size, 1.32)
+      y += fx.lines.length * fx.size * 1.32 + 10
+    }
+    if (info.length) {
+      const top = Math.round(y + 24)
+      ctx.fillStyle = P.dark
+      ctx.fillRect(pad - 12, top, W - pad * 2 + 24, infoH)
+      info.forEach(([k, v], i) => {
+        const by = top + 20 + i * 52 + 38
+        ctx.fillStyle = P.onDark
+        ctx.font = '700 34px Roboto, sans-serif'
+        ctx.fillText(k, pad + 8, by)
+        const kw = ctx.measureText(k + ' ').width
+        ctx.font = '400 34px Roboto, sans-serif'
+        let line = v
+        while (ctx.measureText(line).width > W - pad * 2 - kw - 30 && line.length > 4)
+          line = line.slice(0, -2)
+        ctx.fillText(line === v ? v : line.trimEnd() + ' …', pad + 8 + kw, by)
+      })
+      y = top + infoH
+    }
+    // The space left below fills with the raster motif, its dots growing towards the bottom edge.
+    const rest = Math.min(420, H - y - 40)
+    if (rest > 120) dotRows(ctx, 0, H - rest, W, rest, P.accent, 30)
+    presented(ctx, d, W, H)
+    return
+  }
+  if (s.type === 'vote') {
+    dotRows(ctx, 0, H - 260, W, 260, P.accent, 30)
+    logo(ctx, W - pad - 96, pad - 10, 96)
+    ctx.fillStyle = P.dark
+    const fh = wrapFit(ctx, s.heading || 'Resultate', '900', W - pad * 2 - 120, 190, 80, 48, 1.08)
+    drawLines(ctx, fh, pad, pad + fh.size, 1.08)
+    let y = pad + fh.lines.length * fh.size * 1.08 + 40
+    // Legend: yes is solid, no is the dot screen of the same colour.
+    const legend = (x: number, label: string, solid: boolean) => {
+      if (solid) {
+        ctx.fillStyle = P.dark
+        ctx.fillRect(x, y, 44, 44)
+      } else {
+        ctx.strokeStyle = P.dark
+        ctx.lineWidth = 2
+        ctx.strokeRect(x + 1, y + 1, 42, 42)
+        dotField(ctx, x, y, 44, 44, P.dark, 11, 0.7, 0.7)
+      }
+      ctx.fillStyle = P.dark
+      ctx.font = '700 36px Roboto, sans-serif'
+      ctx.fillText(label, x + 60, y + 34)
+    }
+    legend(pad, 'Ja', true)
+    legend(pad + 180, 'Nein', false)
+    y += 100
+    const n = Math.min(6, s.votes.length),
+      room = H - 300 - y,
+      step = Math.min(210, room / Math.max(1, n)),
+      barH = Math.min(96, step * 0.48),
+      bw = W - pad * 2
+    s.votes.slice(0, n).forEach((v) => {
+      ctx.fillStyle = P.dark
+      const ft = wrapFit(ctx, v.title, '700', bw, step - barH - 14, 46, 26, 1.15)
+      drawLines(ctx, ft, pad, y + ft.size, 1.15)
+      const by = y + ft.lines.length * ft.size * 1.15 + 12,
+        yw = Math.round((bw * v.yes) / 100)
+      ctx.fillStyle = P.dark
+      ctx.fillRect(pad, by, yw, barH)
+      ctx.strokeStyle = P.dark
+      ctx.lineWidth = 2
+      ctx.strokeRect(pad + 1, by + 1, bw - 2, barH - 2)
+      dotField(ctx, pad + yw, by, bw - yw, barH, P.dark, 14, 0.75, 0.75)
+      const win = v.yes > 50 ? 'ja' : v.no > 50 ? 'nein' : ''
+      ctx.textBaseline = 'middle'
+      ctx.font = `${win === 'ja' ? 900 : 500} ${Math.round(barH * 0.5)}px Roboto, sans-serif`
+      if (yw > 120) {
+        ctx.fillStyle = P.onDark
+        ctx.fillText(`${v.yes} %`, pad + 18, by + barH / 2)
+      }
+      ctx.font = `${win === 'nein' ? 900 : 500} ${Math.round(barH * 0.5)}px Roboto, sans-serif`
+      const nt = `${v.no} %`,
+        nw = ctx.measureText(nt).width
+      if (bw - yw > nw + 50) {
+        ctx.fillStyle = P.bg
+        ctx.fillRect(pad + bw - nw - 30, by + barH * 0.18, nw + 20, barH * 0.64)
+        ctx.fillStyle = P.dark
+        ctx.fillText(nt, pad + bw - nw - 20, by + barH / 2)
+      }
+      ctx.textBaseline = 'alphabetic'
+      y += step
+    })
+    presented(ctx, d, W, H)
+    return
+  }
+  // cta
+  ctx.fillStyle = P.dark
+  ctx.fillRect(0, 0, W, H)
+  dotField(ctx, 0, 0, W, H * 0.35, P.accent, 40, 0.9, 0.05)
+  dotField(ctx, 0, H * 0.7, W, H * 0.3, P.accent, 40, 0.05, 0.9)
+  const f = wrapFit(ctx, s.text, '900', W - pad * 2 - 40, H * 0.32, 92, 44, 1.14)
+  const top = (H - f.lines.length * Math.round(f.size * 1.14)) / 2
+  boxLines(ctx, f.lines, pad - 12, top, f.size, '900', P.bg, P.dark, 1.14)
+  logo(ctx, (W - 120) / 2, H - (d.sender === 'sales' && d.partner.trim() ? 250 : 200), 120)
+  presented(ctx, d, W, H)
+}

@@ -148,10 +148,18 @@ the same cell grid at full frame (9:16 or 16:9) — «Punktblende» (covers, cut
 uncovers), «Raster-Maske» (black/white luma matte for Premiere's Track Matte Key) and
 «Raster-Glitch» (dot and pixel bands, a new pattern per frame from `cellHash`, so every
 export is identical); also exported as PNG sequences.
+«Social» → «Serien-Posts» (`renderSeriesTool`, `lib/carousel/series.ts`): the recurring graphic
+posts that were made in Adobe Express — «Abstimmungssonntag» (yes/no bars, votes typed one per line,
+`parseVotes`), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by
+hand with uploaded photos, 1080 × 1350, PNG or ZIP, with a caption (`seriesCaption`). «Absender: Sales»
+draws the same formats in the partner green (`SALES_COLORS`, measured on the sales team's posts) with
+«präsentiert von …» on every slide.
 A third channel, «Portfolio» (`renderPortfolio`), shows the look in every application for
 everyone signed in: palette, type, one photo in each «Bildfarbe», carousel slides, reel
 cover, all lower-third variants and transitions (animated, `loopRef`), web photo, FdT title
-image, teaser and link preview. «Freistellen im Härtetest» shows curated bajour.ch photos where the person cut-out works or
+image, teaser and link preview. «CI im Härtetest» (`LOOK_CASES`) shows curated bajour.ch photos in the three «Bildfarben», where the
+look holds and where it struggles; «Serien-Posts» and «Sales» show the recurring formats.
+«Freistellen im Härtetest» shows curated bajour.ch photos where the person cut-out works or
 is still unclear (`CUT_CASES` in `lib/carousel/cutcases.ts`, normal look beside «Person fein»).
 It is a second instance of the generator
 (`<CarouselGenerator portfolio />`) with default settings and its own example article

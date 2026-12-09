@@ -26,6 +26,7 @@ import {
   findSalient,
   fitText,
   hexRgb,
+  renderColorLook,
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
@@ -89,6 +90,19 @@ const SECTION_HEAD = "font-size: 13px; font-weight: 700; text-transform: upperca
 const BTN_MAIN = "min-height: 44px; border-radius: 8px; border: 2px solid #770A6A; background: #770A6A; color: #ffffff; font: 700 15px 'Roboto', sans-serif; cursor: pointer"
 const BTN_MAIN_SM = "min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: #770A6A; color: #ffffff; font: 700 14px 'Roboto', sans-serif; cursor: pointer"
 const BTN_OUTLINE = "min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer"
+// Picture colour: the palette film (Basler Rasterfilm) or a screen that keeps the photo's own colours.
+const COLOR_MODES = [
+  { id: 'palette', name: 'Rasterfilm (Palette)' },
+  { id: 'farbraster', name: 'Farbraster' },
+  { id: 'overlay', name: 'Foto + Overlay' }
+]
+const OVERLAYS = [
+  { name: 'Pink', c: '#FF0D63' },
+  { name: 'Aubergine', c: '#770A6A' },
+  { name: 'Schwarz', c: '#1A1A1A' },
+  { name: 'Weiss', c: '#FFFFFF' },
+  { name: 'Pfirsich', c: '#FDDDD2' }
+]
 const HINT = 'font-size: 12px; line-height: 1.4; color: #3d3d3d'
 const STATUS = 'font-size: 13px; line-height: 1.4; color: #3d3d3d'
 
@@ -193,6 +207,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       sel: -1, arts: [], decks: [], listStatus: 'Artikel werden geladen …', loadingArt: -1, listMode: 'artikel', fdtStatus: '', fdtLoaded: false,
       format: '45', single: false, cell: 6, bright: 0, seed: 1,
       ink1: '#770A6A', ink2: '#FF0D63', paper: '#FDDDD2',
+      colorMode: 'palette', ocol: '#FF0D63', oalpha: 70, winColor: 'same',
       canSample: false, canImages: false, generating: false, detecting: false, quoting: false, quoteStatus: '',
       link: '', linkStatus: '', editKey: null, logoOn: true, logoPos: 'tr', logoColor: 'schwarz', logoWhere: 'alle',
       genStatus: '', detectStatus: '', saveStatus: '', copied: false
@@ -457,7 +472,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const st = this.state
     o = o || {}
     const cell = o.cell != null ? o.cell : st.cell, bright = o.bright != null ? o.bright : st.bright, rseed = st.seed + (o.seedOff || 0)
-    const cacheKey = key + '|' + photo.img + '|' + JSON.stringify([rect, W, H, look, regions, mode, band, cell, bright, o.coarse, o.zoom, st.ink1, st.ink2, st.paper, rseed])
+    const cacheKey = key + '|' + photo.img + '|' + JSON.stringify([rect, W, H, look, regions, mode, band, cell, bright, o.coarse, o.zoom, st.ink1, st.ink2, st.paper, rseed, st.colorMode, st.ocol, st.oalpha, st.winColor])
     if (this.layerCache[cacheKey]) return this.layerCache[cacheKey]
     const img = this.imgs[photo.img], fr = this.frame(img, photo.full)
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H
@@ -475,7 +490,23 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     if (o.zoom) ex.zoom = o.zoom
     let seed = 0
     for (let i = 0; i < photo.img.length; i++) seed = (seed * 31 + photo.img.charCodeAt(i)) % 9973
-    const res = renderLook(look, data, bc.getImageData(0, 0, W, H), W, H, s, 1, pal, { x: 0.5, y: 0.45 }, rseed * 31 + seed, ex)
+    let res
+    if ((look === 'weingart' || look === 'duotone') && st.colorMode !== 'palette') {
+      // Colour screen: dot colours come from the photo; the window shows a coarser screen.
+      const coarse = o.coarse || 3.5
+      const cw = Math.max(1, Math.round(W / (s * coarse))), ch = Math.max(1, Math.round(H / (s * coarse)))
+      const small2 = document.createElement('canvas'); small2.width = cw; small2.height = ch
+      small2.getContext('2d').drawImage(cv, 0, 0, cw, ch)
+      const big2 = document.createElement('canvas'); big2.width = W; big2.height = H
+      const bc2 = big2.getContext('2d', { willReadFrequently: true }); bc2.imageSmoothingQuality = 'high'; bc2.drawImage(small2, 0, 0, W, H)
+      const cex = {
+        base: st.colorMode, regions, mode: look === 'duotone' ? 'aus' : mode, winColor: st.winColor, coarse, zoom: o.zoom, ocol: hexRgb(st.ocol), alpha: st.oalpha / 100,
+        follow: 'schatten', gap: 0.3, paper: [255, 255, 255], sat: 0.1, bright: (bright / 100) * 0.6
+      }
+      res = renderColorLook(data, bc.getImageData(0, 0, W, H), bc2.getImageData(0, 0, W, H), W, H, s, rseed * 31 + seed, cex)
+    } else {
+      res = renderLook(look, data, bc.getImageData(0, 0, W, H), W, H, s, 1, pal, { x: 0.5, y: 0.45 }, rseed * 31 + seed, ex)
+    }
     if (Object.keys(this.layerCache).length > 80) this.layerCache = {}
     this.layerCache[cacheKey] = res
     return res
@@ -497,7 +528,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   drawSlide(el, slide, idx, total) {
     const st = this.state, art = this.art(), photo = slide.photoObj, img = photo ? this.ready(this.imgs[photo.img]) : null
     const f = this.fmt(), W = f.w, H = f.h
-    const key = JSON.stringify([slide.tstyle, st.logoOn, st.logoPos, st.logoColor, st.logoWhere, st.sel, slide.kind, slide.text, slide.head, slide.author, slide.stance, slide.fact, slide.answers, slide.frage, slide.region, slide.spec, slide.photo, photo, !!img, idx, total, f.id, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, art.pre, this.fontKey])
+    const key = JSON.stringify([slide.tstyle, st.logoOn, st.logoPos, st.logoColor, st.logoWhere, st.sel, slide.kind, slide.text, slide.head, slide.author, slide.stance, slide.fact, slide.answers, slide.frage, slide.region, slide.spec, slide.photo, photo, !!img, idx, total, f.id, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, st.colorMode, st.ocol, st.oalpha, st.winColor, art.pre, this.fontKey])
     if (el.dataset.key === key) return
     el.dataset.key = key
     el.width = W; el.height = H
@@ -1162,6 +1193,45 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           <div style={css('display: flex; flex-direction: column; gap: 4px')}>
             <div style={css('display: flex; justify-content: space-between; font-size: 14px; font-weight: 500')}><label htmlFor="sc-bright">Helligkeit</label><span>{(st.bright > 0 ? '+' : '') + st.bright}</span></div>
             <input id="sc-bright" type="range" min="-50" max="50" step="1" value={st.bright} onChange={(e) => this.setState({ bright: Number(e.target.value) })} />
+          </div>
+          <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+            <div style={css('font-size: 14px; font-weight: 500')}>Bildfarbe</div>
+            <div role="radiogroup" aria-label="Bildfarbe" style={css('display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px')}>
+              {COLOR_MODES.map((m) => {
+                const on = st.colorMode === m.id
+                return <button key={m.id} type="button" role="radio" aria-checked={on} className="btn" onClick={() => this.setState({ colorMode: m.id })} style={css(`min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)}>{m.name}</button>
+              })}
+            </div>
+            {st.colorMode !== 'palette' ? (
+              <div style={css('display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #FDDDD2')}>
+                <div style={css(HINT)}>{st.colorMode === 'farbraster' ? 'Das Foto wird ganz aus Punkten in seinen eigenen Farben aufgebaut.' : 'Das Foto bleibt, darüber liegt ein Punktraster in der Overlay-Farbe.'} Bei Gesichtern und Motiven wird im Fenster gröber gerastert.</div>
+                <div style={css('font-size: 13px; font-weight: 500')}>Overlay-Farbe</div>
+                <div style={css('display: flex; flex-wrap: wrap; gap: 6px; align-items: center')}>
+                  {OVERLAYS.map((oc) => {
+                    const on = st.ocol.toUpperCase() === oc.c
+                    return <button key={oc.c} type="button" className="btn" onClick={() => this.setState({ ocol: oc.c })} aria-pressed={on} aria-label={'Overlay ' + oc.name} title={oc.name} style={css(`width: 38px; height: 38px; padding: 0; border-radius: 8px; cursor: pointer; border: 3px solid ${on ? '#FF0D63' : '#c9b2aa'}; background: ${oc.c}`)} />
+                  })}
+                  <label className="btn" style={css("position: relative; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px; border-radius: 8px; border: 2px solid #770A6A; background: #ffffff; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>
+                    <span style={css(`width: 16px; height: 16px; border-radius: 4px; border: 1px solid #c9b2aa; background: ${st.ocol}`)} />
+                    Eigene
+                    <input type="color" value={st.ocol} onChange={(e) => this.setState({ ocol: e.target.value })} aria-label="Eigene Overlay-Farbe" style={css('position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer')} />
+                  </label>
+                </div>
+                {st.colorMode === 'overlay' ? (
+                  <div style={css('display: flex; flex-direction: column; gap: 4px')}>
+                    <div style={css('display: flex; justify-content: space-between; font-size: 13px; font-weight: 500')}><label htmlFor="sc-oalpha">Deckkraft des Overlays</label><span>{st.oalpha} %</span></div>
+                    <input id="sc-oalpha" type="range" min="10" max="100" step="1" value={st.oalpha} onChange={(e) => this.setState({ oalpha: Number(e.target.value) })} />
+                  </div>
+                ) : null}
+                <div style={css('font-size: 13px; font-weight: 500')}>Farbe im Fenster</div>
+                <div role="radiogroup" aria-label="Farbe im Fenster" style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
+                  {[['same', 'Gleiche Farben, gröber'], ['overlay', 'Overlay-Farbe']].map(([id, name]) => {
+                    const on = st.winColor === id
+                    return <button key={id} type="button" role="radio" aria-checked={on} className="btn" onClick={() => this.setState({ winColor: id })} style={css(`min-height: 38px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : '#ffffff'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
+                  })}
+                </div>
+              </div>
+            ) : null}
           </div>
           <div style={css('display: flex; flex-direction: column; gap: 6px')}>
             <div style={css('font-size: 14px; font-weight: 500')}>Farben: {v.comboName}</div>

@@ -538,6 +538,158 @@ function renderLook(id, src, blur, w, h, s, strength, pal, focus, vary, ex) {
 
 
 
+// Dot size parameter for dotCov that covers the fraction 'area' of a cell: a round dot covers about
+// pi/2 * d of the cell until neighbours touch (d = 0.5), then the corners fill up to d = 1.
+function dotForArea(area) {
+  return area < 0.785 ? area / 1.5708 : 0.5 + ((area - 0.785) / 0.215) * 0.5;
+}
+
+// One channel of a colour halftone: dots of colour D on gaps of colour G, where D is chosen so that
+// the mix over a cell (dot area 'area') averages back to the photo's colour T.
+function chMix(T, G, area, cov) {
+  // Keep the gap within the range from which a dot colour of 0..255 can still reach T.
+  if (area < 0.999) {
+    var gHi = T / (1 - area), gLo = (T - 255 * area) / (1 - area);
+    G = G > gHi ? gHi : G < gLo ? gLo : G;
+  }
+  var D = area > 0.001 ? (T - G * (1 - area)) / area : T;
+  D = D < 0 ? 0 : D > 255 ? 255 : D;
+  return G + (D - G) * cov;
+}
+
+// V3 looks: the photo keeps its colours.
+// ex.base 'farbraster': dots in the photo's own colours on paper (gap tinted by ex.gap).
+// ex.base 'overlay': the photo stays, a dot screen in ex.ocol lies on top (opacity ex.alpha).
+// A window (ex.mode lupe | ort | collage | aus) shows the picture with a coarser screen,
+// either in the same colours (ex.winColor 'same') or in the overlay colour ('overlay').
+function renderColorLook(src, blurS, blurC, w, h, s, vary, ex) {
+  var vOn = vary != null;
+  var rv = function (k) { return vOn ? hash2(vary | 0, k, 977) : 0.5; };
+  var dA = vOn ? (rv(1) - 0.5) * 0.8 : 0;
+  if (vOn) s *= 0.82 + rv(2) * 0.36;
+  var a = src.data, b = blurS.data, bc = blurC.data, minWH = Math.min(w, h);
+  // Auto levels on the fine blur, as in V2, plus the brightness slider.
+  var hist = new Uint32Array(256), cnt = 0;
+  for (var q = 0; q < b.length; q += 16) { hist[Math.round(0.2126 * b[q] + 0.7152 * b[q + 1] + 0.0722 * b[q + 2])]++; cnt++; }
+  var acc = 0, lo = 0, hi = 255;
+  for (q = 0; q < 256; q++) { acc += hist[q]; if (acc >= cnt * 0.01) { lo = q; break; } }
+  acc = 0;
+  for (q = 255; q >= 0; q--) { acc += hist[q]; if (acc >= cnt * 0.01) { hi = q; break; } }
+  if (hi - lo < 40) { lo = Math.max(0, lo - 20); hi = Math.min(255, hi + 20); }
+  var lvA = 255 / (hi - lo), lvB = lo / 255;
+  if (ex.bright) lvB -= ex.bright / lvA;
+  var lumOf = function (arr, j) { return clamp01(((0.2126 * arr[j] + 0.7152 * arr[j + 1] + 0.0722 * arr[j + 2]) / 255 - lvB) * lvA); };
+  var PA = ex.paper, OC = ex.ocol, gapT = ex.gap, satF = 1 + ex.sat, bOff = ex.bright * 120, alpha = ex.alpha;
+  var T = [0, 0, 0];
+  // Photo colour at byte offset j, with saturation and brightness applied.
+  var tone = function (arr, j) {
+    var r = arr[j], g = arr[j + 1], bl = arr[j + 2], gr = 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+    T[0] = Math.max(0, Math.min(255, gr + (r - gr) * satF + bOff));
+    T[1] = Math.max(0, Math.min(255, gr + (g - gr) * satF + bOff));
+    T[2] = Math.max(0, Math.min(255, gr + (bl - gr) * satF + bOff));
+  };
+  var c45 = Math.cos(0.7854 + dA), s45 = Math.sin(0.7854 + dA);
+  var coarse = s * (ex.coarse || 4.5);
+  // Windows, as in the Basler Rasterfilm of V2: each maps a destination rectangle to a source rectangle.
+  var WIN = [], MARK = null, markW = Math.max(1.5, minWH * 0.006);
+  var gcx = w / 12, gcy = h / 8;
+  var snapX = function (v) { return Math.round(v / gcx) * gcx; }, snapY = function (v) { return Math.round(v / gcy) * gcy; };
+  var regs = ex.regions || [], mode = ex.mode || 'ort';
+  if (mode !== 'aus') {
+    if (regs.length && mode === 'ort') {
+      for (var rq = 0; rq < Math.min(3, regs.length); rq++) {
+        var rg = regs[rq];
+        var ox0 = snapX((rg.x - rg.w * 0.12) * w), oy0 = snapY((rg.y - rg.h * 0.12) * h);
+        var ox1 = Math.max(ox0 + gcx, snapX((rg.x + rg.w * 1.12) * w)), oy1 = Math.max(oy0 + gcy, snapY((rg.y + rg.h * 1.12) * h));
+        WIN.push({ x0: ox0, y0: oy0, x1: ox1, y1: oy1, sx0: ox0, sy0: oy0, z: 1 });
+      }
+    } else if (regs.length && mode === 'lupe') {
+      var rg0 = regs[0], zz = ex.zoom || 2.2;
+      var rcx = (rg0.x + rg0.w / 2) * w, rcy = (rg0.y + rg0.h / 2) * h;
+      var dW = Math.max(gcx * 3, Math.min(gcx * 6, Math.round(rg0.w * w * zz / gcx) * gcx));
+      var zE = dW / Math.max(1, rg0.w * w);
+      var dH = Math.max(gcy * 3, Math.min(gcy * 7, Math.round(rg0.h * h * zE / gcy) * gcy));
+      var lx0 = 0, ly0 = 0, best = Infinity;
+      for (var cx0 = 0; cx0 + dW <= w + 1; cx0 += gcx) for (var cy0 = 0; cy0 + dH <= h + 1; cy0 += gcy) {
+        var cost = 0;
+        for (var rr = 0; rr < regs.length; rr++) {
+          var R0 = regs[rr], ax0 = (R0.x - R0.w * 0.1) * w, ay0 = (R0.y - R0.h * 0.1) * h, ax1 = (R0.x + R0.w * 1.1) * w, ay1 = (R0.y + R0.h * 1.1) * h;
+          var ovx = Math.max(0, Math.min(ax1, cx0 + dW) - Math.max(ax0, cx0)), ovy = Math.max(0, Math.min(ay1, cy0 + dH) - Math.max(ay0, cy0));
+          cost += (ovx * ovy) / Math.max(1, (ax1 - ax0) * (ay1 - ay0)) * 100;
+        }
+        var ddx = (cx0 + dW / 2 - rcx) / w, ddy = (cy0 + dH / 2 - rcy) / h;
+        cost += Math.sqrt(ddx * ddx + ddy * ddy) * 3 + (vOn ? hash2(cx0 | 0, cy0 | 0, (vary | 0) + 5) * 1.5 : 0);
+        if (cost < best) { best = cost; lx0 = cx0; ly0 = cy0; }
+      }
+      var lsx = rcx - dW / (2 * zE), lsy = rcy - dH / (2 * zE);
+      WIN.push({ x0: lx0, y0: ly0, x1: lx0 + dW, y1: ly0 + dH, sx0: lsx, sy0: lsy, z: zE });
+      MARK = { x0: lsx, y0: lsy, x1: lsx + dW / zE, y1: lsy + dH / zE };
+    } else {
+      var wx0 = (vOn ? (rv(12) < 0.5 ? 0.5 + rv(13) * 0.08 : 0.02 + rv(13) * 0.08) : 0.5) * w, wx1 = wx0 + (vOn ? 0.36 + rv(14) * 0.1 : 0.44) * w;
+      var wy0 = (vOn ? 0.04 + rv(15) * 0.3 : 0.08) * h, wy1 = wy0 + (vOn ? 0.45 + rv(16) * 0.2 : 0.62) * h;
+      var wsx = Math.round((vOn ? (rv(17) - 0.5) * 0.5 : -0.22) * w), wsy = Math.round((vOn ? (rv(18) - 0.5) * 0.3 : 0.08) * h);
+      WIN.push({ x0: wx0, y0: wy0, x1: wx1, y1: wy1, sx0: wx0 + wsx, sy0: wy0 + wsy, z: 1 });
+    }
+  }
+  var same = ex.winColor !== 'overlay';
+  var out = new ImageData(w, h), o = out.data;
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      var i = (y * w + x) * 4, r, g, bl, cov, area;
+      var lum = lumOf(b, i), dark = clamp01((1 - lum) * 1.1 - 0.05);
+      if (ex.base === 'overlay') {
+        tone(a, i);
+        var fol = ex.follow === 'licht' ? clamp01(lum * 1.05 - 0.05) : ex.follow === 'gleich' ? 0.3 : dark;
+        cov = alpha * dotCov(x, y, c45, s45, s, clamp01(fol * 0.9));
+        r = T[0] + (OC[0] - T[0]) * cov; g = T[1] + (OC[1] - T[1]) * cov; bl = T[2] + (OC[2] - T[2]) * cov;
+      } else {
+        tone(b, i);
+        area = 0.18 + 0.72 * dark;
+        cov = dotCov(x, y, c45, s45, s, dotForArea(area));
+        r = chMix(T[0], PA[0] + (T[0] - PA[0]) * gapT, area, cov);
+        g = chMix(T[1], PA[1] + (T[1] - PA[1]) * gapT, area, cov);
+        bl = chMix(T[2], PA[2] + (T[2] - PA[2]) * gapT, area, cov);
+      }
+      var win = null;
+      for (var wq = 0; wq < WIN.length; wq++) {
+        var W0 = WIN[wq];
+        if (x >= W0.x0 && x < W0.x1 && y >= W0.y0 && y < W0.y1) { win = W0; break; }
+      }
+      if (win) {
+        var sxw = Math.min(w - 1, Math.max(0, Math.round(win.sx0 + (x - win.x0) / win.z)));
+        var syw = Math.min(h - 1, Math.max(0, Math.round(win.sy0 + (y - win.y0) / win.z)));
+        var j = (syw * w + sxw) * 4, arr = win.z > 1.2 ? b : bc;
+        var dk = clamp01((1 - lumOf(arr, j)) * 1.1 - 0.05);
+        tone(arr, j);
+        if (same) {
+          // Coarser screen, straight (0°) against the fine 45° screen, in the photo's own colours.
+          var gw2 = Math.max(gapT, 0.15);
+          area = 0.18 + 0.72 * dk;
+          cov = dotCov(x, y, 1, 0, coarse, dotForArea(area));
+          r = chMix(T[0], PA[0] + (T[0] - PA[0]) * gw2, area, cov);
+          g = chMix(T[1], PA[1] + (T[1] - PA[1]) * gw2, area, cov);
+          bl = chMix(T[2], PA[2] + (T[2] - PA[2]) * gw2, area, cov);
+        } else {
+          // Coarse dots in the overlay colour over a paled copy of the picture.
+          var pr = T[0] + (PA[0] - T[0]) * 0.5, pg = T[1] + (PA[1] - T[1]) * 0.5, pb = T[2] + (PA[2] - T[2]) * 0.5;
+          cov = dotCov(x, y, 1, 0, coarse, clamp01(dk * 1.1));
+          r = pr + (OC[0] - pr) * cov; g = pg + (OC[1] - pg) * cov; bl = pb + (OC[2] - pb) * cov;
+        }
+        if (win.z > 1.2) {
+          var fd = Math.min(x - win.x0, win.x1 - 1 - x, y - win.y0, win.y1 - 1 - y);
+          if (fd < markW) { r = OC[0]; g = OC[1]; bl = OC[2]; }
+        }
+      } else if (MARK) {
+        var inO = x >= MARK.x0 - markW && x < MARK.x1 + markW && y >= MARK.y0 - markW && y < MARK.y1 + markW;
+        var inI = x >= MARK.x0 && x < MARK.x1 && y >= MARK.y0 && y < MARK.y1;
+        if (inO && !inI) { r = OC[0]; g = OC[1]; bl = OC[2]; }
+      }
+      o[i] = r; o[i + 1] = g; o[i + 2] = bl; o[i + 3] = 255;
+    }
+  }
+  return out;
+}
+
 var FORMATS = [{ id: '45', name: 'Hochformat 4:5', w: 1080, h: 1350 }, { id: '11', name: 'Quadrat 1:1', w: 1080, h: 1080 }];
 
 // Text helpers for canvas.
@@ -599,4 +751,4 @@ var TEXT_COLORS = [
 ];
 var BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
-export { LOOKS, COMBOS, FORMATS, LOGO_COLORS, LOGO_POS, LOGO_WHERE, TEXT_COLORS, BLANK, hexRgb, clamp01, findSalient, renderLook, renderLookPal, wrapLines, fitText, drawLines, pill, drawLogo }
+export { LOOKS, COMBOS, FORMATS, LOGO_COLORS, LOGO_POS, LOGO_WHERE, TEXT_COLORS, BLANK, hexRgb, clamp01, findSalient, renderLook, renderLookPal, renderColorLook, chMix, wrapLines, fitText, drawLines, pill, drawLogo }

@@ -90,6 +90,11 @@ picks a bajour.ch article (latest 30, or by link); the backend reads text, photo
 credits and quote blocks from WePublish; Claude writes slide texts and caption,
 finds verbatim quotes and marks faces/details in photos; the browser rasters the
 photos, renders 1080 px slides on canvas, offers a slide editor and PNG export.
+«Bildfarbe» in the design section switches the raster from the palette film to
+a screen that keeps the photo's colours: «Farbraster» (dots in the photo's own
+colours) or «Foto + Overlay» (dot screen in a chosen colour over the photo); the
+window over faces/details is then a coarser screen in the same colours or in the
+overlay colour (`renderColorLook` in `engine.ts`, tested in `engine.test.ts`).
 Slides carry content from the article body (lead plus paragraph openings, a
 picker for any paragraph); articles whose sub-headings each have a picture are
 treated as listicles (`sections`, `listicle` in the article payload) and get one

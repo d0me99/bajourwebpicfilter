@@ -1,4 +1,4 @@
-import { altText, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
+import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -218,5 +218,28 @@ describe('interview details', () => {
     expect(speakerPhotos(['Jo Vergeat', 'Sandro Bernasconi'], caps)).toEqual({ 'Jo Vergeat': 1, 'Sandro Bernasconi': 2 })
     expect(speakerPhotos(['Jo Vergeat', 'Sandro Bernasconi'], caps.slice(0, 1))).toEqual({ 'Jo Vergeat': 0, 'Sandro Bernasconi': 0 })
     expect(speakerPhotos(['Max Muster'], caps)).toEqual({ 'Max Muster': -1 })
+  })
+})
+
+describe('mergeAnswers', () => {
+  const a = (src: string, extra: Record<string, unknown> = {}) => ({ src, rating: 3, ratings: 2, meta: 'm', on: false, text: src, ...extra })
+
+  it('keeps the editor’s choices and takes fresh ratings', () => {
+    const current = [a('x', { on: true, text: 'gekürzt', stance: 1 })]
+    const fresh = [a('x', { rating: 4.5, ratings: 9, meta: 'neu' })]
+    const { list, added } = mergeAnswers(current, fresh)
+    expect(added).toBe(0)
+    expect(list).toEqual([{ src: 'x', on: true, text: 'gekürzt', stance: 1, rating: 4.5, ratings: 9, meta: 'neu' }])
+  })
+
+  it('appends new answers at the end, switched off', () => {
+    const { list, added } = mergeAnswers([a('x', { on: true })], [a('neu'), a('x')])
+    expect(added).toBe(1)
+    expect(list.map((q) => [q.src, q.on])).toEqual([['x', true], ['neu', false]])
+  })
+
+  it('keys answers by author and the start of the original text', () => {
+    expect(answerKey('Gast 1', '«Ja,  klar!»')).toBe(answerKey('gast 1', '«Ja, klar!»'))
+    expect(answerKey('Gast 1', 'Ja')).not.toBe(answerKey('Gast 2', 'Ja'))
   })
 })

@@ -30,7 +30,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { altText, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
+import { altText, answerKey, mergeAnswers, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -84,6 +84,7 @@ const GLOBAL_CSS = `
 .bjc .btn:disabled { opacity: 0.6; cursor: progress }
 .bjc .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
 .bjc .clamp4 { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden }
+.bjc .igtrack::-webkit-scrollbar { display: none }
 `
 
 const SECTION_HEAD = "font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #770A6A"
@@ -103,6 +104,7 @@ const OVERLAYS = [
   { name: 'Weiss', c: '#FFFFFF' },
   { name: 'Pfirsich', c: '#FDDDD2' }
 ]
+const STEPS = [[1, 'Artikel'], [2, 'Inhalt'], [3, 'Gestaltung'], [4, 'Vorschau & Export']]
 const HINT = 'font-size: 12px; line-height: 1.4; color: #3d3d3d'
 const STATUS = 'font-size: 13px; line-height: 1.4; color: #3d3d3d'
 
@@ -175,6 +177,7 @@ function makePollDeck(art) {
   }
   const quotes = (art.comments || []).map((c, k) => ({
     on: k < 4,
+    src: answerKey(c.author, c.text || c.title),
     text: '«' + shortenTo(c.text || c.title, 200) + '»',
     author: c.author,
     photo: photoOf(c),
@@ -210,7 +213,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       colorMode: 'palette', ocol: '#FF0D63', oalpha: 70, winColor: 'same',
       canSample: false, canImages: false, generating: false, detecting: false, quoting: false, quoteStatus: '',
       link: '', linkStatus: '', editKey: null, logoOn: true, logoPos: 'tr', logoColor: 'schwarz', logoWhere: 'alle',
-      genStatus: '', detectStatus: '', saveStatus: '', copied: false
+      genStatus: '', detectStatus: '', saveStatus: '', copied: false,
+      step: 1, ctab: 'text', igIdx: 0, refreshing: false, refreshStatus: ''
     }
     this.imgs = {}
     this.slideEls = {}
@@ -261,7 +265,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   /** Opens article n; loads its text, photos and quotes from bajour.ch the first time. */
   pickArticle(n) {
     const st = this.state
-    if (st.decks[n]) { this.setState({ sel: n, saveStatus: '', editKey: null }); return }
+    if (st.decks[n]) { this.setState({ sel: n, saveStatus: '', editKey: null, step: 2, ctab: 'text', igIdx: 0 }); return }
     const a = st.arts[n]
     this.setState({ loadingArt: n, linkStatus: '' })
     api('article', { query: { link: a.slug } })
@@ -277,8 +281,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     decks[n].photos.forEach((p) => this.loadImg(p.img))
     const noPhoto = !art.photos.length
     this.setState({
-      arts, decks, sel: n, loadingArt: -1, editKey: null, saveStatus: '', quoteStatus: '',
-      genStatus: art.poll ? 'Frage des Tages: Frage, Kontext, Resultat und ' + Math.min(4, (art.comments || []).length) + ' Antworten. Wähle unter 4 weitere Antworten aus.' : (art.listicle ? 'Listicle erkannt: eine Slide pro Abschnitt mit seinem Foto. ' : 'Die Slides nehmen Lead und Absätze aus dem Artikel. ') + (this.state.canSample ? 'Mit Claude werden die Texte runder.' : 'Passe die Texte direkt unter den Slides an.'),
+      arts, decks, sel: n, loadingArt: -1, editKey: null, saveStatus: '', quoteStatus: '', step: 2, ctab: 'text', igIdx: 0, refreshStatus: '',
+      genStatus: art.poll ? 'Frage des Tages: Frage, Kontext, Resultat und ' + Math.min(4, (art.comments || []).length) + ' Antworten. Weitere wählst du unter «Antworten» aus.' : (art.listicle ? 'Listicle erkannt: eine Slide pro Abschnitt mit seinem Foto. ' : 'Die Slides nehmen Lead und Absätze aus dem Artikel. ') + (this.state.canSample ? 'Mit Claude werden die Texte runder.' : 'Passe die Texte rechts bei den Slides an.'),
       detectStatus: noPhoto ? 'Dieser Artikel hat keine Fotos. Lade Fotos hoch, jeweils mit Credit.' : ''
     })
   }
@@ -289,11 +293,43 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const art = { slug: 'eigen-' + Date.now(), url: '', pre: '', title: 'Eigener Post', lead: '', body: '', photos: [], quotes: [], sections: [], listicle: false, loaded: true, manual: true }
     const deck = { ...makeDeck(art), cover: 'Titel hier eingeben', texts: ['Text für die zweite Slide hier eingeben.'], heads: [''], pick: {}, caption: '', end: 'Mehr dazu auf bajour.ch', source: 'eigen' }
     this.setState({
-      arts: st.arts.concat([art]), decks: st.decks.concat([deck]), sel: n, editKey: null, saveStatus: '', quoteStatus: '', linkStatus: '',
-      genStatus: 'Leerer Post: Texte direkt unter den Slides eintippen, mit «Textslide hinzufügen» weitere Slides anlegen.',
-      detectStatus: 'Lade unter 3 Fotos hoch, jeweils mit Credit.'
+      arts: st.arts.concat([art]), decks: st.decks.concat([deck]), sel: n, editKey: null, saveStatus: '', quoteStatus: '', linkStatus: '', step: 2, ctab: 'text', igIdx: 0,
+      genStatus: 'Leerer Post: Texte rechts bei den Slides eintippen, mit «Textslide hinzufügen» weitere Slides anlegen.',
+      detectStatus: 'Lade unter «Fotos» Bilder hoch, jeweils mit Credit.'
     })
   }
+  /** Fetches the article again and adds answers written since it was opened. */
+  refreshAnswers() {
+    const st = this.state, n = st.sel, d = this.deck(), a = st.arts[n]
+    if (!d || !a || !d.poll || st.refreshing) return
+    this.setState({ refreshing: true, refreshStatus: 'Antworten werden neu geladen …' })
+    api('article', { query: { link: a.url || a.slug } })
+      .then((full) => {
+        const dd = this.state.decks[n]
+        if (!dd || !full.poll) { this.setState({ refreshing: false, refreshStatus: 'Keine Umfrage mehr im Artikel gefunden.' }); return }
+        const fresh = makePollDeck({ ...a, ...full })
+        // New portraits go to the end of the deck's photos; their indices move with them.
+        const photos = dd.photos.slice()
+        const freshQuotes = fresh.quotes.map((q) => {
+          if (q.photo < 0) return q
+          const ph = fresh.photos[q.photo], at = photos.findIndex((x) => x.img === ph.img)
+          if (at >= 0) return { ...q, photo: at }
+          photos.push(ph); this.loadImg(ph.img)
+          return { ...q, photo: photos.length - 1 }
+        })
+        const merged = mergeAnswers(dd.quotes, freshQuotes)
+        const decks = this.state.decks.slice()
+        decks[n] = { ...dd, photos, quotes: merged.list, poll: { ...dd.poll, answers: fresh.poll.answers } }
+        const arts = this.state.arts.slice(); arts[n] = { ...arts[n], ...full, loaded: true }
+        const when = new Date().toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })
+        this.setState({
+          decks, arts, refreshing: false,
+          refreshStatus: (merged.added ? merged.added + (merged.added === 1 ? ' neue Antwort' : ' neue Antworten') + ' unten angefügt, noch ausgeschaltet.' : 'Keine neuen Antworten.') + ' Abstimmung und Bewertungen sind aktualisiert (' + when + ').'
+        })
+      })
+      .catch((e) => this.setState({ refreshing: false, refreshStatus: e.message }))
+  }
+
   setPre(pre) {
     const arts = this.state.arts.slice(), n = this.state.sel
     if (!arts[n]) return
@@ -308,7 +344,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     api('article', { query: { link: raw } })
       .then((full) => {
         const n = this.state.arts.findIndex((a) => a.slug === full.slug)
-        if (n >= 0 && this.state.decks[n]) { this.setState({ sel: n, link: '', editKey: null, linkStatus: 'Diesen Artikel hast du schon geöffnet. Er ist ausgewählt.' }); return }
+        if (n >= 0 && this.state.decks[n]) { this.setState({ sel: n, link: '', editKey: null, step: 2, linkStatus: 'Diesen Artikel hast du schon geöffnet. Er ist ausgewählt.' }); return }
         if (n >= 0) { this.installArticle(n, full); this.setState({ link: '', linkStatus: 'Text, Fotos und Credits sind geladen.' }); return }
         const arts = this.state.arts.concat([{ slug: full.slug, url: full.url, pre: full.pre, title: full.title, img: full.photos[0]?.img || null, photos: full.photos.length }])
         this.setState({ arts, decks: this.state.decks.concat([null]), link: '' }, () => {
@@ -1008,7 +1044,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const st = this.state
     return (
       <div style={css('display: flex; flex-direction: column; gap: 8px')}>
-        <div style={css(SECTION_HEAD)}>1 · Artikel</div>
+        <div style={css(SECTION_HEAD)}>Artikel wählen</div>
         <label htmlFor="sc-link" style={css('font-size: 13px; font-weight: 500')}>Artikel-Link einfügen</label>
         <div style={css('display: flex; gap: 6px')}>
           <input id="sc-link" type="url" value={st.link} onChange={(e) => this.setState({ link: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); this.loadLink() } }} placeholder="https://bajour.ch/a/…" style={css("flex: 1; min-width: 0; min-height: 40px; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 400 13px 'Roboto', sans-serif")} />
@@ -1016,18 +1052,12 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         </div>
         <div role="status" style={css(HINT)}>{st.linkStatus}</div>
         <button type="button" className="btn" onClick={() => this.newPost()} style={css(BTN_OUTLINE + '; padding: 0 12px')}>+ Leerer Post (eigene Fotos und Texte)</button>
-        {this.art() && this.art().manual ? (
-          <div style={css('display: flex; flex-direction: column; gap: 4px')}>
-            <label htmlFor="sc-pre" style={css('font-size: 13px; font-weight: 500')}>Dachzeile über dem Titel</label>
-            <input id="sc-pre" type="text" value={this.art().pre} onChange={(e) => this.setPre(e.target.value)} placeholder="z.B. Basel" style={css("min-height: 40px; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 400 13px 'Roboto', sans-serif")} />
-          </div>
-        ) : null}
         <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
           {[['artikel', 'Neuste Artikel'], ['fdt', 'Frage des Tages']].map(([mode, name]) => (
             <button key={mode} type="button" className="btn" onClick={() => (mode === 'fdt' ? this.loadFdt() : this.setState({ listMode: 'artikel' }))} aria-pressed={st.listMode === mode} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: ${st.listMode === mode ? '#770A6A' : 'transparent'}; color: ${st.listMode === mode ? '#ffffff' : '#770A6A'}; font: 500 14px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
           ))}
         </div>
-        <div style={css('display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow: auto; padding-right: 4px')}>
+        <div style={css('display: flex; flex-direction: column; gap: 6px; max-height: 62vh; overflow: auto; padding-right: 4px')}>
           {st.arts.map((a, n) => ((st.listMode === 'fdt') !== !!(a.fdt || a.pre === 'Frage des Tages') ? null : (
             <button key={a.slug} type="button" className="btn" onClick={() => this.pickArticle(n)} aria-pressed={st.sel === n} disabled={st.loadingArt === n} style={css(`display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 8px; border: 2px solid ${st.sel === n ? '#FF0D63' : '#ffffff'}; background: #ffffff; text-align: left; cursor: pointer; font-family: 'Roboto', sans-serif; color: #1a1a1a`)}>
               <img src={a.img || BLANK} alt="" style={css('flex: 0 0 72px; width: 72px; height: 48px; object-fit: cover; border-radius: 4px; background: #c9b2aa')} />
@@ -1049,38 +1079,289 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   render(): ReactNode {
     const st = this.state
     const d = this.deck()
+    const step = d ? st.step : 1
     return (
-      <div className="bjc" style={css('max-width: 1440px; margin: 0 auto; padding: 32px 32px 64px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px')}>
+      <div className="bjc" style={css('max-width: 1440px; margin: 0 auto; padding: 28px 32px 64px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px')}>
         <style>{GLOBAL_CSS}</style>
-        <header style={css('display: flex; flex-direction: column; gap: 8px')}>
-          <div style={css('font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #770A6A')}>Bajour · Social Media</div>
-          <h1 style={css('margin: 0; font-size: 40px; line-height: 1.1; font-weight: 900')}>Carousel-Generator</h1>
-          <p style={css('margin: 0; font-size: 17px; line-height: 1.5; max-width: 860px; color: #3d3d3d')}>Wähle einen Artikel oder füge einen Link ein. Claude schreibt die Slides, und der Basler Rasterfilm macht aus den Fotos im Artikel und den erkannten Gesichtern und Motiven die Bildslides. Jedes Foto trägt seinen Credit, Zitate aus dem Artikel werden eigene Slides. Alle Texte kannst du direkt unter den Slides ändern.</p>
+        <header style={css('display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; justify-content: space-between')}>
+          <div style={css('display: flex; flex-direction: column; gap: 4px; min-width: 0')}>
+            <div style={css('font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #770A6A')}>Bajour · Social Media</div>
+            <h1 style={css('margin: 0; font-size: 34px; line-height: 1.1; font-weight: 900')}>Carousel-Generator</h1>
+          </div>
+          {d ? <div className="clamp2" style={css('max-width: 620px; font-size: 15px; font-weight: 700; color: #3d3d3d')}>{this.art().pre ? this.art().pre + ' · ' : ''}{d.cover}</div> : null}
         </header>
-        <section style={css('display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start')}>
-          <div style={css('flex: 1 1 300px; max-width: 360px; min-width: 0; display: flex; flex-direction: column; gap: 22px; background: #FDDDD2; border-radius: 12px; padding: 24px; box-sizing: border-box')}>
-            {this.renderArticles()}
-            {d ? this.renderControls() : null}
-          </div>
-          <div style={css('flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 20px')}>
-            {d ? this.renderDeck() : (
-              <div style={css('display: flex; align-items: center; justify-content: center; min-height: 360px; border: 2px dashed #c9b2aa; border-radius: 12px; padding: 24px; text-align: center; font-size: 17px; color: #3d3d3d')}>
-                {st.loadingArt >= 0 ? 'Artikel wird geladen …' : 'Wähle links einen Artikel oder füge einen Link ein. Dann entstehen hier die Slides.'}
-              </div>
-            )}
-          </div>
-        </section>
+        {this.renderStepBar(step, !!d)}
+        {step === 1 ? this.renderStep1() : step === 2 ? this.renderStep2() : step === 3 ? this.renderStep3() : this.renderStep4()}
+        {d ? this.renderNav(step) : null}
       </div>
     )
   }
 
-  renderControls(): ReactNode {
+  renderStepBar(step, hasDeck): ReactNode {
+    return (
+      <nav aria-label="Schritte">
+        <ol style={css('list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px')}>
+          {STEPS.map(([n, name]) => {
+            const on = step === n, done = hasDeck && n < step, off = !hasDeck && n > 1
+            return (
+              <li key={n}>
+                <button type="button" className="btn" onClick={() => this.setState({ step: n })} disabled={off} aria-current={on ? 'step' : undefined} style={css(`width: 100%; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border-radius: 10px; border: 2px solid ${on ? '#770A6A' : off ? '#e6d8d2' : '#c9b2aa'}; background: ${on ? '#770A6A' : '#ffffff'}; color: ${on ? '#ffffff' : off ? '#9b8f8a' : '#1a1a1a'}; font: 700 15px 'Roboto', sans-serif; cursor: ${off ? 'not-allowed' : 'pointer'}; text-align: left`)}>
+                  <span aria-hidden="true" style={css(`flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 900 14px 'Roboto', sans-serif; background: ${on ? '#FF0D63' : done ? '#770A6A' : '#FDDDD2'}; color: ${on || done ? '#ffffff' : '#770A6A'}`)}>{done ? '✓' : n}</span>
+                  {name}
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      </nav>
+    )
+  }
+
+  renderNav(step): ReactNode {
+    const prev = STEPS[step - 2], next = STEPS[step]
+    const go = (n) => { this.setState({ step: n }); if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' }) }
+    return (
+      <div style={css('display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid #e6d8d2; padding-top: 18px')}>
+        {prev ? <button type="button" className="btn" onClick={() => go(prev[0])} style={css(BTN_OUTLINE + '; padding: 0 16px; font-size: 14px')}>← Zurück: {prev[1]}</button> : <span />}
+        {next ? <button type="button" className="btn" onClick={() => go(next[0])} style={css(BTN_MAIN + '; padding: 0 20px')}>Weiter: {next[1]} →</button> : null}
+      </div>
+    )
+  }
+
+  /** Two columns: a settings panel on the left, the slides on the right. */
+  columns(left, right): ReactNode {
+    return (
+      <section style={css('display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start')}>
+        <div style={css('flex: 1 1 320px; max-width: 400px; min-width: 0; display: flex; flex-direction: column; gap: 16px; background: #FDDDD2; border-radius: 12px; padding: 20px; box-sizing: border-box')}>{left}</div>
+        <div style={css('flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px')}>{right}</div>
+      </section>
+    )
+  }
+
+  renderStep1(): ReactNode {
+    const st = this.state, d = this.deck()
+    return (
+      <section style={css('display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start')}>
+        <div style={css('flex: 1 1 360px; max-width: 560px; min-width: 0; background: #FDDDD2; border-radius: 12px; padding: 24px; box-sizing: border-box')}>{this.renderArticles()}</div>
+        <div style={css('flex: 999 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 16px')}>
+          {d ? (
+            <div style={css('display: flex; flex-direction: column; gap: 10px; border: 2px solid #770A6A; border-radius: 12px; padding: 18px')}>
+              <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Offen</div>
+              <div style={css('font-size: 18px; font-weight: 900; line-height: 1.25')}>{d.cover}</div>
+              <button type="button" className="btn" onClick={() => this.setState({ step: 2 })} style={css(BTN_MAIN + '; align-self: flex-start; padding: 0 18px')}>Weiter bearbeiten →</button>
+            </div>
+          ) : null}
+          <div style={css('display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.5; color: #3d3d3d; max-width: 640px')}>
+            <div style={css('font-size: 18px; font-weight: 900; color: #1a1a1a')}>{st.loadingArt >= 0 ? 'Artikel wird geladen …' : 'So entsteht ein Post'}</div>
+            <div><strong>1 · Artikel:</strong> Wähle links einen Artikel oder eine Frage des Tages, füge einen Link ein oder starte einen leeren Post.</div>
+            <div><strong>2 · Inhalt:</strong> Texte, Fotos mit Credits und Zitate oder Antworten auswählen.</div>
+            <div><strong>3 · Gestaltung:</strong> Format, Raster, Farben und Logo für alle Slides. Ein Klick auf eine Slide öffnet ihre eigenen Einstellungen.</div>
+            <div><strong>4 · Vorschau & Export:</strong> So sieht der Post auf Instagram aus. Dort holst du PNGs, Caption und Alt-Texte.</div>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  renderStep2(): ReactNode {
+    const v = this.vals(), st = this.state
+    const tabs = [['text', 'Texte'], ['fotos', 'Fotos & Motive'], ['zitate', v.isPoll ? 'Antworten' : 'Zitate']]
+    const left = (
+      <>
+        <div role="tablist" aria-label="Inhalt" style={css('display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #ffffff; border-radius: 10px; padding: 4px')}>
+          {tabs.map(([id, name]) => {
+            const on = st.ctab === id
+            return <button key={id} type="button" role="tab" aria-selected={on} className="btn" onClick={() => this.setState({ ctab: id })} style={css(`min-height: 40px; padding: 0 4px; border-radius: 8px; border: 0; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 700 13px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
+          })}
+        </div>
+        <div role="tabpanel" style={css('display: flex; flex-direction: column; gap: 16px')}>{this.renderControls(st.ctab)}</div>
+      </>
+    )
+    const right = (
+      <>
+        {this.deckHead(v, false)}
+        <div style={css('display: flex; gap: 18px; overflow-x: auto; padding-bottom: 12px; scroll-snap-type: x mandatory')}>
+          {v.slides.map((s) => (
+            <div key={s.key} style={css('flex: 0 0 260px; display: flex; flex-direction: column; gap: 8px; scroll-snap-align: start')}>
+              <canvas ref={s.ref} role="img" aria-label={s.aria} style={css(`display: block; width: 260px; aspect-ratio: ${s.ratio}; border-radius: 6px; background: #f5f5f5; box-shadow: 0 1px 4px rgba(0,0,0,0.15)`)} />
+              <span style={css('font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #770A6A')}>{s.label}</span>
+              {s.factable ? <input type="text" value={s.fact} onChange={s.onFact} placeholder="Grosser Fakt (leer = keiner)" aria-label={'Grosser Fakt auf Slide ' + s.num} style={css("min-height: 32px; box-sizing: border-box; border: 1px solid #c9b2aa; border-radius: 6px; padding: 0 8px; font: 700 12px 'Roboto', sans-serif")} /> : null}
+              {s.headable ? <input type="text" value={s.head} onChange={s.onHead} placeholder="Zwischentitel (optional)" aria-label={'Zwischentitel von Slide ' + s.num} style={css("min-height: 32px; box-sizing: border-box; border: 1px solid #c9b2aa; border-radius: 6px; padding: 0 8px; font: 700 12px 'Roboto', sans-serif")} /> : null}
+              <textarea value={s.text} onChange={s.onText} rows={5} aria-label={s.textAria} style={css("resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 8px; font: 400 13px/1.4 'Roboto', sans-serif")} />
+            </div>
+          ))}
+        </div>
+        <div style={css(`display: ${st.single ? 'none' : 'flex'}; gap: 8px; flex-wrap: wrap`)}>
+          <button type="button" className="btn" onClick={v.addSlide} style={css(BTN_OUTLINE + '; padding: 0 14px; font-size: 14px')}>Textslide hinzufügen</button>
+          <button type="button" className="btn" onClick={v.removeSlide} style={css("min-height: 40px; padding: 0 14px; border-radius: 8px; border: 2px solid #c9b2aa; background: transparent; color: #3d3d3d; font: 500 14px 'Roboto', sans-serif; cursor: pointer")}>Letzte Textslide entfernen</button>
+        </div>
+      </>
+    )
+    return this.columns(left, right)
+  }
+
+  deckHead(v, withSave): ReactNode {
+    const st = this.state
+    return (
+      <div style={css('display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between')}>
+        <div style={css('display: flex; flex-direction: column; gap: 2px')}>
+          <div style={css('font-size: 14px; color: #3d3d3d')}>{v.deckInfo}</div>
+          {withSave ? <div role="status" style={css('font-size: 13px; color: #3d3d3d')}>{st.saveStatus}</div> : null}
+        </div>
+        {withSave ? <button type="button" className="btn" onClick={v.saveAll} style={css(BTN_MAIN + '; padding: 0 18px')}>Alle Slides als PNG speichern</button> : null}
+      </div>
+    )
+  }
+
+  renderStep3(): ReactNode {
+    const v = this.vals()
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Für alle Slides</div>
+        {this.renderControls('design')}
+      </>
+    )
+    const right = (
+      <>
+        {this.deckHead(v, false)}
+        <div style={css(HINT + '; font-size: 14px')}>Klick auf eine Slide öffnet darunter ihre eigenen Einstellungen: Foto, Ausschnitt, Text auf dem Bild und Raster.</div>
+        <div style={css('display: flex; gap: 14px; overflow-x: auto; padding: 4px 4px 12px; scroll-snap-type: x mandatory')}>
+          {v.slides.map((s) => (
+            <div key={s.key} style={css('flex: 0 0 200px; display: flex; flex-direction: column; gap: 6px; scroll-snap-align: start')}>
+              {s.editable ? (
+                <button type="button" className="btn" onClick={s.openEdit} aria-pressed={s.editPressed} aria-label={'Slide ' + s.num + ' einzeln bearbeiten'} style={css(`display: block; padding: 0; border-radius: 8px; border: 3px solid ${s.editPressed ? '#FF0D63' : 'transparent'}; background: transparent; cursor: pointer`)}>
+                  <canvas ref={s.ref} role="img" aria-label={s.aria} style={css(`display: block; width: 188px; aspect-ratio: ${s.ratio}; border-radius: 5px; background: #f5f5f5; box-shadow: 0 1px 4px rgba(0,0,0,0.15)`)} />
+                </button>
+              ) : (
+                <div style={css('border: 3px solid transparent')}>
+                  <canvas ref={s.ref} role="img" aria-label={s.aria} style={css(`display: block; width: 188px; aspect-ratio: ${s.ratio}; border-radius: 5px; background: #f5f5f5; box-shadow: 0 1px 4px rgba(0,0,0,0.15)`)} />
+                </div>
+              )}
+              <span style={css(`font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: ${s.editPressed ? '#FF0D63' : '#770A6A'}`)}>{s.label}</span>
+            </div>
+          ))}
+        </div>
+        {v.es ? this.renderEditor(v) : null}
+      </>
+    )
+    return this.columns(left, right)
+  }
+
+  renderStep4(): ReactNode {
+    const v = this.vals(), st = this.state
+    return (
+      <section style={css('display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start')}>
+        <div style={css('flex: 0 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 10px; align-items: center')}>
+          {this.renderInstagram(v)}
+          <div style={css(HINT + '; text-align: center')}>Vorschau im Instagram-Feed. Wische oder nutze die Pfeile.</div>
+        </div>
+        <div style={css('flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 18px')}>
+          <div style={css('display: flex; flex-direction: column; gap: 10px')}>
+            <div style={css(SECTION_HEAD)}>Bilder</div>
+            {this.deckHead(v, true)}
+            <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+              {v.slides.map((s) => <button key={s.key} type="button" className="btn" onClick={s.save} title={s.label} style={css("min-height: 34px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 12px 'Roboto', sans-serif; cursor: pointer")}>Slide {s.num} PNG</button>)}
+            </div>
+          </div>
+          <div style={css('display: flex; flex-direction: column; gap: 8px; background: #f7f3f1; border-radius: 12px; padding: 18px')}>
+            <div style={css('display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap')}>
+              <label htmlFor="sc-caption" style={css(SECTION_HEAD)}>Caption</label>
+              <button type="button" className="btn" onClick={v.copyCaption} style={css(BTN_OUTLINE + '; padding: 0 12px')}>{st.copied ? 'Kopiert' : 'Caption mit Bildnachweis kopieren'}</button>
+            </div>
+            <textarea id="sc-caption" ref={(el) => { this.captionEl = el }} value={v.caption} onChange={v.onCaption} rows={7} style={css("resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 10px; font: 400 14px/1.5 'Roboto', sans-serif")} />
+            <div style={css('font-size: 13px; line-height: 1.4')}><strong>Bildnachweis</strong>, wird beim Kopieren angehängt: {v.credits}</div>
+          </div>
+          <div style={css('display: flex; flex-direction: column; gap: 8px; background: #f7f3f1; border-radius: 12px; padding: 18px')}>
+            <div style={css('display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap')}>
+              <div style={css(SECTION_HEAD)}>Alt-Texte</div>
+              <button type="button" className="btn" onClick={v.copyAllAlt} style={css(BTN_OUTLINE + '; padding: 0 12px')}>{st.altCopied === 'all' ? 'Kopiert' : 'Alle Alt-Texte kopieren'}</button>
+            </div>
+            <div style={css(HINT)}>Beim Hochladen pro Bild unter «Barrierefreiheit» bzw. «Alternativtext» einfügen.</div>
+            {v.slides.map((s) => (
+              <div key={s.key} style={css('display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.4; padding: 8px 0; border-top: 1px solid #e6d8d2')}>
+                <strong style={css('flex: 0 0 64px; color: #770A6A')}>Slide {s.num}</strong>
+                <span style={css('flex: 1; min-width: 0')}>{s.alt}</span>
+                <button type="button" className="btn" onClick={s.copyAlt} style={css("flex: 0 0 auto; min-height: 30px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 12px 'Roboto', sans-serif; cursor: pointer")}>{st.altCopied === s.num ? 'Kopiert' : 'Kopieren'}</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  /** The post as it appears in the Instagram feed: profile row, swipeable slides, dots, caption. */
+  renderInstagram(v): ReactNode {
+    const st = this.state, n = v.slides.length, idx = Math.min(st.igIdx, Math.max(0, n - 1))
+    const go = (k) => {
+      const el = this.igTrack
+      if (!el) return
+      const t = Math.max(0, Math.min(n - 1, k))
+      el.scrollTo({ left: t * el.clientWidth, behavior: 'smooth' })
+    }
+    const onScroll = (e) => {
+      const el = e.currentTarget, k = Math.round(el.scrollLeft / Math.max(1, el.clientWidth))
+      if (k !== this.state.igIdx) this.setState({ igIdx: k })
+    }
+    const icon = (d, label) => <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000000" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><title>{label}</title><path d={d} /></svg>
+    const capText = v.caption + (v.creditsRaw && v.caption.indexOf(v.creditsRaw) < 0 ? '\n\n' + v.creditsRaw : '')
+    // Instagram shows about the first 90 characters, then «… mehr».
+    const oneLine = capText.replace(/\s+/g, ' ').trim(), capShort = oneLine.length > 90 ? oneLine.slice(0, 90).replace(/\s+\S*$/, '').replace(/[.,;:!?]+$/, '') : ''
+    const arrow = (dir) => (
+      <button type="button" className="btn" onClick={() => go(idx + dir)} aria-label={dir < 0 ? 'Vorherige Slide' : 'Nächste Slide'} style={css(`position: absolute; top: 50%; ${dir < 0 ? 'left' : 'right'}: 8px; transform: translateY(-50%); width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,0.85); color: #262626; font: 700 16px sans-serif; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.25)`)}>{dir < 0 ? '‹' : '›'}</button>
+    )
+    return (
+      <article aria-label="Instagram-Vorschau" style={css("width: 100%; max-width: 400px; background: #ffffff; border: 1px solid #dbdbdb; border-radius: 10px; overflow: hidden; color: #000000; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif")}>
+        <div style={css('display: flex; align-items: center; gap: 10px; padding: 10px 12px')}>
+          <span aria-hidden="true" style={css('flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; padding: 2px; box-sizing: border-box; background: conic-gradient(#FF0D63, #770A6A, #FF0D63)')}>
+            <span style={css("display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 50%; border: 2px solid #ffffff; box-sizing: border-box; background: #000000; color: #ffffff; font: 900 15px 'Roboto', sans-serif")}>b</span>
+          </span>
+          <span style={css('display: flex; flex-direction: column; line-height: 1.2; flex: 1')}>
+            <strong style={css('font-size: 14px')}>bajour</strong>
+            <span style={css('font-size: 12px; color: #262626')}>Basel</span>
+          </span>
+          <span aria-hidden="true" style={css('font-size: 18px; letter-spacing: 1px')}>···</span>
+        </div>
+        <div style={css('position: relative')}>
+          <div ref={(el) => { this.igTrack = el }} onScroll={onScroll} className="igtrack" style={css('display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none')}>
+            {v.slides.map((s) => <canvas key={s.key} ref={s.ref} role="img" aria-label={s.aria} style={css(`flex: 0 0 100%; display: block; width: 100%; aspect-ratio: ${s.ratio}; scroll-snap-align: start; background: #f5f5f5`)} />)}
+          </div>
+          {n > 1 ? <span style={css('position: absolute; top: 10px; right: 10px; padding: 3px 8px; border-radius: 12px; background: rgba(26,26,26,0.7); color: #ffffff; font-size: 12px; font-weight: 600')}>{idx + 1}/{n}</span> : null}
+          {idx > 0 ? arrow(-1) : null}
+          {idx < n - 1 ? arrow(1) : null}
+        </div>
+        <div style={css('display: flex; align-items: center; padding: 8px 12px 4px; gap: 14px')}>
+          {icon('M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z', 'Gefällt mir')}
+          {icon('M20.5 11.6a8.4 8.4 0 0 1-12.3 7.5L3.5 20.5l1.4-4.6A8.4 8.4 0 1 1 20.5 11.6z', 'Kommentieren')}
+          {icon('M21.5 3.5 10.6 13.4M21.5 3.5l-6.9 17-4-7.1-7.1-4z', 'Teilen')}
+          <span style={css('flex: 1; display: flex; justify-content: center; gap: 4px')}>
+            {n > 1 ? v.slides.map((s, k) => <span key={s.key} aria-hidden="true" style={css(`width: 6px; height: 6px; border-radius: 50%; background: ${k === idx ? '#0095f6' : '#c7c7c7'}`)} />) : null}
+          </span>
+          {icon('M18.5 21 12 15.5 5.5 21V4.5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1z', 'Speichern')}
+        </div>
+        <div style={css('padding: 4px 12px 14px; font-size: 14px; line-height: 1.4; display: flex; flex-direction: column; gap: 6px')}>
+          {st.igMore || !capShort ? <div style={css('white-space: pre-line')}><strong>bajour</strong> {capText}</div> : null}
+          {!st.igMore && capShort ? <div><strong>bajour</strong> {capShort}<span style={css('color: #737373')}>… </span><button type="button" className="btn" onClick={() => this.setState({ igMore: true })} style={css('display: inline; padding: 0; border: 0; background: transparent; color: #737373; font: inherit; cursor: pointer')}>mehr</button></div> : null}
+          {st.igMore && capShort ? <button type="button" className="btn" onClick={() => this.setState({ igMore: false })} style={css('align-self: flex-start; padding: 0; border: 0; background: transparent; color: #737373; font: inherit; cursor: pointer')}>weniger</button> : null}
+          <span style={css('font-size: 11px; color: #737373; text-transform: uppercase; letter-spacing: 0.02em')}>Gerade eben</span>
+        </div>
+      </article>
+    )
+  }
+
+  renderControls(part): ReactNode {
     const v = this.vals()
     const st = this.state
     return (
       <>
+        {part === 'text' ? (
         <div style={css('display: flex; flex-direction: column; gap: 8px')}>
-          <div style={css(SECTION_HEAD)}>2 · Text erzeugen</div>
+          {this.art() && this.art().manual ? (
+            <div style={css('display: flex; flex-direction: column; gap: 4px')}>
+              <label htmlFor="sc-pre" style={css('font-size: 13px; font-weight: 500')}>Dachzeile über dem Titel</label>
+              <input id="sc-pre" type="text" value={this.art().pre} onChange={(e) => this.setPre(e.target.value)} placeholder="z.B. Basel" style={css("min-height: 40px; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 400 13px 'Roboto', sans-serif")} />
+            </div>
+          ) : null}
           <label style={css('display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500')}>Artikeltext
             <textarea value={v.bodyText} onChange={v.onBody} rows={5} placeholder="Ganzen Artikeltext hier einfügen." style={css("resize: vertical; border: 1px solid #770A6A; border-radius: 6px; padding: 8px; font: 400 13px/1.4 'Roboto', sans-serif")} />
           </label>
@@ -1101,9 +1382,10 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
             </details>
           ) : null}
         </div>
+        ) : null}
 
+        {part === 'fotos' ? (
         <div style={css('display: flex; flex-direction: column; gap: 8px')}>
-          <div style={css(SECTION_HEAD)}>3 · Fotos & Motive</div>
           <div style={css(HINT)}>{v.photoCount} Das Titelbild bekommt die Lupe, die übrigen Fotos werden eigene Bildslides.</div>
           <div style={css('display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow: auto; padding-right: 4px')}>
             {v.photos.map((ph) => (
@@ -1143,9 +1425,16 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
             </div>
           ))}
         </div>
+        ) : null}
 
+        {part === 'zitate' ? (
         <div style={css('display: flex; flex-direction: column; gap: 8px')}>
-          <div style={css(SECTION_HEAD)}>{v.isPoll ? '4 · Antworten aus der Community' : '4 · Zitate'}</div>
+          {v.isPoll && !(this.art() && this.art().manual) ? (
+            <div style={css('display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 8px; background: #ffffff')}>
+              <button type="button" className="btn" onClick={() => this.refreshAnswers()} disabled={st.refreshing} style={css(BTN_MAIN_SM)}>{st.refreshing ? 'Lädt …' : 'Antworten aktualisieren'}</button>
+              <div role="status" style={css(STATUS)}>{st.refreshStatus || 'Holt Antworten, die seit dem Öffnen dazugekommen sind. Deine Auswahl und Positionen bleiben.'}</div>
+            </div>
+          ) : null}
           <div style={css(HINT)}>{v.isPoll ? v.quoteCount + ' Eingeladene Stimmen stehen zuoberst, dann die Antworten nach Bewertung der Leser*innen. Jede eingeschaltete Antwort wird eine eigene Slide. Achte auf eine ausgewogene Auswahl.' : v.quoteCount + ' Jedes eingeschaltete Zitat wird eine eigene Slide, mit Porträt, wenn der Artikel eines hat.'}</div>
           <div style={css('display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow: auto; padding-right: 4px')}>
             {v.quotes.map((q) => (
@@ -1173,9 +1462,10 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           <button type="button" className="btn" onClick={v.onFindQuotesPlain} style={css(BTN_OUTLINE)}>Stellen in «» suchen ohne KI</button>
           <div role="status" style={css(STATUS)}>{st.quoteStatus}</div>
         </div>
+        ) : null}
 
+        {part === 'design' ? (
         <div style={css('display: flex; flex-direction: column; gap: 12px')}>
-          <div style={css(SECTION_HEAD)}>5 · Gestaltung</div>
           <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 8px')}>
             {[[false, 'Carousel'], [true, 'Einzelbild (1 Slide)']].map(([one, name]) => (
               <button key={name} type="button" className="btn" onClick={() => this.setState({ single: one, editKey: null })} aria-pressed={st.single === one} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: ${st.single === one ? '#770A6A' : 'transparent'}; color: ${st.single === one ? '#ffffff' : '#770A6A'}; font: 500 14px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
@@ -1272,65 +1562,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           </div>
           <button type="button" className="btn" onClick={() => this.setState({ seed: st.seed + 1 })} style={css("min-height: 40px; border-radius: 8px; border: 2px solid #FF0D63; background: #FF0D63; color: #ffffff; font: 700 14px 'Roboto', sans-serif; cursor: pointer")}>Raster neu würfeln</button>
         </div>
-      </>
-    )
-  }
-
-  renderDeck(): ReactNode {
-    const v = this.vals()
-    const st = this.state
-    return (
-      <>
-        <div style={css('display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between')}>
-          <div style={css('display: flex; flex-direction: column; gap: 2px')}>
-            <div style={css('font-size: 22px; font-weight: 900')}>{v.deckTitle}</div>
-            <div style={css('font-size: 14px; color: #3d3d3d')}>{v.deckInfo}</div>
-          </div>
-          <button type="button" className="btn" onClick={v.saveAll} style={css("min-height: 44px; padding: 0 18px; border-radius: 8px; border: 2px solid #770A6A; background: #770A6A; color: #ffffff; font: 700 15px 'Roboto', sans-serif; cursor: pointer")}>Alle Slides als PNG speichern</button>
-        </div>
-        <div role="status" style={css('font-size: 13px; color: #3d3d3d')}>{st.saveStatus}</div>
-        <div style={css('display: flex; gap: 20px; overflow-x: auto; padding-bottom: 12px; scroll-snap-type: x mandatory')}>
-          {v.slides.map((s) => (
-            <div key={s.key} style={css('flex: 0 0 300px; display: flex; flex-direction: column; gap: 8px; scroll-snap-align: start')}>
-              <canvas ref={s.ref} role="img" aria-label={s.aria} style={css(`display: block; width: 300px; aspect-ratio: ${s.ratio}; border-radius: 6px; background: #f5f5f5; box-shadow: 0 1px 4px rgba(0,0,0,0.15)`)} />
-              <div style={css('display: flex; justify-content: space-between; align-items: center; gap: 8px')}>
-                <span style={css('font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #770A6A')}>{s.label}</span>
-                <button type="button" className="btn" onClick={s.save} style={css("min-height: 32px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 12px 'Roboto', sans-serif; cursor: pointer")}>PNG</button>
-              </div>
-              {s.editable ? <button type="button" className="btn" onClick={s.openEdit} aria-pressed={s.editPressed} style={css(`min-height: 36px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: ${s.editBg}; color: ${s.editFg}; font: 700 13px 'Roboto', sans-serif; cursor: pointer`)}>{s.editLabel}</button> : null}
-              {s.factable ? <input type="text" value={s.fact} onChange={s.onFact} placeholder="Grosser Fakt (leer = keiner)" aria-label={'Grosser Fakt auf Slide ' + s.num} style={css("min-height: 32px; box-sizing: border-box; border: 1px solid #c9b2aa; border-radius: 6px; padding: 0 8px; font: 700 12px 'Roboto', sans-serif")} /> : null}
-              {s.headable ? <input type="text" value={s.head} onChange={s.onHead} placeholder="Zwischentitel (optional)" aria-label={'Zwischentitel von Slide ' + s.num} style={css("min-height: 32px; box-sizing: border-box; border: 1px solid #c9b2aa; border-radius: 6px; padding: 0 8px; font: 700 12px 'Roboto', sans-serif")} /> : null}
-              <textarea value={s.text} onChange={s.onText} rows={4} aria-label={s.textAria} style={css("resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 8px; font: 400 13px/1.4 'Roboto', sans-serif")} />
-              <details style={css('font-size: 12px; line-height: 1.4; color: #3d3d3d')}>
-                <summary style={css('cursor: pointer; font-weight: 500; color: #770A6A')}>Alt-Text</summary>
-                <div style={css('display: flex; flex-direction: column; gap: 6px; margin-top: 6px')}>
-                  <div>{s.alt}</div>
-                  <button type="button" className="btn" onClick={s.copyAlt} style={css("align-self: flex-start; min-height: 30px; padding: 0 10px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 12px 'Roboto', sans-serif; cursor: pointer")}>{st.altCopied === s.num ? 'Kopiert' : 'Alt-Text kopieren'}</button>
-                </div>
-              </details>
-            </div>
-          ))}
-        </div>
-
-        {v.es ? this.renderEditor(v) : null}
-
-        <div style={css(`display: ${st.single ? 'none' : 'flex'}; gap: 8px; flex-wrap: wrap`)}>
-          <button type="button" className="btn" onClick={v.addSlide} style={css("min-height: 40px; padding: 0 14px; border-radius: 8px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 14px 'Roboto', sans-serif; cursor: pointer")}>Textslide hinzufügen</button>
-          <button type="button" className="btn" onClick={v.removeSlide} style={css("min-height: 40px; padding: 0 14px; border-radius: 8px; border: 2px solid #c9b2aa; background: transparent; color: #3d3d3d; font: 500 14px 'Roboto', sans-serif; cursor: pointer")}>Letzte Textslide entfernen</button>
-        </div>
-
-        <div style={css('display: flex; flex-direction: column; gap: 8px; background: #f7f3f1; border-radius: 12px; padding: 20px')}>
-          <div style={css('display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap')}>
-            <label htmlFor="sc-caption" style={css(SECTION_HEAD)}>Caption für den Post</label>
-            <button type="button" className="btn" onClick={v.copyCaption} style={css("min-height: 36px; padding: 0 12px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>{st.copied ? 'Kopiert' : 'Caption mit Bildnachweis kopieren'}</button>
-          </div>
-          <textarea id="sc-caption" ref={(el) => { this.captionEl = el }} value={v.caption} onChange={v.onCaption} rows={6} style={css("resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 10px; font: 400 14px/1.5 'Roboto', sans-serif")} />
-          <div style={css('font-size: 13px; line-height: 1.4')}><strong>Bildnachweis</strong>, wird beim Kopieren angehängt: {v.credits}</div>
-          <div style={css('display: flex; gap: 12px; align-items: center; flex-wrap: wrap')}>
-            <button type="button" className="btn" onClick={v.copyAllAlt} style={css("min-height: 36px; padding: 0 12px; border-radius: 6px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>{st.altCopied === 'all' ? 'Kopiert' : 'Alle Alt-Texte kopieren'}</button>
-            <span style={css(HINT)}>Beim Hochladen pro Bild unter «Barrierefreiheit» bzw. «Alternativtext» einfügen. Jede Slide hat ihren eigenen Text, aufklappbar unter der Slide.</span>
-          </div>
-        </div>
+        ) : null}
       </>
     )
   }
@@ -1599,7 +1831,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       editTitle: es ? 'Slide ' + (es.i + 1) + ' · ' + kinds[es.s.kind] : '',
       editRatio: f.w + ' / ' + f.h,
       editImg: !!spec,
-      editTextNote: !es || spec ? '' : !d.photos.length ? 'Dieser Artikel hat noch keine Fotos. Lade unter 3 Fotos hoch.' : es.s.kind === 'zitat' ? 'Dieses Zitat steht ohne Foto auf Farbe. Wähle oben ein Porträt oder Foto, dann erscheint es gerastert über dem Zitat.' : 'Diese Slide zeigt nur Text mit einem Bildstreifen. Wähle oben ein Foto, dann kannst du Ausschnitt und Raster einstellen.',
+      editTextNote: !es || spec ? '' : !d.photos.length ? 'Dieser Artikel hat noch keine Fotos. Lade in Schritt 2 unter «Fotos & Motive» Fotos hoch.' : es.s.kind === 'zitat' ? 'Dieses Zitat steht ohne Foto auf Farbe. Wähle oben ein Porträt oder Foto, dann erscheint es gerastert über dem Zitat.' : 'Diese Slide zeigt nur Text mit einem Bildstreifen. Wähle oben ein Foto, dann kannst du Ausschnitt und Raster einstellen.',
       editPhotos: (es ? d.photos : []).map((p, j) => {
         const on = es.s.photo === j && es.s.kind !== 'text' && !(es.s.kind === 'zitat' && es.s.photo < 0)
         return {
@@ -1634,7 +1866,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         const v = c.v === 'paper' ? st.paper : c.v === 'ink1' ? st.ink1 : c.v === 'ink2' ? st.ink2 : c.v
         return { name: c.name, v, border: on ? '#FF0D63' : '#c9b2aa', pressed: on, pick: () => self.setTStyle({ color: c.id }) }
       }),
-      rasterOwn: spec && (spec.cell != null || spec.bright != null || spec.coarse || spec.lzoom || spec.band === false || spec.seedOff) ? 'Diese Slide hat eigene Rasterwerte.' : 'Diese Slide folgt den Werten unter 5 · Gestaltung.',
+      rasterOwn: spec && (spec.cell != null || spec.bright != null || spec.coarse || spec.lzoom || spec.band === false || spec.seedOff) ? 'Diese Slide hat eigene Rasterwerte.' : 'Diese Slide folgt den Werten für alle Slides links.',
       sCell: spec && spec.cell != null ? spec.cell : st.cell,
       onSCell: (e) => self.updSlide({ cell: Number(e.target.value) }),
       sBright: spec && spec.bright != null ? spec.bright : st.bright,
@@ -1723,6 +1955,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       caption: d.caption,
       onCaption: (e) => self.setDeck({ caption: e.target.value }, { copied: false }),
       credits: credits || 'Keine Fotos in den Slides.',
+      creditsRaw: credits || '',
       copyAllAlt: () => self.copyText(alts.map((a, k) => 'Slide ' + (k + 1) + ': ' + a).join('\n\n'), 'all'),
       copyCaption: () => {
         const full = d.caption + (credits && d.caption.indexOf(credits) < 0 ? '\n\n' + credits : '')

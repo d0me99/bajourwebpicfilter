@@ -470,3 +470,31 @@ export function speakerPhotos(speakers: string[], captions: string[]): Record<st
   }
   return out
 }
+
+/** Identity of a reader's answer that survives editing its text on a slide. */
+export function answerKey(author: string, text: string): string {
+  return normText(author) + '|' + normText(text).slice(0, 60)
+}
+
+export interface MergeableAnswer {
+  src: string
+  rating?: number
+  ratings?: number
+  meta?: string
+}
+
+/**
+ * Answers fetched again: those already in the deck keep everything the editor set (on/off,
+ * stance, edited text) and only take the fresh rating; answers that are new are appended,
+ * switched off. Returns the merged list and how many are new.
+ */
+export function mergeAnswers<T extends MergeableAnswer>(current: T[], fresh: T[]): { list: T[]; added: number } {
+  const byKey = new Map(fresh.map((f) => [f.src, f]))
+  const known = new Set(current.map((c) => c.src))
+  const list = current.map((c) => {
+    const f = byKey.get(c.src)
+    return f ? { ...c, rating: f.rating, ratings: f.ratings, meta: f.meta } : c
+  })
+  const added = fresh.filter((f) => !known.has(f.src))
+  return { list: list.concat(added), added: added.length }
+}

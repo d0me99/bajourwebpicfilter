@@ -105,6 +105,8 @@ takes the colour with the most contrast to the rastered pixels beneath it, read
 as blended blocks (pink left out)
 (`bestTextColor` in `text.ts`, «Auto», overridable). «+ Leerer Post»
 starts a post by hand: no article, uploaded photos, typed texts and Dachzeile.
+The UI is a four-step flow (Artikel → Inhalt → Gestaltung → Vorschau & Export, with an
+Instagram feed preview); see apps/front/CLAUDE.md.
 «Frage des Tages» (WePublish tag `frage-des-tages`, a PollBlock plus reader
 comments) has its own list: question as cover, context, a result slide
 (`umfrage`), then the answers as quote slides — invited voices (comment author type

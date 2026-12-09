@@ -60,6 +60,18 @@ and validation of Claude's answers live in the backend. Photos come straight fro
 `media-bajour.wepublish.cloud`, which sends CORS headers — images are loaded with
 `crossOrigin = 'anonymous'`, or the canvas is tainted and PNG export fails.
 
+The page is a four-step flow (`state.step`, `STEPS`): 1 Artikel (`renderStep1`),
+2 Inhalt (tabs Texte / Fotos & Motive / Zitate or Antworten via
+`renderControls(part)`, slide texts beside them), 3 Gestaltung (settings for all
+slides; clicking a slide opens `renderEditor` for that slide), 4 Vorschau & Export
+(`renderInstagram`: feed mock-up with swipeable slides, plus PNGs, caption and alt
+texts). Every step that shows slides renders their canvases through the same
+`s.ref`, so drawing and PNG export work wherever the user is. Add new settings to the
+step they belong to — not as another block under the slides.
+«Antworten aktualisieren» (`refreshAnswers`) refetches a «Frage des Tages» and
+merges with `mergeAnswers` in `text.ts`: the editor's choices stay, new answers are
+appended switched off.
+
 ## Security model — do not work around it
 
 - The browser holds **no** Directus token and **no** API key. It gets two httpOnly

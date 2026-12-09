@@ -629,9 +629,13 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           qHeadLines.forEach((l, li) => ctx.fillText(l, pad, ph + 50 + li * 34))
         }
         const stanceP = slide.answers && slide.stance >= 0 && slide.answers[slide.stance] ? slide.answers[slide.stance].answer : ''
-        if (stanceP) this.dotWord(ctx, stanceP.toUpperCase().slice(0, 12), pad - 4, ph + 170, 150, answerColor(slide.stance, true), 9)
         const hOff = qHeadLines.length ? 46 + qHeadLines.length * 34 : 0
-        if (!stanceP) { ctx.fillStyle = I2; ctx.font = '900 220px Roboto, sans-serif'; ctx.fillText('«', pad - 10, ph + 190 + hOff) }
+        ctx.fillStyle = I2; ctx.font = '900 220px Roboto, sans-serif'; ctx.fillText('«', pad - 10, ph + 190 + hOff)
+        if (stanceP) {
+          const wP = stanceP.toUpperCase().slice(0, 12)
+          ctx.font = '900 130px Roboto, sans-serif'
+          this.dotWord(ctx, wP, Math.max(pad + 200, W - pad - ctx.measureText(wP).width), ph + 170 + hOff, 130, answerColor(slide.stance, true), 8)
+        }
         const rateH = slide.ratings ? 52 : 0
         ctx.fillStyle = '#1a1a1a'
         const fq = fitText(ctx, qt, '900', W - pad * 2, H - ph - 230 - 110 - bb - rateH - hOff, 60, 30, 1.18)
@@ -654,9 +658,10 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
             const sw = ctx.measureText(word).width
             this.dotWord(ctx, word, Math.max(pad, W - pad - sw), top0 + 250, 150, answerColor(slide.stance, false), 9)
           }
-          const yQ2 = top0 + 330, rateH2 = slide.ratings ? 56 : 0
+          ctx.fillStyle = I2; ctx.font = '900 200px Roboto, sans-serif'; ctx.fillText('«', pad - 10, top0 + 450)
+          const yQ2 = top0 + 470, rateH2 = slide.ratings ? 56 : 0
           ctx.fillStyle = PA
-          const fq3 = fitText(ctx, qt, '900', W - pad * 2, H - yQ2 - pad - bb - 90 - rateH2, 66, 32, 1.15)
+          const fq3 = fitText(ctx, qt, '900', W - pad * 2, H - yQ2 - pad - bb - 90 - rateH2, 64, 30, 1.15)
           drawLines(ctx, fq3, pad, yQ2 + fq3.size, 1.15)
           ctx.fillStyle = PA; ctx.font = '700 32px Roboto, sans-serif'
           const al3 = wrapLines(ctx, au, W - pad * 2).slice(0, 2)

@@ -43,6 +43,12 @@ export interface ArticleSection {
   photo: number
 }
 
+/** One piece of the article body, in reading order: for showing the article as a web page. */
+export type FlowItem =
+  | { kind: 'heading' | 'text'; text: string }
+  | { kind: 'photo'; photo: number; caption: string }
+  | { kind: 'quote'; text: string; author: string }
+
 export interface Article {
   slug: string
   url: string
@@ -59,6 +65,8 @@ export interface Article {
   listicle: boolean
   /** Question/answer pairs when the article is an interview, else empty. */
   interview: InterviewAnswer[]
+  /** The body in reading order: paragraphs, sub-headings, pictures and quotes (the lead image is not repeated). */
+  flow: FlowItem[]
   /** WePublish id, needed to read the comments of a «Frage des Tages». */
   id: string
   /** The poll of a «Frage des Tages», or null for an ordinary article. */
@@ -451,6 +459,10 @@ export function normalizeArticle(data: unknown): Article | null {
   }
   const blocks = list(latest['blocks'])
   let poll: ArticlePoll | null = null
+  const flow: FlowItem[] = []
+  const flowPhoto = (index: number, caption: string): void => {
+    if (index >= 0 && !(index === 0 && leadShown)) flow.push({ kind: 'photo', photo: index, caption })
+  }
 
   // The lead image comes first, with the caption of the image block that shows it.
   const leadId = str(obj(latest['image'])?.['id'])
@@ -458,14 +470,19 @@ export function normalizeArticle(data: unknown): Article | null {
     .map(obj)
     .find((b) => b?.['__typename'] === 'ImageBlock' && str(obj(b['image'])?.['id']) === leadId)
   if (latest['image']) addPhoto(latest['image'], str(leadBlock?.['caption']), false)
+  // The lead image opens the page, so the image block that repeats it is left out of the flow.
+  const leadShown = photos.length > 0
 
   for (const raw of blocks) {
     const block = obj(raw)
     if (!block) continue
     switch (block['__typename']) {
-      case 'ImageBlock':
-        attachPhoto(addPhoto(block['image'], str(block['caption']), false))
+      case 'ImageBlock': {
+        const index = addPhoto(block['image'], str(block['caption']), false)
+        attachPhoto(index)
+        flowPhoto(index, str(block['caption']))
         break
+      }
       case 'ListicleBlock':
         for (const entry of list(block['items'])) {
           const e = obj(entry)
@@ -473,14 +490,18 @@ export function normalizeArticle(data: unknown): Article | null {
           const text = richTextToPlain(e['richText'])
           current = { title: str(e['title']), text, photo: -1 }
           sections.push(current)
-          attachPhoto(e['image'] ? addPhoto(e['image'], str(e['title']), false) : -1)
+          const index = e['image'] ? addPhoto(e['image'], str(e['title']), false) : -1
+          attachPhoto(index)
+          if (current.title) flow.push({ kind: 'heading', text: current.title })
+          flowPhoto(index, '')
+          if (text) flow.push({ kind: 'text', text })
           texts.push([current.title, text].filter(Boolean).join('\n\n'))
         }
         break
       case 'ImageGalleryBlock':
         for (const entry of list(block['images'])) {
           const e = obj(entry)
-          if (e) addPhoto(e['image'], str(e['caption']), false)
+          if (e) flowPhoto(addPhoto(e['image'], str(e['caption']), false), str(e['caption']))
         }
         break
       case 'PollBlock': {
@@ -502,12 +523,14 @@ export function normalizeArticle(data: unknown): Article | null {
         if (text === '') break
         const photo = block['image'] ? addPhoto(block['image'], str(block['author']), true) : -1
         quotes.push({ text: /^[«"„“]/.test(text) ? text : `«${text}»`, author: str(block['author']), photo })
+        flow.push({ kind: 'quote', text, author: str(block['author']) })
         break
       }
       case 'RichTextBlock': {
         const text = richTextToPlain(block['richText'])
         if (text !== '') texts.push(text)
         for (const part of richTextParts(block['richText'])) {
+          flow.push(part)
           if (part.kind === 'heading') {
             current = { title: part.text, text: '', photo: -1 }
             sections.push(current)
@@ -538,6 +561,7 @@ export function normalizeArticle(data: unknown): Article | null {
     sections,
     listicle: sections.filter((x) => x.photo >= 0).length >= 3,
     interview: interviewOf(blocks),
+    flow,
     id: str(article['id']),
     poll,
     comments: []

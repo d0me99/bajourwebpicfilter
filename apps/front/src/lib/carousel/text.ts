@@ -508,3 +508,38 @@ export function textLayout(n: number): TextLayout {
   const i = Math.max(0, Math.floor(n)) % TEXT_LAYOUTS.length
   return TEXT_LAYOUTS[i] ?? 'oben'
 }
+
+/** File name of a photo exported for the website. */
+export function webFileName(slugOrPre: string, index: number): string {
+  const base = String(slugOrPre || 'bajour')
+    .toLowerCase()
+    .replace(/[^a-z0-9äöü]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return `${base || 'bajour'}-bild-${index + 1}.jpg`
+}
+
+/** One piece of an article shown as a web page (as the backend sends it in `flow`). */
+export type WebItem =
+  | { kind: 'heading' | 'text'; text: string }
+  | { kind: 'photo'; photo: number; caption: string }
+  | { kind: 'quote'; text: string; author: string }
+
+/**
+ * The body of the web preview. Takes the article's reading order when there is one, else the
+ * paragraphs of the body text (a hand-made post, an article loaded before the order existed).
+ * Every picture that is not the opening picture or a portrait shows up once: those the order
+ * does not place come at the end.
+ */
+export function webItems(
+  flow: WebItem[] | undefined,
+  body: string,
+  photos: { portrait?: boolean }[],
+  hero: number
+): WebItem[] {
+  const items: WebItem[] = flow && flow.length ? flow.filter((x) => x.kind !== 'photo' || (x.photo !== hero && x.photo >= 0 && x.photo < photos.length)) : String(body || '').split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean).map((text) => ({ kind: 'text' as const, text }))
+  const placed = new Set(items.flatMap((x) => (x.kind === 'photo' ? [x.photo] : [])))
+  photos.forEach((p, j) => {
+    if (j !== hero && !p.portrait && !placed.has(j)) items.push({ kind: 'photo', photo: j, caption: '' })
+  })
+  return items
+}

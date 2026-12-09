@@ -30,7 +30,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { altText, answerKey, mergeAnswers, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle, textLayout, TEXT_LAYOUTS } from '@/lib/carousel/text'
+import { altText, answerKey, mergeAnswers, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle, textLayout, TEXT_LAYOUTS, webFileName, webItems } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -120,6 +120,13 @@ const OVERLAYS = [
   { name: 'Weiss', c: '#FFFFFF' },
   { name: 'Pfirsich', c: '#FDDDD2' }
 ]
+const WEB_LOOKS = [
+  { id: 'fenster', name: 'Mit Fenster', hint: 'Gerastert. Gesichter fein, damit man die Person erkennt; andere Motive in einem gröberen Fenster.' },
+  { id: 'voll', name: 'Ganz gerastert', hint: 'Das ganze Bild gleichmässig gerastert, ohne Fenster.' },
+  { id: 'original', name: 'Original', hint: 'Zum Vergleich: das Foto, wie es heute im Artikel steht.' }
+]
+/** Width of a photo for the website, in pixels. */
+const WEB_WIDTH = 1440
 const STEPS = [[1, 'Artikel'], [2, 'Inhalt'], [3, 'Gestaltung'], [4, 'Vorschau & Export']]
 const HINT = 'font-size: 12px; line-height: 1.4; color: #3d3d3d'
 const STATUS = 'font-size: 13px; line-height: 1.4; color: #3d3d3d'
@@ -226,14 +233,17 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       sel: -1, arts: [], decks: [], listStatus: 'Artikel werden geladen …', loadingArt: -1, listMode: 'artikel', fdtStatus: '', fdtLoaded: false,
       format: '45', single: false, cell: 6, bright: 0, seed: 1,
       ink1: '#770A6A', ink2: '#FF0D63', paper: '#FDDDD2',
-      colorMode: 'palette', ocol: '#FF0D63', oalpha: 70, winColor: 'same',
+      colorMode: 'farbraster', ocol: '#FF0D63', oalpha: 70, winColor: 'same',
       canSample: false, canImages: false, generating: false, detecting: false, quoting: false, quoteStatus: '',
       link: '', linkStatus: '', editKey: null, logoOn: true, logoPos: 'tr', logoColor: 'schwarz', logoWhere: 'alle',
       genStatus: '', detectStatus: '', saveStatus: '', copied: false,
-      step: 1, ctab: 'text', igIdx: 0, refreshing: false, refreshStatus: ''
+      step: 1, ctab: 'text', igIdx: 0, refreshing: false, refreshStatus: '',
+      channel: 'social', webLook: 'fenster', webStatus: ''
     }
     this.imgs = {}
     this.slideEls = {}
+    this.webEls = {}
+    this.webRefs = {}
     this.layerCache = {}
     this.raf = 0
   }
@@ -385,7 +395,11 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     im.src = url
   }
   ready(img) { return img && img !== true ? img : null }
-  forceAll() { for (const k in this.slideEls) if (this.slideEls[k]) this.slideEls[k].dataset.key = ''; this.schedule() }
+  forceAll() {
+    for (const k in this.slideEls) if (this.slideEls[k]) this.slideEls[k].dataset.key = ''
+    for (const k in this.webEls) if (this.webEls[k]) this.webEls[k].dataset.key = ''
+    this.schedule()
+  }
   schedule() {
     if (this.raf) return
     this.raf = requestAnimationFrame(() => { this.raf = 0; if (this.deck()) this.draw() })
@@ -550,7 +564,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     for (let i = 0; i < photo.img.length; i++) seed = (seed * 31 + photo.img.charCodeAt(i)) % 9973
     let res
     if ((look === 'weingart' || look === 'duotone') && st.colorMode !== 'palette') {
-      // Colour screen: dot colours come from the photo; the window shows a coarser screen.
+      // Colour screen: dot colours come from the photo; windows show a finer (faces) or coarser screen.
       const coarse = o.coarse || 3.5
       const cw = Math.max(1, Math.round(W / (s * coarse))), ch = Math.max(1, Math.round(H / (s * coarse)))
       const small2 = document.createElement('canvas'); small2.width = cw; small2.height = ch
@@ -900,11 +914,53 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       const el = this.slideEls[i]
       if (el) this.drawSlide(el, plan[i], i, plan.length)
     }
+    for (const k in this.webEls) if (this.webEls[k]) this.drawWeb(this.webEls[k], Number(k))
     const es = this.editSlide(plan)
     if (es) {
       if (this.editPrevEl) this.drawSlide(this.editPrevEl, es.s, es.i, plan.length)
       if (this.editSrcEl) this.drawEditSrc(this.editSrcEl, es.s)
     }
+  }
+  /**
+   * An article photo for the website, whole and in its own proportions, in the chosen look:
+   * «Mit Fenster» rasters the photo, faces finer and other marked motifs in a coarser window,
+   * «Ganz gerastert» rasters everything evenly, «Original» shows it untouched for comparison.
+   */
+  drawWeb(el, j) {
+    const st = this.state, d = this.deck(), photo = d && d.photos[j], img = photo ? this.ready(this.imgs[photo.img]) : null
+    if (!img) return
+    const fr = this.frame(img, true), W = WEB_WIDTH, H = Math.round((W * fr.sh) / fr.sw)
+    const key = JSON.stringify([photo.img, photo.regions, st.webLook, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, st.colorMode, st.ocol, st.oalpha, st.winColor])
+    if (el.dataset.key === key) return
+    el.dataset.key = key; el.width = W; el.height = H
+    const ctx = el.getContext('2d'), rect = { x: 0, y: 0, w: 1, h: 1 }, ph = { ...photo, full: true }
+    if (st.webLook === 'original') { ctx.drawImage(img, 0, 0, W, H); return }
+    if (st.webLook === 'voll') { ctx.putImageData(this.rasterLayer(ph, rect, W, H, 'duotone', [], 'aus', false, 'web' + j), 0, 0); return }
+    const regs = this.mapRegions(this.onRegs(photo), rect)
+    ctx.putImageData(this.rasterLayer(ph, rect, W, H, 'weingart', regs, regs.length ? 'ort' : 'collage', !regs.length, 'web' + j), 0, 0)
+  }
+  webRef(j) {
+    if (!this.webRefs[j]) this.webRefs[j] = (el) => { if (el) { this.webEls[j] = el; el.dataset.key = ''; this.schedule() } else delete this.webEls[j] }
+    return this.webRefs[j]
+  }
+  saveWeb(j) {
+    const el = this.webEls[j], it = this.art()
+    if (!el) return Promise.resolve()
+    return new Promise((resolve) => {
+      el.toBlob((blob) => {
+        if (!blob) { resolve(); return }
+        const u = URL.createObjectURL(blob), link = document.createElement('a')
+        link.href = u; link.download = webFileName(it.slug || it.pre || 'bajour', j); document.body.appendChild(link); link.click(); link.remove()
+        setTimeout(() => URL.revokeObjectURL(u), 2000)
+        setTimeout(resolve, 350)
+      }, 'image/jpeg', 0.9)
+    })
+  }
+  async saveAllWeb() {
+    const ids = Object.keys(this.webEls).map(Number).sort((a, b) => a - b)
+    this.setState({ webStatus: ids.length + ' Bilder werden gespeichert …' })
+    for (const j of ids) await this.saveWeb(j)
+    this.setState({ webStatus: ids.length + ' Bilder gespeichert.' })
   }
   editSlide(plan) {
     const k = this.state.editKey
@@ -1031,8 +1087,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       }, 'image/png')
     })
   }
-  editCanvas(maxW) {
-    const d = this.deck(), p = d.photos[d.editPhoto], img = p ? this.ready(this.imgs[p.img]) : null
+  editCanvas(maxW, j) {
+    const d = this.deck(), p = d.photos[j === undefined ? d.editPhoto : j], img = p ? this.ready(this.imgs[p.img]) : null
     if (!img) return null
     const fr = this.frame(img, p.full), sc = Math.min(1, maxW / fr.sw), cv = document.createElement('canvas')
     cv.width = Math.round(fr.sw * sc); cv.height = Math.round(fr.sh * sc)
@@ -1072,8 +1128,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       })
       .catch((e) => this.setState({ quoting: false, quoteStatus: e.message, ...(e.status === 503 ? { canSample: false, canImages: false } : {}) }))
   }
-  detect() {
-    const st = this.state, d = this.deck(), cv = this.editCanvas(1000), sel = st.sel, j = d.editPhoto
+  detect(jj) {
+    const st = this.state, d = this.deck(), j = jj === undefined ? d.editPhoto : jj, cv = this.editCanvas(1000, j), sel = st.sel
     if (!cv || st.detecting) return
     let image
     try {
@@ -1133,22 +1189,123 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   render(): ReactNode {
     const st = this.state
     const d = this.deck()
-    const step = d ? st.step : 1
+    const step = d ? st.step : 1, web = st.channel === 'web'
     return (
       <div className="bjc bjc-root" style={css('max-width: 1440px; margin: 0 auto; padding: 28px 32px 64px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px')}>
         <style>{GLOBAL_CSS}</style>
         <header style={css('display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; justify-content: space-between')}>
           <div style={css('display: flex; flex-direction: column; gap: 4px; min-width: 0')}>
-            <div style={css('font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #770A6A')}>Bajour · Social Media</div>
-            <h1 className="bjc-h1" style={css('margin: 0; font-size: 34px; line-height: 1.1; font-weight: 900')}>Carousel-Generator</h1>
+            <div style={css('font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #770A6A')}>Bajour · Rasterfilm</div>
+            <h1 className="bjc-h1" style={css('margin: 0; font-size: 34px; line-height: 1.1; font-weight: 900')}>{web ? 'Bilder fürs Web' : 'Carousel-Generator'}</h1>
           </div>
           {d ? <div className="clamp2" style={css('max-width: 620px; font-size: 15px; font-weight: 700; color: #3d3d3d')}>{this.art().pre ? this.art().pre + ' · ' : ''}{d.cover}</div> : null}
         </header>
-        {this.renderStepBar(step, !!d)}
-        {step === 1 ? this.renderStep1() : step === 2 ? this.renderStep2() : step === 3 ? this.renderStep3() : this.renderStep4()}
-        {d ? this.renderNav(step) : null}
+        {this.renderChannels(web)}
+        {web ? this.renderWeb() : (
+          <>
+            {this.renderStepBar(step, !!d)}
+            {step === 1 ? this.renderStep1() : step === 2 ? this.renderStep2() : step === 3 ? this.renderStep3() : this.renderStep4()}
+            {d ? this.renderNav(step) : null}
+          </>
+        )}
       </div>
     )
+  }
+
+  /** The two channels: the carousel for social media, and the article's photos for the website. */
+  renderChannels(web): ReactNode {
+    const tab = (id, name, sub) => {
+      const on = (id === 'web') === web
+      return (
+        <button key={id} type="button" role="tab" aria-selected={on} className="btn" onClick={() => this.setState({ channel: id, editKey: null })} style={css(`flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 16px; border: none; border-bottom: 4px solid ${on ? '#FF0D63' : 'transparent'}; background: transparent; color: ${on ? '#770A6A' : '#6b5f5a'}; font: 900 18px 'Roboto', sans-serif; cursor: pointer; text-align: left`)}>
+          {name}
+          <span style={css('font: 500 12px Roboto, sans-serif; color: #3d3d3d')}>{sub}</span>
+        </button>
+      )
+    }
+    return (
+      <div role="tablist" aria-label="Kanal" className="bjc-channels" style={css('display: flex; gap: 8px; border-bottom: 1px solid #e6d8d2')}>
+        {tab('social', 'Social', 'Carousel für Instagram')}
+        {tab('web', 'Web', 'Fotos im Artikel')}
+      </div>
+    )
+  }
+
+  /** Web: the article as a page, every photo in the raster look where it stands, ready to download. */
+  renderWeb(): ReactNode {
+    const st = this.state, d = this.deck(), it = this.art()
+    if (!d) {
+      return this.columns(this.renderArticles(), (
+        <div style={css('display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.5; color: #3d3d3d; max-width: 640px')}>
+          <div style={css('font-size: 18px; font-weight: 900; color: #1a1a1a')}>{st.loadingArt >= 0 ? 'Artikel wird geladen …' : 'Fotos für den Artikel'}</div>
+          <div>Wähle links einen Artikel. Hier erscheint er so, wie er auf der Website steht, nur mit allen Fotos im Rasterfilm-Look. Die Bilder kannst du einzeln oder alle zusammen als JPG herunterladen und im CMS ersetzen.</div>
+        </div>
+      ))
+    }
+    const v = this.vals(), photos = d.photos || []
+    const hero = photos.length && !photos[0].portrait ? 0 : -1
+    const items = webItems(it.flow, d.body || it.body || '', photos, hero)
+    const look = WEB_LOOKS.filter((l) => l.id === st.webLook)[0] || WEB_LOOKS[0]
+    const figure = (j, caption) => {
+      const p = photos[j]
+      if (!p) return null
+      const cap = String(caption || p.caption || '').trim()
+      return (
+        <figure key={'f' + j} style={css('margin: 8px 0; display: flex; flex-direction: column; gap: 6px')}>
+          <canvas ref={this.webRef(j)} role="img" aria-label={'Foto ' + (j + 1) + (cap ? ': ' + cap : '')} style={css('display: block; width: 100%; height: auto; background: #f2ebe8')} />
+          <figcaption style={css('display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; align-items: baseline; font-size: 13px; line-height: 1.4; color: #3d3d3d')}>
+            <span style={css('flex: 1 1 260px; min-width: 0')}>{cap}{p.credit ? <span style={css('color: #6b5f5a')}>{(cap ? ' · ' : '') + 'Foto: ' + p.credit}</span> : null}</span>
+            <span style={css('display: flex; gap: 6px')}>
+              {st.canImages && st.webLook === 'fenster' ? <button type="button" className="btn" onClick={() => this.detect(j)} disabled={st.detecting} style={css(BTN_OUTLINE + '; min-height: 32px; padding: 0 10px; font-size: 12px')}>{(p.regions || []).length ? 'Motive neu erkennen' : 'Gesichter erkennen'}</button> : null}
+              <button type="button" className="btn" onClick={() => this.saveWeb(j)} style={css(BTN_OUTLINE + '; min-height: 32px; padding: 0 10px; font-size: 12px')}>JPG laden</button>
+            </span>
+          </figcaption>
+        </figure>
+      )
+    }
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Bildlook fürs Web</div>
+        <div role="radiogroup" aria-label="Bildlook" style={css('display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px')}>
+          {WEB_LOOKS.map((l) => {
+            const on = st.webLook === l.id
+            return <button key={l.id} type="button" role="radio" aria-checked={on} className="btn" onClick={() => this.setState({ webLook: l.id })} style={css(`min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)}>{l.name}</button>
+          })}
+        </div>
+        <div style={css(HINT)}>{look.hint} Die Fotos behalten ihr Format und werden {WEB_WIDTH} px breit.</div>
+        {st.webLook !== 'original' ? this.renderLookControls(v, true) : null}
+        <div role="status" style={css(STATUS)}>{st.detecting || st.detectStatus ? st.detectStatus : ''}</div>
+        <button type="button" className="btn" onClick={() => this.saveAllWeb()} style={css(BTN_MAIN)}>Alle Bilder als JPG laden</button>
+        <div role="status" style={css(STATUS)}>{st.webStatus}</div>
+        <div style={css(HINT)}>Farben und Rasterweite gelten auch für das Carousel unter «Social».</div>
+        <details style={css('border-top: 1px solid #e6c7bb; padding-top: 12px')}>
+          <summary style={css('cursor: pointer; font-size: 14px; font-weight: 700; color: #770A6A')}>Anderen Artikel wählen</summary>
+          <div style={css('padding-top: 10px')}>{this.renderArticles()}</div>
+        </details>
+      </>
+    )
+    const right = (
+      <article aria-label="Artikel mit gerasterten Fotos" style={css('width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 14px; color: #1a1a1a')}>
+        {it.pre ? <div style={css('font-size: 14px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #FF0D63')}>{it.pre}</div> : null}
+        <h2 style={css('margin: 0; font-size: clamp(28px, 4.4vw, 44px); line-height: 1.08; font-weight: 900')}>{d.cover || it.title}</h2>
+        {it.lead ? <p style={css('margin: 0; font-size: clamp(17px, 2.2vw, 20px); line-height: 1.45; font-weight: 700')}>{it.lead}</p> : null}
+        {it.author || it.date ? <div style={css('font-size: 14px; color: #6b5f5a')}>{[it.author, it.date].filter(Boolean).join(' · ')}</div> : null}
+        {hero >= 0 ? figure(hero, '') : null}
+        {items.map((x, k) => {
+          if (x.kind === 'photo') return figure(x.photo, x.caption)
+          if (x.kind === 'heading') return <h3 key={k} style={css('margin: 14px 0 0; font-size: 24px; line-height: 1.2; font-weight: 900')}>{x.text}</h3>
+          if (x.kind === 'quote') return (
+            <blockquote key={k} style={css('margin: 10px 0; padding: 0 0 0 20px; border-left: 6px solid #FF0D63; display: flex; flex-direction: column; gap: 6px')}>
+              <div style={css('font-size: 24px; line-height: 1.3; font-weight: 900; color: #770A6A')}>{x.text}</div>
+              {x.author ? <div style={css('font-size: 14px; color: #3d3d3d')}>{x.author}</div> : null}
+            </blockquote>
+          )
+          return <p key={k} style={css('margin: 0; font-size: 18px; line-height: 1.6; white-space: pre-line')}>{x.text}</p>
+        })}
+        {!photos.length ? <div style={css(STATUS)}>Dieser Artikel hat keine Fotos.</div> : null}
+      </article>
+    )
+    return this.columns(left, right)
   }
 
   renderStepBar(step, hasDeck): ReactNode {
@@ -1537,65 +1694,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
               <button key={f.name} type="button" className="btn" onClick={f.pick} aria-pressed={f.pressed} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: ${f.bg}; color: ${f.fg}; font: 500 14px 'Roboto', sans-serif; cursor: pointer`)}>{f.name}</button>
             ))}
           </div>
-          <div style={css('display: flex; flex-direction: column; gap: 4px')}>
-            <div style={css('display: flex; justify-content: space-between; font-size: 14px; font-weight: 500')}><label htmlFor="sc-cell">Rasterweite</label><span>{st.cell}</span></div>
-            <input id="sc-cell" type="range" min="3" max="14" step="0.5" value={st.cell} onChange={(e) => this.setState({ cell: Number(e.target.value) })} />
-          </div>
-          <div style={css('display: flex; flex-direction: column; gap: 4px')}>
-            <div style={css('display: flex; justify-content: space-between; font-size: 14px; font-weight: 500')}><label htmlFor="sc-bright">Helligkeit</label><span>{(st.bright > 0 ? '+' : '') + st.bright}</span></div>
-            <input id="sc-bright" type="range" min="-50" max="50" step="1" value={st.bright} onChange={(e) => this.setState({ bright: Number(e.target.value) })} />
-          </div>
-          <div style={css('display: flex; flex-direction: column; gap: 6px')}>
-            <div style={css('font-size: 14px; font-weight: 500')}>Bildfarbe</div>
-            <div role="radiogroup" aria-label="Bildfarbe" style={css('display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px')}>
-              {COLOR_MODES.map((m) => {
-                const on = st.colorMode === m.id
-                return <button key={m.id} type="button" role="radio" aria-checked={on} className="btn" onClick={() => this.setState({ colorMode: m.id })} style={css(`min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)}>{m.name}</button>
-              })}
-            </div>
-            {st.colorMode !== 'palette' ? (
-              <div style={css('display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #FDDDD2')}>
-                <div style={css(HINT)}>{st.colorMode === 'farbraster' ? 'Das Foto wird ganz aus Punkten in seinen eigenen Farben aufgebaut.' : 'Das Foto bleibt, darüber liegt ein Punktraster in der Overlay-Farbe.'} Bei Gesichtern und Motiven wird im Fenster gröber gerastert.</div>
-                <div style={css('font-size: 13px; font-weight: 500')}>Overlay-Farbe</div>
-                <div style={css('display: flex; flex-wrap: wrap; gap: 6px; align-items: center')}>
-                  {OVERLAYS.map((oc) => {
-                    const on = st.ocol.toUpperCase() === oc.c
-                    return <button key={oc.c} type="button" className="btn" onClick={() => this.setState({ ocol: oc.c })} aria-pressed={on} aria-label={'Overlay ' + oc.name} title={oc.name} style={css(`width: 38px; height: 38px; padding: 0; border-radius: 8px; cursor: pointer; border: 3px solid ${on ? '#FF0D63' : '#c9b2aa'}; background: ${oc.c}`)} />
-                  })}
-                  <label className="btn" style={css("position: relative; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px; border-radius: 8px; border: 2px solid #770A6A; background: #ffffff; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>
-                    <span style={css(`width: 16px; height: 16px; border-radius: 4px; border: 1px solid #c9b2aa; background: ${st.ocol}`)} />
-                    Eigene
-                    <input type="color" value={st.ocol} onChange={(e) => this.setState({ ocol: e.target.value })} aria-label="Eigene Overlay-Farbe" style={css('position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer')} />
-                  </label>
-                </div>
-                {st.colorMode === 'overlay' ? (
-                  <div style={css('display: flex; flex-direction: column; gap: 4px')}>
-                    <div style={css('display: flex; justify-content: space-between; font-size: 13px; font-weight: 500')}><label htmlFor="sc-oalpha">Deckkraft des Overlays</label><span>{st.oalpha} %</span></div>
-                    <input id="sc-oalpha" type="range" min="10" max="100" step="1" value={st.oalpha} onChange={(e) => this.setState({ oalpha: Number(e.target.value) })} />
-                  </div>
-                ) : null}
-                <div style={css('font-size: 13px; font-weight: 500')}>Farbe im Fenster</div>
-                <div role="radiogroup" aria-label="Farbe im Fenster" style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
-                  {[['same', 'Gleiche Farben, gröber'], ['overlay', 'Overlay-Farbe']].map(([id, name]) => {
-                    const on = st.winColor === id
-                    return <button key={id} type="button" role="radio" aria-checked={on} className="btn" onClick={() => this.setState({ winColor: id })} style={css(`min-height: 38px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : '#ffffff'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
-                  })}
-                </div>
-              </div>
-            ) : null}
-          </div>
-          <div style={css('display: flex; flex-direction: column; gap: 6px')}>
-            <div style={css('font-size: 14px; font-weight: 500')}>Farben: {v.comboName}</div>
-            <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
-              {v.combos.map((c) => (
-                <button key={c.name} type="button" className="btn" onClick={c.pick} aria-label={c.name} title={c.name} aria-pressed={c.pressed} style={css(`display: flex; width: 40px; height: 38px; padding: 0; border-radius: 8px; overflow: hidden; cursor: pointer; border: 3px solid ${c.border}; background: ${c.c3}`)}>
-                  <span style={css(`flex: 1; background: ${c.c1}`)} />
-                  <span style={css(`flex: 1; background: ${c.c2}`)} />
-                  <span style={css(`flex: 1; background: ${c.c3}`)} />
-                </button>
-              ))}
-            </div>
-          </div>
+          {this.renderLookControls(v)}
           <div style={css('display: flex; flex-direction: column; gap: 8px')}>
             <button type="button" className="btn" onClick={() => this.setState({ logoOn: !st.logoOn })} aria-pressed={st.logoOn} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #1a1a1a; background: ${st.logoOn ? '#1a1a1a' : 'transparent'}; color: ${st.logoOn ? '#ffffff' : '#1a1a1a'}; font: 700 14px 'Roboto', sans-serif; cursor: pointer`)}>{st.logoOn ? '«b»-Logo eingeblendet ✓' : '«b»-Logo ausgeblendet'}</button>
             {st.logoOn ? (
@@ -1624,6 +1723,76 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           <button type="button" className="btn" onClick={() => this.setState({ seed: st.seed + 1 })} style={css("min-height: 40px; border-radius: 8px; border: 2px solid #FF0D63; background: #FF0D63; color: #ffffff; font: 700 14px 'Roboto', sans-serif; cursor: pointer")}>Raster neu würfeln</button>
         </div>
         ) : null}
+      </>
+    )
+  }
+
+  /** Raster width, brightness, colour mode and palette: shared by Social (step 3) and Web. */
+  renderLookControls(v, web): ReactNode {
+    const st = this.state
+    return (
+      <>
+          <div style={css('display: flex; flex-direction: column; gap: 4px')}>
+            <div style={css('display: flex; justify-content: space-between; font-size: 14px; font-weight: 500')}><label htmlFor="sc-cell">Rasterweite</label><span>{st.cell}</span></div>
+            <input id="sc-cell" type="range" min="3" max="14" step="0.5" value={st.cell} onChange={(e) => this.setState({ cell: Number(e.target.value) })} />
+          </div>
+          <div style={css('display: flex; flex-direction: column; gap: 4px')}>
+            <div style={css('display: flex; justify-content: space-between; font-size: 14px; font-weight: 500')}><label htmlFor="sc-bright">Helligkeit</label><span>{(st.bright > 0 ? '+' : '') + st.bright}</span></div>
+            <input id="sc-bright" type="range" min="-50" max="50" step="1" value={st.bright} onChange={(e) => this.setState({ bright: Number(e.target.value) })} />
+          </div>
+          <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+            <div style={css('font-size: 14px; font-weight: 500')}>Bildfarbe</div>
+            <div role="radiogroup" aria-label="Bildfarbe" style={css('display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px')}>
+              {COLOR_MODES.map((m) => {
+                const on = st.colorMode === m.id
+                return <button key={m.id} type="button" role="radio" aria-checked={on} className="btn" onClick={() => this.setState({ colorMode: m.id })} style={css(`min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)}>{m.name}</button>
+              })}
+            </div>
+            {st.colorMode !== 'palette' ? (
+              <div style={css('display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #FDDDD2')}>
+                <div style={css(HINT)}>{st.colorMode === 'farbraster' ? 'Das Foto wird ganz aus Punkten in seinen eigenen Farben aufgebaut.' : 'Das Foto bleibt, darüber liegt ein Punktraster in der Overlay-Farbe.'} Gesichter werden feiner gerastert, damit man sie erkennt, andere Motive im Fenster gröber.</div>
+                <div style={css('font-size: 13px; font-weight: 500')}>Overlay-Farbe</div>
+                <div style={css('display: flex; flex-wrap: wrap; gap: 6px; align-items: center')}>
+                  {OVERLAYS.map((oc) => {
+                    const on = st.ocol.toUpperCase() === oc.c
+                    return <button key={oc.c} type="button" className="btn" onClick={() => this.setState({ ocol: oc.c })} aria-pressed={on} aria-label={'Overlay ' + oc.name} title={oc.name} style={css(`width: 38px; height: 38px; padding: 0; border-radius: 8px; cursor: pointer; border: 3px solid ${on ? '#FF0D63' : '#c9b2aa'}; background: ${oc.c}`)} />
+                  })}
+                  <label className="btn" style={css("position: relative; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px; border-radius: 8px; border: 2px solid #770A6A; background: #ffffff; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>
+                    <span style={css(`width: 16px; height: 16px; border-radius: 4px; border: 1px solid #c9b2aa; background: ${st.ocol}`)} />
+                    Eigene
+                    <input type="color" value={st.ocol} onChange={(e) => this.setState({ ocol: e.target.value })} aria-label="Eigene Overlay-Farbe" style={css('position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer')} />
+                  </label>
+                </div>
+                {st.colorMode === 'overlay' ? (
+                  <div style={css('display: flex; flex-direction: column; gap: 4px')}>
+                    <div style={css('display: flex; justify-content: space-between; font-size: 13px; font-weight: 500')}><label htmlFor="sc-oalpha">Deckkraft des Overlays</label><span>{st.oalpha} %</span></div>
+                    <input id="sc-oalpha" type="range" min="10" max="100" step="1" value={st.oalpha} onChange={(e) => this.setState({ oalpha: Number(e.target.value) })} />
+                  </div>
+                ) : null}
+                <div style={css('font-size: 13px; font-weight: 500')}>Farbe im Fenster</div>
+                <div role="radiogroup" aria-label="Farbe im Fenster" style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
+                  {[['same', 'Gleiche Farben'], ['overlay', 'Overlay-Farbe']].map(([id, name]) => {
+                    const on = st.winColor === id
+                    return <button key={id} type="button" role="radio" aria-checked={on} className="btn" onClick={() => this.setState({ winColor: id })} style={css(`min-height: 38px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : '#ffffff'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
+          {web && st.colorMode !== 'palette' ? null : (
+          <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+            <div style={css('font-size: 14px; font-weight: 500')}>Farben: {v.comboName}</div>
+            <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+              {v.combos.map((c) => (
+                <button key={c.name} type="button" className="btn" onClick={c.pick} aria-label={c.name} title={c.name} aria-pressed={c.pressed} style={css(`display: flex; width: 40px; height: 38px; padding: 0; border-radius: 8px; overflow: hidden; cursor: pointer; border: 3px solid ${c.border}; background: ${c.c3}`)}>
+                  <span style={css(`flex: 1; background: ${c.c1}`)} />
+                  <span style={css(`flex: 1; background: ${c.c2}`)} />
+                  <span style={css(`flex: 1; background: ${c.c3}`)} />
+                </button>
+              ))}
+            </div>
+          </div>
+          )}
       </>
     )
   }

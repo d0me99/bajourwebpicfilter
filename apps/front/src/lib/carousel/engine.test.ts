@@ -81,3 +81,34 @@ describe('renderColorLook', () => {
     expect(m[1]).toBeGreaterThan(20)
   })
 })
+
+describe('windows over faces', () => {
+  // A photo with fine detail (stripes 6 px wide); the blurred copies have lost it.
+  const w = 96,
+    h = 64,
+    src = flat(w, h, [0, 0, 0]),
+    grey = flat(w, h, [128, 128, 128])
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const v = Math.floor(x / 6) % 2 ? 255 : 0,
+        i = (y * w + x) * 4
+      src.data[i] = v
+      src.data[i + 1] = v
+      src.data[i + 2] = v
+    }
+  // How far the columns of the window stray from the stripes of the photo.
+  const detailLoss = (kind: string) => {
+    const region = { kind, x: 0.25, y: 0.25, w: 0.5, h: 0.5 }
+    const out = renderColorLook(src, grey, grey, w, h, 2, null, { ...BASE, base: 'farbraster', mode: 'ort', regions: [region] })
+    let loss = 0
+    for (let x = 32; x < 64; x++) {
+      let o = 0
+      for (let y = 24; y < 40; y++) o += out.data[(y * w + x) * 4] ?? 0
+      loss += Math.abs(o / 16 - (src.data[(24 * w + x) * 4] ?? 0))
+    }
+    return loss / 32
+  }
+  it('rasters a face finer, from the sharp photo, so its detail stays', () => {
+    expect(detailLoss('gesicht')).toBeLessThan(detailLoss('motiv') * 0.7)
+  })
+})

@@ -113,6 +113,32 @@ describe('sections', () => {
     expect(a?.listicle).toBe(true)
     expect(a?.body).toContain('Drei\n\nText drei')
   })
+  it('keeps the body in reading order for the web view, pictures where they stand', () => {
+    const para = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })
+    const img = (id: string) => ({ __typename: 'ImageBlock', caption: 'Bild ' + id, image: { id, source: 'S', transformURL: `https://img/${id}` } })
+    const a = normalizeArticle({
+      article: {
+        slug: 's',
+        latest: {
+          title: 'T',
+          image: { id: 'lead', source: 'S', transformURL: 'https://img/lead' },
+          blocks: [
+            img('lead'),
+            { __typename: 'RichTextBlock', richText: { type: 'doc', content: [para('Eins'), { type: 'heading', content: [{ type: 'text', text: 'Zwischentitel' }] }] } },
+            img('b'),
+            { __typename: 'QuoteBlock', quote: 'Wichtig.', author: 'Anna' },
+            { __typename: 'ImageGalleryBlock', images: [{ caption: 'G', image: { id: 'lead', transformURL: 'https://img/lead' } }] }
+          ]
+        }
+      }
+    })
+    expect(a?.flow).toEqual([
+      { kind: 'text', text: 'Eins' },
+      { kind: 'heading', text: 'Zwischentitel' },
+      { kind: 'photo', photo: 1, caption: 'Bild b' },
+      { kind: 'quote', text: 'Wichtig.', author: 'Anna' }
+    ])
+  })
   it('is no listicle without pictures per section', () => {
     expect(normalizeArticle(fixture)?.listicle).toBe(false)
   })

@@ -1,4 +1,4 @@
-import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead, textLayout } from './text'
+import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead, textLayout, webFileName, webItems, type WebItem } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -250,5 +250,32 @@ describe('textLayout', () => {
   })
   it('treats odd input as the first slide', () => {
     expect(textLayout(-3)).toBe('oben')
+  })
+})
+
+describe('web view', () => {
+  it('names exported photos after the article', () => {
+    expect(webFileName('Sauna am Rhein!', 1)).toBe('sauna-am-rhein-bild-2.jpg')
+    expect(webFileName('', 0)).toBe('bajour-bild-1.jpg')
+  })
+  it('keeps the reading order and adds pictures it does not place', () => {
+    const flow: WebItem[] = [
+      { kind: 'text', text: 'A' },
+      { kind: 'photo', photo: 0, caption: 'lead' },
+      { kind: 'photo', photo: 2, caption: 'zwei' }
+    ]
+    const photos = [{}, { portrait: true }, {}, {}]
+    expect(webItems(flow, '', photos, 0)).toEqual([
+      { kind: 'text', text: 'A' },
+      { kind: 'photo', photo: 2, caption: 'zwei' },
+      { kind: 'photo', photo: 3, caption: '' }
+    ])
+  })
+  it('falls back to the paragraphs of the body', () => {
+    expect(webItems(undefined, 'Eins\n\nZwei', [{}, {}], 0)).toEqual([
+      { kind: 'text', text: 'Eins' },
+      { kind: 'text', text: 'Zwei' },
+      { kind: 'photo', photo: 1, caption: '' }
+    ])
   })
 })

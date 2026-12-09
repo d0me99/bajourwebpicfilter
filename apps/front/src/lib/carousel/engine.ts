@@ -281,7 +281,7 @@ function renderLook(id, src, blur, w, h, s, strength, pal, focus, vary, ex) {
         var rg = regs[rq];
         var ox0 = snapX((rg.x - rg.w * 0.12) * w), oy0 = snapY((rg.y - rg.h * 0.12) * h);
         var ox1 = Math.max(ox0 + gcx, snapX((rg.x + rg.w * 1.12) * w)), oy1 = Math.max(oy0 + gcy, snapY((rg.y + rg.h * 1.12) * h));
-        WIN.push({ x0: ox0, y0: oy0, x1: ox1, y1: oy1, sx0: ox0, sy0: oy0, z: 1 });
+        WIN.push({ x0: ox0, y0: oy0, x1: ox1, y1: oy1, sx0: ox0, sy0: oy0, z: 1, fine: rg.kind === 'gesicht' });
       }
     } else if (regs.length && wMode === 'lupe') {
       var rg0 = regs[0], zz = ex && ex.zoom ? ex.zoom : (vOn ? 1.8 + rv(23) * 0.9 : 2.2);
@@ -303,7 +303,7 @@ function renderLook(id, src, blur, w, h, s, strength, pal, focus, vary, ex) {
         if (cost < best) { best = cost; lx0 = cx0; ly0 = cy0; }
       }
       var lsx = rcx - dW / (2 * zE), lsy = rcy - dH / (2 * zE);
-      WIN.push({ x0: lx0, y0: ly0, x1: lx0 + dW, y1: ly0 + dH, sx0: lsx, sy0: lsy, z: zE });
+      WIN.push({ x0: lx0, y0: ly0, x1: lx0 + dW, y1: ly0 + dH, sx0: lsx, sy0: lsy, z: zE, fine: rg0.kind === 'gesicht' });
       MARK = { x0: lsx, y0: lsy, x1: lsx + dW / zE, y1: lsy + dH / zE };
     } else {
       WIN.push({ x0: wx0, y0: wy0, x1: wx1, y1: wy1, sx0: wx0 + wsx, sy0: wy0 + wsy, z: 1 });
@@ -313,6 +313,7 @@ function renderLook(id, src, blur, w, h, s, strength, pal, focus, vary, ex) {
     }
   }
   var c15 = Math.cos(0.2618 + dA), s15 = Math.sin(0.2618 + dA), c45 = Math.cos(0.7854 + dA), s45 = Math.sin(0.7854 + dA);
+  var fineS = Math.max(1.2, s * 0.55);
   var c75 = Math.cos(1.309 + dA), s75 = Math.sin(1.309 + dA), cm45 = Math.cos(-0.7854 + dA), sm45 = Math.sin(-0.7854 + dA);
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
@@ -409,8 +410,13 @@ function renderLook(id, src, blur, w, h, s, strength, pal, focus, vary, ex) {
           // Coarse film in Farbe 2 showing the mapped (possibly enlarged) part of the picture.
           var sxw = Math.min(w - 1, Math.max(0, Math.round(win.sx0 + (x - win.x0) / win.z)));
           var syw = Math.min(h - 1, Math.max(0, Math.round(win.sy0 + (y - win.y0) / win.z)));
-          f2 = dotCov(x, y, 1, 0, coarse, clamp01((1 - win.src[syw * w + sxw]) * 1.1));
-          if (win.z > 1.2) {
+          // Faces get a finer screen than the picture around them, from the sharp picture, so
+          // the person stays recognisable; other motifs get the coarse one.
+          if (win.fine) { f2 = dotCov(x, y, c45, s45, fineS, clamp01((1 - L[syw * w + sxw]) * 1.05)); f1 = 0; }
+          else f2 = dotCov(x, y, 1, 0, coarse, clamp01((1 - win.src[syw * w + sxw]) * 1.1));
+          if (win.fine) {
+            if (win.z > 1.2 && Math.min(x - win.x0, win.x1 - 1 - x, y - win.y0, win.y1 - 1 - y) < markW) f1 = 1;
+          } else if (win.z > 1.2) {
             f1 = 0.45 * dotCov(x, y, c45, s45, s, clamp01(1 - L[syw * w + sxw]));
             var fd = Math.min(x - win.x0, win.x1 - 1 - x, y - win.y0, win.y1 - 1 - y);
             if (fd < markW) f1 = 1;
@@ -601,7 +607,7 @@ function renderColorLook(src, blurS, blurC, w, h, s, vary, ex) {
         var rg = regs[rq];
         var ox0 = snapX((rg.x - rg.w * 0.12) * w), oy0 = snapY((rg.y - rg.h * 0.12) * h);
         var ox1 = Math.max(ox0 + gcx, snapX((rg.x + rg.w * 1.12) * w)), oy1 = Math.max(oy0 + gcy, snapY((rg.y + rg.h * 1.12) * h));
-        WIN.push({ x0: ox0, y0: oy0, x1: ox1, y1: oy1, sx0: ox0, sy0: oy0, z: 1 });
+        WIN.push({ x0: ox0, y0: oy0, x1: ox1, y1: oy1, sx0: ox0, sy0: oy0, z: 1, fine: rg.kind === 'gesicht' });
       }
     } else if (regs.length && mode === 'lupe') {
       var rg0 = regs[0], zz = ex.zoom || 2.2;
@@ -622,7 +628,7 @@ function renderColorLook(src, blurS, blurC, w, h, s, vary, ex) {
         if (cost < best) { best = cost; lx0 = cx0; ly0 = cy0; }
       }
       var lsx = rcx - dW / (2 * zE), lsy = rcy - dH / (2 * zE);
-      WIN.push({ x0: lx0, y0: ly0, x1: lx0 + dW, y1: ly0 + dH, sx0: lsx, sy0: lsy, z: zE });
+      WIN.push({ x0: lx0, y0: ly0, x1: lx0 + dW, y1: ly0 + dH, sx0: lsx, sy0: lsy, z: zE, fine: rg0.kind === 'gesicht' });
       MARK = { x0: lsx, y0: lsy, x1: lsx + dW / zE, y1: lsy + dH / zE };
     } else {
       var wx0 = (vOn ? (rv(12) < 0.5 ? 0.5 + rv(13) * 0.08 : 0.02 + rv(13) * 0.08) : 0.5) * w, wx1 = wx0 + (vOn ? 0.36 + rv(14) * 0.1 : 0.44) * w;
@@ -658,10 +664,23 @@ function renderColorLook(src, blurS, blurC, w, h, s, vary, ex) {
       if (win) {
         var sxw = Math.min(w - 1, Math.max(0, Math.round(win.sx0 + (x - win.x0) / win.z)));
         var syw = Math.min(h - 1, Math.max(0, Math.round(win.sy0 + (y - win.y0) / win.z)));
-        var j = (syw * w + sxw) * 4, arr = win.z > 1.2 ? b : bc;
+        var j = (syw * w + sxw) * 4, arr = win.fine ? a : win.z > 1.2 ? b : bc;
         var dk = clamp01((1 - lumOf(arr, j)) * 1.1 - 0.05);
         tone(arr, j);
-        if (same) {
+        if (win.fine) {
+          // Faces: a finer screen than around them, from the sharp photo, so the person stays recognisable.
+          var fs = Math.max(1.2, s * 0.55);
+          if (same || ex.base !== 'overlay') {
+            area = 0.18 + 0.72 * dk;
+            cov = dotCov(x, y, c45, s45, fs, dotForArea(area));
+            r = chMix(T[0], PA[0] + (T[0] - PA[0]) * gapT, area, cov);
+            g = chMix(T[1], PA[1] + (T[1] - PA[1]) * gapT, area, cov);
+            bl = chMix(T[2], PA[2] + (T[2] - PA[2]) * gapT, area, cov);
+          } else {
+            cov = alpha * 0.7 * dotCov(x, y, c45, s45, fs, clamp01(dk * 0.9));
+            r = T[0] + (OC[0] - T[0]) * cov; g = T[1] + (OC[1] - T[1]) * cov; bl = T[2] + (OC[2] - T[2]) * cov;
+          }
+        } else if (same) {
           // Coarser screen, straight (0°) against the fine 45° screen, in the photo's own colours.
           var gw2 = Math.max(gapT, 0.15);
           area = 0.18 + 0.72 * dk;

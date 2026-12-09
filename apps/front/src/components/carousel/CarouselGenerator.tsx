@@ -1273,6 +1273,22 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         }
       return out
     }
+    if (cut === 'fein') {
+      // No hard cut: outside the outline the raster grows from fine over a middle step to the
+      // background's cell, across the band of the blurred mask (G).
+      const D = layer({ fixedCell: Math.max(2, cell * 0.72) }).data
+      for (let i = 0; i < o.length; i += 4) {
+        const u = Math.min(1, (M[i + 2] / 255) * 0.5 + (M[i + 1] / 255) * 1.3)
+        const lo = u < 0.5 ? B : D,
+          hi = u < 0.5 ? D : P,
+          a = u < 0.5 ? u * 2 : (u - 0.5) * 2
+        o[i] = lo[i] * (1 - a) + hi[i] * a
+        o[i + 1] = lo[i + 1] * (1 - a) + hi[i + 1] * a
+        o[i + 2] = lo[i + 2] * (1 - a) + hi[i + 2] * a
+        o[i + 3] = 255
+      }
+      return out
+    }
     for (let i = 0; i < o.length; i += 4) {
       const a = M[i + 2] / 255
       o[i] = B[i] * (1 - a) + P[i] * a

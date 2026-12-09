@@ -1,4 +1,4 @@
-import { ltFrameName, ltFrames, ltReveal } from './lowerthird'
+import { LT_STYLES, cellHash, cellSize, ltFrameName, ltFrames, ltReveal, ltTail } from './lowerthird'
 import { crc32, utf8, zipStore } from './zip'
 
 describe('lower third timing', () => {
@@ -16,6 +16,39 @@ describe('lower third timing', () => {
   it('counts frames at 25 fps and numbers them for an image sequence', () => {
     expect(ltFrames(5)).toBe(125)
     expect(ltFrameName('Anna Muster', 7)).toBe('anna-muster_00007.png')
+  })
+})
+
+describe('lower third variants', () => {
+  const cols = 20,
+    rows = 7
+  it.each(LT_STYLES.map((v) => v.id))('%s: nothing at the start, a closed box when revealed', (style) => {
+    for (let c = 0; c < cols + ltTail(style); c++)
+      for (let r = 0; r < rows; r++) {
+        expect(cellSize(style, c, r, cols, rows, 0, 0)).toBe(0)
+        if (c < cols) expect(cellSize(style, c, r, cols, rows, 1, 2)).toBe(1)
+        else expect(cellSize(style, c, r, cols, rows, 1, 2)).toBeLessThan(1) // the tail stays dots
+      }
+  })
+  it('tapers the tail to the right', () => {
+    expect(cellSize('verlauf', cols, 0, cols, rows, 1, 0)).toBeGreaterThan(
+      cellSize('verlauf', cols + 6, 0, cols, rows, 1, 0)
+    )
+  })
+  it('lets the wave tail move during the hold, the others stand still', () => {
+    expect(cellSize('welle', cols + 1, 0, cols, rows, 1, 2)).not.toBe(
+      cellSize('welle', cols + 1, 0, cols, rows, 1, 2.2)
+    )
+    expect(cellSize('wachsen', cols + 1, 0, cols, rows, 1, 2)).toBe(
+      cellSize('wachsen', cols + 1, 0, cols, rows, 1, 2.2)
+    )
+  })
+  it('scatters cells in a fixed order', () => {
+    expect(cellHash(3, 4)).toBe(cellHash(3, 4))
+    expect(cellHash(3, 4)).not.toBe(cellHash(4, 3))
+    const mid = Array.from({ length: cols }, (_, c) => cellSize('streuung', c, 2, cols, rows, 0.5, 0))
+    expect(mid.some((v) => v === 1)).toBe(true)
+    expect(mid.some((v) => v === 0)).toBe(true)
   })
 })
 

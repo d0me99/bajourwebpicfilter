@@ -119,7 +119,9 @@ preview. A simulation only — nothing is written anywhere.
 box, kept inside the 3:4 crop of the profile grid (`reelZones` in `text.ts`); the
 «Redzone» (above and below that crop) is preview only, never exported.
 «Social» → «Bauchbinde (animiert)» (`renderLowerThirdTool`, `lib/carousel/lowerthird.ts`):
-name above, function below, wiped in as a growing dot screen; exported as a transparent
+name above, function below, built from one grid of cells; five variants (`LT_STYLES`,
+per-cell size in `cellSize`: dots growing, scattered, a diagonal wave with a pulsing tail,
+a long dot gradient, square pixels); text shows only where cells are full; exported as a transparent
 PNG sequence (1080 × 1920, 25 fps) in a ZIP built in the browser (`lib/carousel/zip.ts`,
 store only) for Premiere («Bildsequenz»). Not a .mogrt: that format is an After
 Effects/Premiere project and cannot be written in the browser.

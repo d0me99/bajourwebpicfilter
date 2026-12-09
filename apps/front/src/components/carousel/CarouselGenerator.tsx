@@ -69,6 +69,7 @@ import {
   LT_FPS,
   LT_H,
   LT_PRESETS,
+  LT_STYLES,
   LT_W,
   drawLowerThird,
   ltFrameName,
@@ -374,6 +375,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       ltName: '',
       ltRole: '',
       ltPreset: 'aubergine',
+      ltStyle: 'wachsen',
       ltDur: 5,
       ltBg: 'karo',
       ltPlay: true,
@@ -2253,7 +2255,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       nameBg: pr.nameBg,
       nameFg: pr.nameFg,
       roleBg: pr.roleBg,
-      roleFg: pr.roleFg
+      roleFg: pr.roleFg,
+      style: st.ltStyle
     }
   }
 
@@ -2364,7 +2367,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       const u = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = u
-      link.download = ltFrameName(base, 0).replace(/_00000\.png$/, '') + '-' + LT_FPS + 'fps.zip'
+      link.download =
+        ltFrameName(base, 0).replace(/_00000\.png$/, '') + '-' + this.state.ltStyle + '-' + LT_FPS + 'fps.zip'
       document.body.appendChild(link)
       link.click()
       link.remove()
@@ -3402,6 +3406,30 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           onChange={(e) => this.setState({ ltRole: e.target.value })}
           style={css(field + '; font-weight: 400')}
         />
+        <div style={css('font-size: 14px; font-weight: 500')}>Animation</div>
+        <div
+          role="radiogroup"
+          aria-label="Animation der Bauchbinde"
+          style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
+        >
+          {LT_STYLES.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="radio"
+              aria-checked={st.ltStyle === v.id}
+              className="btn"
+              onClick={() => {
+                this.ltT = 0 // show the new variant from its start
+                this.setState({ ltStyle: v.id, ltPlay: true })
+              }}
+              style={btn(st.ltStyle === v.id)}
+            >
+              {v.name}
+            </button>
+          ))}
+        </div>
+        <div style={css(HINT)}>{(LT_STYLES.find((v) => v.id === st.ltStyle) || LT_STYLES[0]).hint}</div>
         <div style={css('font-size: 14px; font-weight: 500')}>Farben</div>
         <div
           role="radiogroup"

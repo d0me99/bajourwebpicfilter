@@ -17,6 +17,8 @@ export interface LowerThird {
   nameFg: string
   roleBg: string
   roleFg: string
+  /** Animation variant, «wachsen» when left out. */
+  style?: LtStyle
 }
 
 /** Colour pairs from the bajour palette: name box, then function box. */
@@ -96,44 +98,114 @@ export function ltFrameName(base: string, i: number): string {
   return `${b}_${String(i).padStart(5, '0')}.png`
 }
 
+/** The animation variants. All build the boxes out of one grid of cells. */
+export type LtStyle = 'wachsen' | 'streuung' | 'welle' | 'verlauf' | 'pixel'
+export const LT_STYLES: { id: LtStyle; name: string; hint: string }[] = [
+  { id: 'wachsen', name: 'Punkte wachsen', hint: 'Von links wachsen Rasterpunkte zur Fläche zusammen.' },
+  {
+    id: 'streuung',
+    name: 'Streuung',
+    hint: 'Die Punkte tauchen verstreut auf, bis die Fläche geschlossen ist.'
+  },
+  {
+    id: 'welle',
+    name: 'Rasterwelle',
+    hint: 'Schräge Welle; die Punktfahne pulsiert, solange die Bauchbinde steht.'
+  },
+  { id: 'verlauf', name: 'Rasterverlauf', hint: 'Die Fläche läuft rechts in einem langen Punktverlauf aus.' },
+  { id: 'pixel', name: 'Pixel', hint: 'Quadrate statt Punkte, Zeile für Zeile versetzt.' }
+]
+
+/** Cells of the dotted tail to the right of a box. */
+export function ltTail(style: LtStyle): number {
+  return style === 'verlauf' ? 12 : 4
+}
+
+/** A fixed pseudo-random value in [0, 1) per cell, the same in every frame. */
+export function cellHash(col: number, row: number): number {
+  let h = (col * 374761393 + row * 668265263) | 0
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
 /**
- * One box, revealed up to `p` (0 … 1): solid colour behind the wipe front, a band of dots
- * growing towards it in front, and a tail of shrinking dots to the right of the box.
+ * Size of one cell (0 nothing … 1 the full cell) of a box with `cols` × `rows` cells plus
+ * the tail, at reveal `p` (0 … 1) and time `t` (seconds). Columns from `cols` on are the
+ * tail; their size tapers and never reaches 1.
+ */
+export function cellSize(
+  style: LtStyle,
+  col: number,
+  row: number,
+  cols: number,
+  rows: number,
+  p: number,
+  t: number
+): number {
+  if (p <= 0) return 0
+  const tail = ltTail(style),
+    F = 5 // width of the band of growing dots, in cells
+  let s: number
+  if (style === 'streuung') {
+    // Scattered: each cell starts at its own moment; the tail follows the box.
+    const start = col >= cols ? 0.5 + ((col - cols) / tail) * 0.3 : cellHash(col, row) * 0.6
+    s = clamp01((p - start) / 0.25)
+  } else if (style === 'welle') {
+    s = clamp01((p * (cols + tail + rows + F) - (col + (rows - 1 - row))) / F)
+  } else if (style === 'pixel') {
+    s = clamp01((p * (cols + tail + rows * 2 + F) - (col + row * 2)) / F)
+  } else {
+    s = clamp01((p * (cols + tail + F) - col) / F)
+  }
+  if (col >= cols) {
+    const k = col - cols + 1 // 1 … tail
+    let max = style === 'verlauf' ? Math.pow(1 - k / (tail + 1), 1.3) : (1 - k / (tail + 1)) * 0.8
+    if (style === 'welle') max *= 0.65 + 0.35 * Math.sin(t * 5 - k * 0.9 - row * 0.4)
+    s = Math.min(s, max)
+  }
+  return s
+}
+
+/**
+ * One box drawn as cells: a full cell is a square, a growing one a dot (or a smaller
+ * square for «pixel»). Returns the path of the full cells, so the text shows only there.
  */
 function box(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  w: number,
-  h: number,
+  cols: number,
+  rows: number,
+  cell: number,
   color: string,
   p: number,
-  cell: number
-): number {
-  const tail = cell * 4,
-    fringe = cell * 5,
-    total = w + tail
-  const front = p * (total + fringe) - fringe // x offset up to which the box is solid
-  if (p <= 0) return front
+  t: number,
+  style: LtStyle
+): Path2D | null {
+  if (p <= 0) return null
+  const solid = typeof Path2D !== 'undefined' ? new Path2D() : null
   ctx.fillStyle = color
-  if (front > 0) ctx.fillRect(x, y, Math.min(front, w), h)
-  const rows = Math.max(1, Math.round(h / cell)),
-    ch = h / rows
-  for (let cx = Math.max(0, Math.floor(front / cell) * cell); cx < total; cx += cell) {
-    const reveal = clamp01((front + fringe - cx) / fringe) // 1 behind the front, 0 ahead of the band
-    if (reveal <= 0) break
-    const inBox = cx + cell <= w
-    const size = inBox ? reveal : reveal * (1 - (cx - w) / tail) * 0.8
-    if (size <= 0.02) continue
-    if (inBox && cx + cell <= front) continue
-    const r = cell * 0.72 * size
-    for (let k = 0; k < rows; k++) {
-      ctx.beginPath()
-      ctx.arc(x + cx + cell / 2, y + k * ch + ch / 2, r, 0, Math.PI * 2)
-      ctx.fill()
+  const total = cols + ltTail(style)
+  for (let c = 0; c < total; c++) {
+    for (let r = 0; r < rows; r++) {
+      const sz = cellSize(style, c, r, cols, rows, p, t)
+      if (sz <= 0.03) continue
+      const cx = x + c * cell,
+        cy = y + r * cell
+      if (sz >= 1) {
+        ctx.fillRect(cx - 0.3, cy - 0.3, cell + 0.6, cell + 0.6) // overlap: no seams between cells
+        if (solid) solid.rect(cx, cy, cell, cell)
+      } else if (style === 'pixel') {
+        const d = cell * sz
+        ctx.fillRect(cx + (cell - d) / 2, cy + (cell - d) / 2, d, d)
+      } else {
+        ctx.beginPath()
+        ctx.arc(cx + cell / 2, cy + cell / 2, cell * 0.72 * sz, 0, Math.PI * 2) // 0.72 > √2/2: a full dot covers the cell
+        ctx.fill()
+      }
     }
   }
-  return front
+  return solid
 }
 
 /** Draws the lower third at time `t` (seconds) on a cleared, transparent canvas. */
@@ -147,48 +219,49 @@ export function drawLowerThird(
   const s = W / 1080,
     x = 60 * s,
     cell = 14 * s,
-    pad = 26 * s
+    pad = 26 * s,
+    style: LtStyle = lt.style || 'wachsen'
   const rv = ltReveal(t, lt.dur)
   const name = String(lt.name || '').trim(),
     role = String(lt.role || '').trim()
-  ctx.font = `900 ${Math.round(64 * s)}px Roboto, sans-serif`
-  const nw = Math.min(W - x - 60 * s - cell * 4, ctx.measureText(name).width + pad * 2)
-  const nh = Math.round(cell * 7)
-  ctx.font = `500 ${Math.round(36 * s)}px Roboto, sans-serif`
-  const rw = Math.min(W - x - 60 * s - cell * 4, ctx.measureText(role).width + pad * 2)
-  const rh = Math.round(cell * 4)
+  const maxCols = Math.floor((W - x - 60 * s) / cell) - ltTail(style)
+  const nameFont = `900 ${Math.round(64 * s)}px Roboto, sans-serif`,
+    roleFont = `500 ${Math.round(36 * s)}px Roboto, sans-serif`
+  ctx.font = nameFont
+  const nc = Math.min(maxCols, Math.ceil((ctx.measureText(name).width + pad * 2) / cell))
+  ctx.font = roleFont
+  const rc = Math.min(maxCols, Math.ceil((ctx.measureText(role).width + pad * 2) / cell))
+  const NR = 7,
+    RR = 4
   // Above the bottom of the 3:4 crop and clear of the captions at the bottom of a reel.
-  const yRole = H - 560 * s - rh,
-    yName = yRole - nh
+  const yRole = Math.round(H - 560 * s - RR * cell),
+    yName = yRole - NR * cell
   const text = (
     str: string,
-    bx: number,
     by: number,
-    bh: number,
-    front: number,
+    rows: number,
+    solid: Path2D | null,
     font: string,
     color: string,
     maxW: number
   ) => {
-    if (front <= 0 || !str) return
+    if (!solid || !str) return
     ctx.save()
-    ctx.beginPath()
-    ctx.rect(bx, by, Math.max(0, front), bh)
-    ctx.clip()
+    ctx.clip(solid)
     ctx.font = font
     ctx.fillStyle = color
     ctx.textBaseline = 'middle'
     let out = str
     while (out.length > 3 && ctx.measureText(out).width > maxW) out = out.slice(0, -2) + '…'
-    ctx.fillText(out, bx + pad, by + bh / 2 + 2 * s)
+    ctx.fillText(out, x + pad, by + (rows * cell) / 2 + 2 * s)
     ctx.restore()
   }
   if (name) {
-    const f = box(ctx, x, yName, nw, nh, lt.nameBg, rv.name, cell)
-    text(name, x, yName, nh, f, `900 ${Math.round(64 * s)}px Roboto, sans-serif`, lt.nameFg, nw - pad * 2)
+    const solid = box(ctx, x, yName, nc, NR, cell, lt.nameBg, rv.name, t, style)
+    text(name, yName, NR, solid, nameFont, lt.nameFg, nc * cell - pad * 2)
   }
   if (role) {
-    const f = box(ctx, x, yRole, rw, rh, lt.roleBg, rv.role, cell)
-    text(role, x, yRole, rh, f, `500 ${Math.round(36 * s)}px Roboto, sans-serif`, lt.roleFg, rw - pad * 2)
+    const solid = box(ctx, x, yRole, rc, RR, cell, lt.roleBg, rv.role, t, style)
+    text(role, yRole, RR, solid, roleFont, lt.roleFg, rc * cell - pad * 2)
   }
 }

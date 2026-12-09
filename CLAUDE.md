@@ -151,7 +151,9 @@ export is identical); also exported as PNG sequences.
 A third channel, «Portfolio» (`renderPortfolio`), shows the look in every application for
 everyone signed in: palette, type, one photo in each «Bildfarbe», carousel slides, reel
 cover, all lower-third variants and transitions (animated, `loopRef`), web photo, FdT title
-image, teaser and link preview. It is a second instance of the generator
+image, teaser and link preview. «Freistellen im Härtetest» shows curated bajour.ch photos where the person cut-out works or
+is still unclear (`CUT_CASES` in `lib/carousel/cutcases.ts`, normal look beside «Person fein»).
+It is a second instance of the generator
 (`<CarouselGenerator portfolio />`) with default settings and its own example article
 (`portfolioPick`), so it never touches the editor's work and follows every change to the
 drawing code without any stored pictures. A new tool belongs in the portfolio too.

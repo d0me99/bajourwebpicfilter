@@ -79,6 +79,7 @@ import {
 import { zipStore } from '@/lib/carousel/zip'
 import { SCALE_WIDTH, edgeDensity, luminance, shotCellFactor } from '@/lib/carousel/scale'
 import { CUT_STYLES, edgeAlpha, haloDot } from '@/lib/carousel/cutout'
+import { CUT_CASES } from '@/lib/carousel/cutcases'
 import { TR_COLORS, TR_KINDS, TR_ORDERS, drawTransition } from '@/lib/carousel/transitions'
 
 // ---------------------------------------------------------------------------------
@@ -444,8 +445,19 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
   }
   /** The portfolio looks for people in every photo of its example, for the cut-out examples. */
   portfolioMasks() {
-    const pd = this.props.portfolio ? this.deck() : null
-    if (pd) for (const ph of pd.photos) if (this.ready(this.imgs[ph.img])) this.ensureMask(ph)
+    if (!this.props.portfolio) return
+    const pd = this.deck()
+    const all = [...(pd ? pd.photos : []), ...this.cutCases().map((c) => this.casePhoto(c))]
+    for (const ph of all) if (this.ready(this.imgs[ph.img])) this.ensureMask(ph)
+  }
+  /** The portfolio's cut-out test cases; `pfCases` on the instance replaces them (for curating). */
+  cutCases() {
+    return this.pfCases || CUT_CASES
+  }
+  /** A test case as a photo object the drawing code understands; one object per URL. */
+  casePhoto(c) {
+    this.casePhotos = this.casePhotos || {}
+    return (this.casePhotos[c.img] = this.casePhotos[c.img] || { img: c.img, regions: [] })
   }
   componentWillUnmount() {
     if (this.raf) cancelAnimationFrame(this.raf)
@@ -2387,7 +2399,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
   drawSim(el, spec) {
     const st = this.state,
       d = this.deck(),
-      photo = d && d.photos[spec.j],
+      photo = spec.photo || (d && d.photos[spec.j]),
       img = photo ? this.ready(this.imgs[photo.img]) : null
     if (!img) return
     const look = spec.look || (photo.bkOff ? 'aus' : st.bkLook),
@@ -2455,6 +2467,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
   }
   simRef(key, spec) {
     this.simSpecs[key] = spec
+    if (spec.photo) this.loadImg(spec.photo.img)
     if (!this.simRefs[key])
       this.simRefs[key] = (el) => {
         if (el) {
@@ -4439,6 +4452,77 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
             )
           ) : null
         )}
+
+        {this.cutCases().length
+          ? section(
+              'Freistellen im Härtetest',
+              'Echte Fotos aus bajour-Artikeln, links im normalen Look, rechts mit «Person fein». Wo es gut klappt und wo es noch hakt.',
+              [
+                ['gut', 'Klappt gut'],
+                ['unklar', 'Noch unklar']
+              ].map(([v, label]) => {
+                // A photo that does not load (deleted, moved) drops out instead of leaving an empty card.
+                const cases = this.cutCases().filter((c) => c.verdict === v && this.imgs[c.img] !== false)
+                if (!cases.length) return null
+                return (
+                  <div key={v} style={css('display: flex; flex-direction: column; gap: 14px')}>
+                    <h3 style={css(H3 + '; font-size: 18px')}>{label}</h3>
+                    {row(
+                      cases.map((c) => {
+                        const ph = this.casePhoto(c),
+                          m = this.masks ? this.masks[c.img] : undefined
+                        const pic = (cut) =>
+                          cv(
+                            this.simRef('pf-case-' + cut + '-' + c.img, {
+                              photo: ph,
+                              css: 200,
+                              aspect: 4 / 5,
+                              look: 'farbraster',
+                              cut
+                            }),
+                            '4 / 5',
+                            '200px',
+                            (cut === 'aus' ? 'Normaler Look: ' : 'Person fein: ') + c.title
+                          )
+                        return (
+                          <figure
+                            key={c.img}
+                            style={css(
+                              'margin: 0; display: flex; flex-direction: column; gap: 8px; width: 412px; max-width: 100%'
+                            )}
+                          >
+                            <div style={css('display: flex; gap: 12px')}>
+                              {pic('aus')}
+                              {pic('fein')}
+                            </div>
+                            <figcaption style={css('display: flex; flex-direction: column; gap: 4px')}>
+                              <span style={css(H3)}>{c.title}</span>
+                              <span style={css(HINT)}>{c.note}</span>
+                              <span style={css(HINT)}>
+                                {m === undefined
+                                  ? 'Personen werden gesucht …'
+                                  : m === null
+                                    ? 'Erkennung: kein Mensch gefunden.'
+                                    : 'Erkennung: Mensch gefunden.'}{' '}
+                                <a
+                                  href={'https://bajour.ch/a/' + c.slug}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={css('color: #770A6A')}
+                                >
+                                  Zum Artikel
+                                </a>
+                              </span>
+                            </figcaption>
+                          </figure>
+                        )
+                      })
+                    )}
+                  </div>
+                )
+              })
+            )
+          : null}
 
         {section(
           'Social',

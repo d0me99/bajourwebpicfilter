@@ -351,7 +351,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   // and details of the cover photo take turns. Each slide can be overridden.
   plan() {
     const d = this.deck(), self = this, cp = d.coverPhoto, cov = d.photos[cp], regs = this.onRegs(cov), out = []
-    out.push({ kind: 'cover', text: d.cover, field: 'cover', photo: cov ? cp : -1, frage: !!d.poll })
+    out.push({ kind: 'cover', text: d.cover, field: 'cover', photo: cov ? cp : -1, frage: d.poll ? d.qMode || 'fuellen' : false })
     const others = [], details = [], queue = []
     d.photos.forEach((p, j) => { if (j !== cp && p.use) others.push({ kind: 'foto', photo: j }) })
     const dRegs = regs.length > 1 ? regs.slice(1) : regs
@@ -535,7 +535,21 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     }
     // One colour per poll answer, shared by the dot grid, the numbers and the stance word.
     const answerColor = (k, onPaper) => (k === 0 ? I2 : k === 1 ? (onPaper ? I1 : PA) : k === 2 ? '#c9b2aa' : '#1a1a1a')
-    if (slide.kind === 'cover' && slide.frage) {
+    if (slide.kind === 'cover' && slide.frage === 'raster' && img) {
+      // Own picture: rastered as the whole background, the question mark in dots on top.
+      rasterSpec(slide.spec || { cx: 0.5, cy: 0.5, hN: 1, mode: 'collage', regions: [] }, { kind: 'motiv', label: 'Text', x: 0, y: 0.62, w: 1, h: 0.38 }, 'cover')
+      const qSize2 = Math.round(H * 0.78)
+      ctx.font = '900 ' + qSize2 + 'px Roboto, sans-serif'
+      const qW2 = ctx.measureText('?').width
+      this.dotWord(ctx, '?', W - pad - qW2 + qSize2 * 0.04, pad + lt + qSize2 * 0.74, qSize2, I2, Math.max(14, Math.round(W / 40)))
+      const fitR = fitText(ctx, slide.text, '900', W - pad * 2, H * 0.3 - bb, 84, 44, 1.08)
+      const blockR = 60 + fitR.lines.length * fitR.size * 1.08, yR = H - pad - bb - blockR
+      pickColor(pad, yR, W - pad * 2, blockR + fitR.size * 0.3)
+      ctx.fillStyle = tc; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(String(art.pre || 'Frage des Tages').toUpperCase(), pad, yR + 30)
+      ctx.font = '900 ' + fitR.size + 'px Roboto, sans-serif'
+      drawLines(ctx, fitR, pad, yR + 60 + fitR.size * 0.85, 1.08)
+      this.credit(ctx, photo, W, pad + lt + 36, pad)
+    } else if (slide.kind === 'cover' && slide.frage) {
       ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
       const qSize = Math.round(H * 0.82)
       ctx.font = '900 ' + qSize + 'px Roboto, sans-serif'
@@ -1077,7 +1091,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
               </div>
             ))}
           </div>
-          <label className="btn" style={css("position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 8px; border: 2px dashed #770A6A; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>Foto hochladen
+          <label className="btn" style={css("position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 8px; border: 2px dashed #770A6A; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>{v.uploadLabel}
             <input type="file" accept="image/*" multiple onChange={v.onUpload} style={css('position: absolute; width: 1px; height: 1px; opacity: 0')} />
           </label>
           <div role="status" style={css('font-size: 12px; font-weight: 700; line-height: 1.4; color: #c4004a')}>{v.creditWarn}</div>
@@ -1283,6 +1297,14 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
               <div style={css('font-size: 13px; line-height: 1.4; color: #3d3d3d')}>Rechteck aufziehen: neuer Ausschnitt, der gerastert wird. Liegt er ausserhalb des gestrichelten Rahmens, rückt der Bildausschnitt der Slide mit. Kurz klicken: Die Slide zeigt diese Stelle.</div>
             </div>
             <div style={css('flex: 2 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 14px')}>
+              {v.qModeShow ? (
+                <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+                  <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Fragezeichen</div>
+                  <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
+                    {v.qModes.map((qm) => <button key={qm.name} type="button" className="btn" onClick={qm.pick} aria-pressed={qm.on} style={smallBtn(qm.on)}>{qm.name}</button>)}
+                  </div>
+                </div>
+              ) : null}
               {v.textStyleShow ? (
                 <div style={css('display: flex; flex-direction: column; gap: 6px')}>
                   <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Text</div>
@@ -1435,12 +1457,17 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       }),
       photoCount: d.photos.length ? d.photos.length + (d.photos.length === 1 ? ' Foto' : ' Fotos') + ' aus dem Artikel, mit den Credits aus dem CMS.' : 'Noch keine Fotos. Lade Fotos hoch.',
       creditWarn: missing ? 'Mindestens einem Foto fehlt der Credit. Die Slide zeigt dann «Credit fehlt» in Pink.' : '',
+      uploadLabel: d.poll ? 'Eigenes Bild für die Frage hochladen' : 'Foto hochladen',
+      qModeShow: !!(es && es.s.kind === 'cover' && es.s.frage),
+      qModes: [['fuellen', '? aus dem Foto'], ['raster', '?-Raster über Foto']].map((m) => ({ name: m[1], on: (d.qMode || 'fuellen') === m[0], pick: () => self.setDeck({ qMode: m[0] }) })),
       onUpload: (e) => {
         const files = Array.prototype.slice.call(e.target.files || []).filter((fl) => /^image\//.test(fl.type))
         if (!files.length) return
-        const add = files.map((fl) => { const u = URL.createObjectURL(fl); self.loadImg(u); return { img: u, credit: '', caption: fl.name, full: true, use: true, regions: [] } })
+        const add = files.map((fl) => { const u = URL.createObjectURL(fl); self.loadImg(u); return { img: u, credit: '', caption: fl.name, full: true, use: !d.poll, regions: [] } })
         const ph = d.photos.concat(add)
-        self.setDeck({ photos: ph, editPhoto: ph.length - 1 }, { detectStatus: add.length + (add.length === 1 ? ' Foto' : ' Fotos') + ' hinzugefügt. Trage jetzt den Credit ein.' })
+        // Frage des Tages: an uploaded picture is meant for the question, as background.
+        const pollCover = d.poll ? { coverPhoto: d.photos.length, qMode: 'raster', cfg: { ...d.cfg, cover: undefined } } : {}
+        self.setDeck({ photos: ph, editPhoto: ph.length - 1, ...pollCover }, { detectStatus: add.length + (add.length === 1 ? ' Foto' : ' Fotos') + ' hinzugefügt' + (d.poll ? ', als Hintergrund der Frage. ' : '. ') + 'Trage jetzt den Credit ein.' })
         e.target.value = ''
       },
       editName: ep ? 'Foto ' + (d.editPhoto + 1) + (d.editPhoto === d.coverPhoto ? ' (Titelbild)' : '') : 'kein Foto',

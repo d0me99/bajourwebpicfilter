@@ -30,7 +30,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { altText, answerKey, mergeAnswers, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle, textLayout, TEXT_LAYOUTS, webFileName, webItems } from '@/lib/carousel/text'
+import { altText, answerKey, mergeAnswers, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle, textLayout, TEXT_LAYOUTS, webFileName, webItems, fdtPhotoIndex } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -125,6 +125,18 @@ const WEB_LOOKS = [
   { id: 'voll', name: 'Ganz gerastert', hint: 'Das ganze Bild gleichmässig gerastert, ohne Fenster.' },
   { id: 'original', name: 'Original', hint: 'Zum Vergleich: das Foto, wie es heute im Artikel steht.' }
 ]
+/** Title image of a «Frage des Tages» on the website: 3:2, as the ones made by hand before. */
+const FDT_W = 1800, FDT_H = 1200
+const FDT_LAYOUTS = [
+  { id: 'bild', name: 'Frage aufs Bild' },
+  { id: 'fuellen', name: '? aus dem Foto' },
+  { id: 'raster', name: '?-Raster über Foto' }
+]
+/** Relative luminance of a #rrggbb colour, 0 … 1. */
+function luminanceOf(hex) {
+  const n = parseInt(String(hex).slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255)
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
 /** Width of a photo for the website, in pixels. */
 const WEB_WIDTH = 1440
 const STEPS = [[1, 'Artikel'], [2, 'Inhalt'], [3, 'Gestaltung'], [4, 'Vorschau & Export']]
@@ -238,7 +250,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       link: '', linkStatus: '', editKey: null, logoOn: true, logoPos: 'tr', logoColor: 'schwarz', logoWhere: 'alle',
       genStatus: '', detectStatus: '', saveStatus: '', copied: false,
       step: 1, ctab: 'text', igIdx: 0, refreshing: false, refreshStatus: '',
-      channel: 'social', webLook: 'fenster', webStatus: ''
+      channel: 'social', webLook: 'fenster', webStatus: '', webTool: 'artikel'
     }
     this.imgs = {}
     this.slideEls = {}
@@ -398,6 +410,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   forceAll() {
     for (const k in this.slideEls) if (this.slideEls[k]) this.slideEls[k].dataset.key = ''
     for (const k in this.webEls) if (this.webEls[k]) this.webEls[k].dataset.key = ''
+    if (this.fdtEl) this.fdtEl.dataset.key = ''
     this.schedule()
   }
   schedule() {
@@ -915,6 +928,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       if (el) this.drawSlide(el, plan[i], i, plan.length)
     }
     for (const k in this.webEls) if (this.webEls[k]) this.drawWeb(this.webEls[k], Number(k))
+    if (this.fdtEl) this.drawFdt(this.fdtEl)
     const es = this.editSlide(plan)
     if (es) {
       if (this.editPrevEl) this.drawSlide(this.editPrevEl, es.s, es.i, plan.length)
@@ -938,6 +952,105 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     if (st.webLook === 'voll') { ctx.putImageData(this.rasterLayer(ph, rect, W, H, 'duotone', [], 'aus', false, 'web' + j), 0, 0); return }
     const regs = this.mapRegions(this.onRegs(photo), rect)
     ctx.putImageData(this.rasterLayer(ph, rect, W, H, 'weingart', regs, regs.length ? 'ort' : 'collage', !regs.length, 'web' + j), 0, 0)
+  }
+  /**
+   * Title image of a «Frage des Tages» for the website, 3:2 like the ones before. Three layouts:
+   * «bild» the question on the rastered photo, «fuellen» a big question mark cut out of the
+   * rastered photo on colour, «raster» a dotted question mark over the rastered photo.
+   * The question carries an outline in a contrasting colour, so it reads on any picture.
+   */
+  drawFdt(el) {
+    const st = this.state, d = this.deck()
+    if (!d || !d.poll) return
+    const j = fdtPhotoIndex(this.ownPhotos(d), d.fdtPhoto), photo = j >= 0 ? d.photos[j] : null
+    const img = photo ? this.ready(this.imgs[photo.img]) : null, layout = d.fdtLayout || (photo ? 'bild' : 'fuellen')
+    const q = String(d.fdtQ !== undefined ? d.fdtQ : d.cover || '').trim()
+    const key = JSON.stringify([q, photo && photo.img, photo && photo.regions, photo && photo.credit, !!img, layout, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, st.colorMode, st.ocol, st.oalpha, st.winColor, this.fontKey])
+    if (el.dataset.key === key) return
+    el.dataset.key = key
+    const W = FDT_W, H = FDT_H, pad = 90, I1 = st.ink1, I2 = st.ink2, PA = st.paper
+    el.width = W; el.height = H
+    const ctx = el.getContext('2d')
+    // The photo, rastered over the whole image; faces centre the crop and get the fine window.
+    let rect = null, regs = [], ph = null
+    if (img) {
+      ph = { ...photo, full: true }
+      const fr = this.frame(img, true), on = this.onRegs(photo), f0 = on[0]
+      rect = this.cropRect(fr, f0 ? f0.x + f0.w / 2 : 0.5, f0 ? f0.y + f0.h / 2 : 0.5, 1, W / H)
+      regs = this.mapRegions(on, rect)
+    }
+    const rastered = () => this.rasterLayer(ph, rect, W, H, 'weingart', regs, regs.length ? 'ort' : 'aus', false, 'fdt-' + layout)
+    // Question with an outline: light type gets a dark outline and the other way round.
+    const question = (x, yBottom, maxW, maxH, maxSize, fill) => {
+      ctx.font = '900 ' + maxSize + 'px Roboto, sans-serif'
+      const ft = fitText(ctx, q || 'Frage des Tages?', '900', maxW, maxH, maxSize, 56, 1.04)
+      const lh = ft.size * 1.04, y0 = yBottom - (ft.lines.length - 1) * lh
+      let tc = fill
+      if (!tc) {
+        const top = Math.max(0, Math.round(y0 - ft.size)), hh = Math.min(H - top, Math.round(yBottom - y0 + ft.size * 1.2))
+        tc = bestTextColor(ctx.getImageData(x, top, maxW, hh).data, maxW, [PA, '#ffffff', I1, '#1a1a1a'], 40)
+      }
+      const light = luminanceOf(tc) > 0.5
+      ctx.font = '900 ' + ft.size + 'px Roboto, sans-serif'; ctx.lineJoin = 'round'
+      ctx.lineWidth = Math.max(8, ft.size * 0.16); ctx.strokeStyle = light ? I1 : PA
+      ft.lines.forEach((ln, k) => ctx.strokeText(ln, x, y0 + k * lh))
+      ctx.fillStyle = tc
+      ft.lines.forEach((ln, k) => ctx.fillText(ln, x, y0 + k * lh))
+    }
+    // «Frage des Tages» as a label in the corner, as on the current title images.
+    const tag = (right) => {
+      ctx.font = '900 40px Roboto, sans-serif'
+      const t1 = 'FRAGE', t2 = 'DES TAGES', w = Math.max(ctx.measureText(t1).width, ctx.measureText(t2).width) + 36, h = 108
+      const x = right ? W - pad + 18 - w : pad - 18, y = pad - 40
+      ctx.fillStyle = I2; ctx.fillRect(x, y, w, h)
+      ctx.fillStyle = '#ffffff'; ctx.fillText(t1, x + 18, y + 48); ctx.fillText(t2, x + 18, y + 92)
+    }
+    const qMark = (size) => {
+      ctx.font = '900 ' + size + 'px Roboto, sans-serif'
+      const qw = ctx.measureText('?').width
+      return { size, x: W - pad - qw + size * 0.04, y: H / 2 + size * 0.37 }
+    }
+    if (layout === 'fuellen') {
+      ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
+      const m = qMark(Math.round(H * 1.02))
+      if (img) {
+        const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H
+        const t2 = tmp.getContext('2d')
+        t2.putImageData(rastered(), 0, 0)
+        t2.globalCompositeOperation = 'destination-in'; t2.font = '900 ' + m.size + 'px Roboto, sans-serif'; t2.fillStyle = '#000'; t2.fillText('?', m.x, m.y)
+        ctx.drawImage(tmp, 0, 0)
+      } else { ctx.fillStyle = I2; ctx.fillText('?', m.x, m.y) }
+      tag(false)
+      question(pad, H - pad - 20, Math.round(W * 0.6), H - pad * 2 - 160, 128, PA)
+    } else {
+      if (img) ctx.putImageData(rastered(), 0, 0)
+      else { ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H) }
+      if (layout === 'raster') {
+        const m = qMark(Math.round(H * 0.95))
+        this.dotWord(ctx, '?', m.x, m.y, m.size, I2, Math.max(18, Math.round(W / 50)))
+        question(pad, H - pad - 20, Math.round(W * 0.66), H - pad * 2 - 160, 132, '')
+      } else {
+        question(pad, H - pad - 20, Math.round(W * 0.8), Math.round(H * 0.62), 150, '')
+      }
+      tag(true)
+    }
+    if (img) this.credit(ctx, photo, W, layout === 'fuellen' ? H - 24 : pad + 120, layout === 'fuellen' ? 24 : pad - 18)
+  }
+  fdtRef = (el) => {
+    this.fdtEl = el
+    if (el) { el.dataset.key = ''; this.schedule() }
+  }
+  /** Photos with `own` set for those uploaded by hand (object URLs), for fdtPhotoIndex. */
+  ownPhotos(d) { return d.photos.map((p) => ({ portrait: p.portrait, own: p.own || /^blob:/.test(p.img) })) }
+  saveFdt(type) {
+    const el = this.fdtEl, it = this.art()
+    if (!el) return
+    el.toBlob((blob) => {
+      if (!blob) return
+      const u = URL.createObjectURL(blob), link = document.createElement('a')
+      link.href = u; link.download = 'frage-des-tages-' + String(it.slug || 'titelbild').slice(0, 60) + (type === 'png' ? '.png' : '.jpg'); document.body.appendChild(link); link.click(); link.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 2000)
+    }, type === 'png' ? 'image/png' : 'image/jpeg', 0.92)
   }
   webRef(j) {
     if (!this.webRefs[j]) this.webRefs[j] = (el) => { if (el) { this.webEls[j] = el; el.dataset.key = ''; this.schedule() } else delete this.webEls[j] }
@@ -1226,13 +1339,106 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     return (
       <div role="tablist" aria-label="Kanal" className="bjc-channels" style={css('display: flex; gap: 8px; border-bottom: 1px solid #e6d8d2')}>
         {tab('social', 'Social', 'Carousel für Instagram')}
-        {tab('web', 'Web', 'Fotos im Artikel')}
+        {tab('web', 'Web', 'Bilder für bajour.ch')}
       </div>
     )
   }
 
-  /** Web: the article as a page, every photo in the raster look where it stands, ready to download. */
+  /** Web: two tools, the article's photos and the title image of a «Frage des Tages». */
   renderWeb(): ReactNode {
+    const st = this.state, d = this.deck()
+    const pick = (id) => {
+      this.setState({ webTool: id })
+      if (id === 'fdt' && !(d && d.poll)) this.loadFdt()
+    }
+    return (
+      <>
+        <div role="radiogroup" aria-label="Werkzeug" style={css('display: flex; flex-wrap: wrap; gap: 8px')}>
+          {[['artikel', 'Fotos im Artikel'], ['fdt', 'Titelbild Frage des Tages']].map(([id, name]) => {
+            const on = st.webTool === id
+            return <button key={id} type="button" role="radio" aria-checked={on} className="btn" onClick={() => pick(id)} style={css(`min-height: 40px; padding: 0 16px; border-radius: 20px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : '#ffffff'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 700 14px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
+          })}
+        </div>
+        {st.webTool === 'fdt' ? this.renderFdtTool() : this.renderWebArticle()}
+      </>
+    )
+  }
+
+  /** The title image of a «Frage des Tages»: question, picture, layout, export. */
+  renderFdtTool(): ReactNode {
+    const st = this.state, d = this.deck()
+    if (!d || !d.poll) {
+      return this.columns(this.renderArticles(), (
+        <div style={css('display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.5; color: #3d3d3d; max-width: 640px')}>
+          <div style={css('font-size: 18px; font-weight: 900; color: #1a1a1a')}>{st.loadingArt >= 0 ? 'Frage wird geladen …' : 'Titelbild für die Frage des Tages'}</div>
+          <div>Wähle links unter «Frage des Tages» eine Frage. Das Titelbild entsteht aus der Frage und dem Foto des Artikels, im Format 3:2 wie bisher, und lässt sich als JPG herunterladen. Ein eigenes Foto kannst du danach hochladen.</div>
+        </div>
+      ))
+    }
+    const v = this.vals(), j = fdtPhotoIndex(this.ownPhotos(d), d.fdtPhoto), layout = d.fdtLayout || (j >= 0 ? 'bild' : 'fuellen')
+    const choices = d.photos.map((p, k) => ({ p, k })).filter((x) => !x.p.portrait)
+    const onFile = (e) => {
+      const files = Array.prototype.slice.call(e.target.files || []).filter((fl) => /^image\//.test(fl.type))
+      if (!files.length) return
+      const u = URL.createObjectURL(files[0])
+      this.loadImg(u)
+      this.setDeck({ photos: d.photos.concat([{ img: u, credit: '', caption: files[0].name, full: true, use: false, own: true, regions: [] }]), fdtPhoto: d.photos.length, fdtLayout: d.fdtLayout || 'bild' })
+      e.target.value = ''
+    }
+    const btn = (on) => css(`min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`)
+    const photo = j >= 0 ? d.photos[j] : null
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Titelbild Frage des Tages</div>
+        <label htmlFor="sc-fdtq" style={css('font-size: 14px; font-weight: 500')}>Frage</label>
+        <textarea id="sc-fdtq" rows={3} value={d.fdtQ !== undefined ? d.fdtQ : d.cover} onChange={(e) => this.setDeck({ fdtQ: e.target.value })} style={css("width: 100%; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 8px; font: 700 16px 'Roboto', sans-serif; resize: vertical")} />
+        <div style={css('font-size: 14px; font-weight: 500')}>Aufbau</div>
+        <div role="radiogroup" aria-label="Aufbau des Titelbilds" style={css('display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px')}>
+          {FDT_LAYOUTS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={layout === l.id} className="btn" onClick={() => this.setDeck({ fdtLayout: l.id })} style={btn(layout === l.id)}>{l.name}</button>)}
+        </div>
+        <div style={css('font-size: 14px; font-weight: 500')}>Foto</div>
+        <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+          {choices.map(({ p, k }) => (
+            <button key={k} type="button" className="btn" onClick={() => this.setDeck({ fdtPhoto: k })} aria-pressed={j === k} aria-label={'Foto ' + (k + 1)} style={css(`padding: 0; border-radius: 6px; overflow: hidden; cursor: pointer; border: 3px solid ${j === k ? '#FF0D63' : '#c9b2aa'}; background: #ffffff`)}>
+              <img src={p.img} alt="" style={css('display: block; width: 84px; height: 56px; object-fit: cover')} />
+            </button>
+          ))}
+          <button type="button" className="btn" onClick={() => this.setDeck({ fdtPhoto: -1 })} aria-pressed={j === -1} style={css(`width: 90px; min-height: 62px; border-radius: 6px; cursor: pointer; border: 3px solid ${j === -1 ? '#FF0D63' : '#c9b2aa'}; background: #FDDDD2; color: #770A6A; font: 700 12px 'Roboto', sans-serif`)}>Ohne Foto</button>
+        </div>
+        <div style={css(HINT)}>Das Titelbild im Artikel ist meist eine fertige Grafik mit Schrift darauf. Lade für den neuen Look das Originalfoto hoch.</div>
+        <label className="btn" style={css("position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 8px; border: 2px dashed #770A6A; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer")}>Originalfoto hochladen
+          <input type="file" accept="image/*" onChange={onFile} style={css('position: absolute; width: 1px; height: 1px; opacity: 0')} />
+        </label>
+        {photo ? (
+          <>
+            <label htmlFor="sc-fdtcredit" style={css('font-size: 14px; font-weight: 500')}>Credit</label>
+            <input id="sc-fdtcredit" type="text" value={photo.credit || ''} onChange={(e) => this.setPhoto(j, { credit: e.target.value })} placeholder="Name Fotograf*in" style={css("min-height: 40px; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 400 14px 'Roboto', sans-serif")} />
+            {st.canImages ? <button type="button" className="btn" onClick={() => this.detect(j)} disabled={st.detecting} style={css(BTN_OUTLINE)}>{st.detecting ? 'Claude sucht …' : 'Gesichter erkennen (fein gerastert)'}</button> : null}
+            <div role="status" style={css(STATUS)}>{st.detectStatus}</div>
+          </>
+        ) : null}
+        {photo ? this.renderLookControls(v, true) : null}
+        <details style={css('border-top: 1px solid #e6c7bb; padding-top: 12px')}>
+          <summary style={css('cursor: pointer; font-size: 14px; font-weight: 700; color: #770A6A')}>Andere Frage wählen</summary>
+          <div style={css('padding-top: 10px')}>{this.renderArticles()}</div>
+        </details>
+      </>
+    )
+    const right = (
+      <div style={css('display: flex; flex-direction: column; gap: 12px; max-width: 900px')}>
+        <canvas ref={this.fdtRef} role="img" aria-label={'Titelbild: ' + (d.fdtQ !== undefined ? d.fdtQ : d.cover)} style={css(`display: block; width: 100%; aspect-ratio: ${FDT_W} / ${FDT_H}; height: auto; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`)} />
+        <div style={css('display: flex; flex-wrap: wrap; gap: 8px; align-items: center')}>
+          <button type="button" className="btn" onClick={() => this.saveFdt('jpg')} style={css(BTN_MAIN + '; padding: 0 18px')}>Als JPG laden</button>
+          <button type="button" className="btn" onClick={() => this.saveFdt('png')} style={css(BTN_OUTLINE + '; padding: 0 14px')}>PNG</button>
+          <span style={css(HINT)}>{FDT_W} × {FDT_H} px, 3:2 wie die bisherigen Titelbilder.</span>
+        </div>
+      </div>
+    )
+    return this.columns(left, right)
+  }
+
+  /** Web: the article as a page, every photo in the raster look where it stands, ready to download. */
+  renderWebArticle(): ReactNode {
     const st = this.state, d = this.deck(), it = this.art()
     if (!d) {
       return this.columns(this.renderArticles(), (

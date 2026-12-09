@@ -1,4 +1,4 @@
-import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead, textLayout, webFileName, webItems, type WebItem } from './text'
+import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead, textLayout, webFileName, webItems, fdtPhotoIndex, type WebItem } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -277,5 +277,17 @@ describe('web view', () => {
       { kind: 'text', text: 'Zwei' },
       { kind: 'photo', photo: 1, caption: '' }
     ])
+  })
+})
+
+describe('fdtPhotoIndex', () => {
+  const photos = [{}, { portrait: true }, { own: true }, { own: true }]
+  it('keeps the choice, also «no picture»', () => {
+    expect(fdtPhotoIndex(photos, 0)).toBe(0)
+    expect(fdtPhotoIndex(photos, -1)).toBe(-1)
+  })
+  it('else takes the last uploaded photo, never the finished title graphic', () => {
+    expect(fdtPhotoIndex(photos, undefined)).toBe(3)
+    expect(fdtPhotoIndex([{}, { portrait: true }], undefined)).toBe(-1)
   })
 })

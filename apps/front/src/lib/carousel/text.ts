@@ -543,3 +543,15 @@ export function webItems(
   })
   return items
 }
+
+/**
+ * The picture a «Frage des Tages» title image starts from: the one the editor chose, else
+ * the last photo uploaded by hand (`own`). The article's own title image is not taken by
+ * default: it is a finished graphic with the question already written on it. -1 when there
+ * is none (the image is then type on colour).
+ */
+export function fdtPhotoIndex(photos: { portrait?: boolean; own?: boolean }[], chosen: number | undefined): number {
+  if (chosen !== undefined && (chosen === -1 || photos[chosen])) return chosen
+  for (let k = photos.length - 1; k >= 0; k--) if (photos[k]?.own && !photos[k]?.portrait) return k
+  return -1
+}

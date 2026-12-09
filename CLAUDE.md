@@ -102,6 +102,11 @@ Two channels (tabs): «Social» is the carousel below; «Web» (`renderWeb`) sho
 article as a page with every photo in the look at its place in the text (`flow`
 in the article payload: paragraphs, headings, pictures, quotes in reading order;
 `webItems` in `text.ts`), 1440 px wide in its own proportions, downloadable as JPG.
+«Web» has a second tool, «Titelbild Frage des Tages» (`renderFdtTool`, `drawFdt`):
+the 3:2 title image of a «Frage des Tages» (1800 × 1200 px) in three layouts — question
+on the rastered photo, «?» cut out of the photo, dotted «?» over it. It starts from a
+photo uploaded by hand (`fdtPhotoIndex` in `text.ts`), not from the article's title
+image, which is a finished graphic with the question already on it.
 Slides carry content from the article body (lead plus paragraph openings, a
 picker for any paragraph); articles whose sub-headings each have a picture are
 treated as listicles (`sections`, `listicle` in the article payload) and get one

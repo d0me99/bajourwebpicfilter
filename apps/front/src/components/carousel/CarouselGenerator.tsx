@@ -1067,7 +1067,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const j = this.reelPhotoIndex(d), photo = j >= 0 ? d.photos[j] : null, img = photo ? this.ready(this.imgs[photo.img]) : null
     const layout = d.reelLayout || 'bild', title = String(d.reelText !== undefined ? d.reelText : d.cover || '').trim()
     const pre = String(d.reelPre !== undefined ? d.reelPre : (it && it.pre) || '').trim()
-    const key = JSON.stringify([title, pre, photo && photo.img, photo && photo.regions, photo && photo.credit, !!img, layout, st.reelRed, st.logoOn, st.logoColor, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, st.colorMode, st.ocol, st.oalpha, st.winColor, this.fontKey])
+    const key = JSON.stringify([title, pre, photo && photo.img, photo && photo.regions, photo && photo.credit, !!img, layout, st.reelRed, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, st.colorMode, st.ocol, st.oalpha, st.winColor, this.fontKey])
     if (el.dataset.key === key) return
     el.dataset.key = key
     const W = 1080, H = 1920, z = reelZones(W, H), S = z.safe, I1 = st.ink1, I2 = st.ink2, PA = st.paper
@@ -1102,26 +1102,21 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         ctx.fillStyle = '#ffffff'; ctx.fillText(pt, S.x + 16, top - 34)
       }
     }
-    if (st.logoOn) {
-      const lc = LOGO_COLORS.filter((c) => c.id === st.logoColor)[0] || LOGO_COLORS[0]
-      const col = (v) => (v === 'ink1' ? I1 : v === 'ink2' ? I2 : v === 'paper' ? PA : v)
-      drawLogo(ctx, S.x, S.y, 120, col(lc.circle), col(lc.b))
-    }
     if (img) this.credit(ctx, photo, S.x + S.w, S.y + 40, 0)
     this.reelClean = cv
     el.width = W; el.height = H
     const out = el.getContext('2d')
     out.drawImage(cv, 0, 0)
     if (st.reelRed) {
-      // Redzone: what Instagram covers, and the 3:4 crop of the profile grid. Preview only.
+      // Redzone: what the 3:4 profile grid cuts off. Preview only.
       out.fillStyle = 'rgba(255, 0, 0, 0.32)'
       z.red.forEach((r) => out.fillRect(r.x, r.y, r.w, r.h))
       out.setLineDash([18, 12]); out.lineWidth = 4; out.strokeStyle = '#ffffff'
       out.strokeRect(z.grid.x + 2, z.grid.y, z.grid.w - 4, z.grid.h)
       out.setLineDash([])
       out.font = '700 30px Roboto, sans-serif'; out.fillStyle = '#ffffff'
-      out.fillText('Profilraster 3:4', 24, z.grid.y + z.grid.h - 16)
-      out.fillText('Von Instagram verdeckt', 24, 60)
+      out.fillText('Im Profilraster abgeschnitten', 24, z.grid.y - 24)
+      out.fillText('Im Profilraster abgeschnitten', 24, z.grid.y + z.grid.h + 48)
     }
   }
   reelRef = (el) => {
@@ -1452,7 +1447,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       return this.columns(this.renderArticles(), (
         <div style={css('display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.5; color: #3d3d3d; max-width: 640px')}>
           <div style={css('font-size: 18px; font-weight: 900; color: #1a1a1a')}>{st.loadingArt >= 0 ? 'Artikel wird geladen …' : 'Titelbild für ein Reel'}</div>
-          <div>Wähle links einen Artikel oder starte einen leeren Post. Das Titelbild entsteht im Format 9:16 (1080 × 1920 px). Die Redzone zeigt, was Instagram mit Knöpfen und Text verdeckt und was im Profilraster (3:4) abgeschnitten wird. Titel und Logo bleiben automatisch im sicheren Bereich.</div>
+          <div>Wähle links einen Artikel oder starte einen leeren Post. Das Titelbild entsteht im Format 9:16 (1080 × 1920 px). Die Redzone zeigt, was das Profilraster (3:4) oben und unten abschneidet. Titel und Dachzeile bleiben automatisch im 3:4-Bereich.</div>
         </div>
       ))
     }
@@ -1500,7 +1495,6 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
             {this.renderLookControls(v, true)}
           </>
         ) : null}
-        <button type="button" className="btn" onClick={() => this.setState({ logoOn: !st.logoOn })} aria-pressed={st.logoOn} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #1a1a1a; background: ${st.logoOn ? '#1a1a1a' : 'transparent'}; color: ${st.logoOn ? '#ffffff' : '#1a1a1a'}; font: 700 14px 'Roboto', sans-serif; cursor: pointer`)}>{st.logoOn ? '«b»-Logo eingeblendet ✓' : '«b»-Logo ausgeblendet'}</button>
         <details style={css('border-top: 1px solid #e6c7bb; padding-top: 12px')}>
           <summary style={css('cursor: pointer; font-size: 14px; font-weight: 700; color: #770A6A')}>Anderen Artikel wählen</summary>
           <div style={css('padding-top: 10px')}>{this.renderArticles()}</div>
@@ -1518,7 +1512,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
           <button type="button" className="btn" onClick={() => this.saveReel('jpg')} style={css(BTN_MAIN + '; padding: 0 18px')}>Als JPG laden</button>
           <button type="button" className="btn" onClick={() => this.saveReel('png')} style={css(BTN_OUTLINE + '; padding: 0 14px')}>PNG</button>
         </div>
-        <div style={css(HINT + '; max-width: 400px')}>1080 × 1920 px. Rot: verdeckt Instagram mit Profil, Text und Knöpfen. Gestrichelt: der Ausschnitt im Profilraster (3:4). Titel, Dachzeile und Logo stehen immer im freien Bereich.</div>
+        <div style={css(HINT + '; max-width: 400px')}>1080 × 1920 px. Rot: wird im Profilraster abgeschnitten. Gestrichelt: der 3:4-Ausschnitt. Titel und Dachzeile stehen immer darin.</div>
       </div>
     )
     return this.columns(left, right)

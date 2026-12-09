@@ -564,25 +564,17 @@ export interface Rect {
 }
 
 /**
- * Zones of a 9:16 reel cover (1080 × 1920): the «Redzone» Instagram covers with its own
- * interface (header on top, caption and audio at the bottom, buttons on the right), the
- * 3:4 crop the profile grid shows, and the area that is safe in both — where title and
- * logo go.
+ * Zones of a 9:16 reel cover (1080 × 1920). What counts is the 3:4 crop the profile grid
+ * shows: everything above and below it is the «Redzone». Title and roof line stay in the
+ * safe area, the crop less a margin.
  */
 export function reelZones(W = 1080, H = 1920): { red: Rect[]; grid: Rect; safe: Rect } {
-  const s = W / 1080
-  const top = Math.round(250 * s),
-    bottom = Math.round(440 * s),
-    right = Math.round(140 * s),
-    left = Math.round(60 * s)
+  const m = Math.round((60 * W) / 1080)
   const gridH = Math.round((W * 4) / 3),
     grid = { x: 0, y: Math.round((H - gridH) / 2), w: W, h: gridH }
   const red = [
-    { x: 0, y: 0, w: W, h: top },
-    { x: 0, y: H - bottom, w: W, h: bottom },
-    { x: W - right, y: top, w: right, h: H - top - bottom }
+    { x: 0, y: 0, w: W, h: grid.y },
+    { x: 0, y: grid.y + grid.h, w: W, h: H - grid.y - grid.h }
   ]
-  const y0 = Math.max(top, grid.y) + Math.round(20 * s),
-    y1 = Math.min(H - bottom, grid.y + grid.h) - Math.round(20 * s)
-  return { red, grid, safe: { x: left, y: y0, w: W - left - right, h: y1 - y0 } }
+  return { red, grid, safe: { x: m, y: grid.y + m, w: W - 2 * m, h: grid.h - 2 * m } }
 }

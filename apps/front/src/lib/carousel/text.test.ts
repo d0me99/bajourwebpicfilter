@@ -297,6 +297,12 @@ describe('reelZones', () => {
   it('crops the profile grid to 3:4 in the middle', () => {
     expect(z.grid).toEqual({ x: 0, y: 240, w: 1080, h: 1440 })
   })
+  it('marks only what the grid cuts off as red', () => {
+    expect(z.red).toEqual([
+      { x: 0, y: 0, w: 1080, h: 240 },
+      { x: 0, y: 1680, w: 1080, h: 240 }
+    ])
+  })
   it('keeps the safe area out of every red zone and inside the grid crop', () => {
     const s = z.safe
     for (const r of z.red) {

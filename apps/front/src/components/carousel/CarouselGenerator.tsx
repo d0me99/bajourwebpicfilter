@@ -440,6 +440,12 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
   }
   componentDidUpdate() {
     this.schedule()
+    this.portfolioMasks()
+  }
+  /** The portfolio looks for people in every photo of its example, for the cut-out examples. */
+  portfolioMasks() {
+    const pd = this.props.portfolio ? this.deck() : null
+    if (pd) for (const ph of pd.photos) if (this.ready(this.imgs[ph.img])) this.ensureMask(ph)
   }
   componentWillUnmount() {
     if (this.raf) cancelAnimationFrame(this.raf)
@@ -704,6 +710,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     im.onload = () => {
       this.imgs[url] = im
       this.forceAll()
+      this.portfolioMasks()
     }
     im.onerror = () => {
       this.imgs[url] = false
@@ -1014,7 +1021,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       rseed = st.seed + (o.seedOff || 0)
     const cm = o.colorMode || st.colorMode
     // «Personen freistellen»: the person mask is computed once per photo, in the background.
-    const cut = o.noCut ? 'aus' : st.cutout || 'aus'
+    const cut = o.noCut ? 'aus' : o.cut || st.cutout || 'aus'
     this.masks = this.masks || {}
     const mask = cut !== 'aus' ? this.masks[photo.img] : undefined
     if (cut !== 'aus' && mask === undefined) this.ensureMask(photo)
@@ -2424,7 +2431,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         regs.length ? 'ort' : 'aus',
         false,
         'sim',
-        { cell: lookCell(st.cell, spec.css), colorMode: look }
+        { cell: lookCell(st.cell, spec.css), colorMode: look, cut: spec.cut }
       ),
       0,
       0
@@ -4248,6 +4255,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       j0 = 0,
       j1 = n > 1 ? 1 : 0,
       // Teaser and link preview crop hard: a picture that is not a portrait suits them better.
+      // First photo with a person on it, for the cut-out examples (-1 while the search runs).
+      jP = d ? d.photos.findIndex((p) => this.masks && this.masks[p.img]) : -1,
+      pending = !!d && d.photos.some((p) => !this.masks || this.masks[p.img] === undefined),
       jWide = d
         ? Math.max(
             0,
@@ -4376,6 +4386,42 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                 )
               : null}
           </>
+        )}
+
+        {section(
+          'Personen freistellen',
+          'Das Tool erkennt Menschen im Foto und schneidet sie entlang ihres Umrisses aus. Dann kann der Raster Person und Hintergrund verschieden behandeln. Einzustellen unter «Gestaltung», bei den Raster-Einstellungen. Die Erkennung läuft im Browser, kein Bild verlässt den Rechner.',
+          d && n ? (
+            jP >= 0 ? (
+              row(
+                CUT_STYLES.map((c) =>
+                  item(
+                    c.name,
+                    c.hint,
+                    cv(
+                      this.simRef('pf-cut-' + c.id, {
+                        j: jP,
+                        css: 240,
+                        aspect: 4 / 5,
+                        look: 'farbraster',
+                        cut: c.id
+                      }),
+                      '4 / 5',
+                      '240px',
+                      'Freistellen: ' + c.name
+                    ),
+                    '240px'
+                  )
+                )
+              )
+            ) : (
+              <p style={css(TXT)}>
+                {pending
+                  ? 'Personen werden gesucht …'
+                  : 'In diesem Beispielartikel ist auf keinem Foto ein Mensch. Wähle oben «Anderes Beispiel».'}
+              </p>
+            )
+          ) : null
         )}
 
         {section(

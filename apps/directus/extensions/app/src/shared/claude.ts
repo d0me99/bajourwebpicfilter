@@ -82,15 +82,15 @@ export function joinTextBlocks(message: Anthropic.Message): string {
     .trim()
 }
 
-function userContent(request: ClaudeRequest): Anthropic.MessageParam['content'] {
+function userContent(
+  request: ClaudeRequest
+): Anthropic.MessageParam['content'] {
   if (!request.images || request.images.length === 0) return request.prompt
   return [
-    ...request.images.map(
-      (image): Anthropic.ImageBlockParam => ({
-        type: 'image',
-        source: { type: 'base64', media_type: image.mediaType, data: image.data }
-      })
-    ),
+    ...request.images.map((image): Anthropic.ImageBlockParam => ({
+      type: 'image',
+      source: { type: 'base64', media_type: image.mediaType, data: image.data }
+    })),
     { type: 'text', text: request.prompt }
   ]
 }

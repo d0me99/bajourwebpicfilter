@@ -1,4 +1,38 @@
-import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead, textLayout, webFileName, webItems, fdtPhotoIndex, reelZones, lookImageUrl, lookCell, isImageFile, isHeic, type WebItem } from './text'
+import {
+  altText,
+  answerKey,
+  mergeAnswers,
+  bareQuote,
+  interviewQuotes,
+  speakerPhotos,
+  bestTextColor,
+  contextSlides,
+  contrastRatio,
+  dotGrid,
+  initials,
+  keyFact,
+  pollCaption,
+  pollShares,
+  creditLine,
+  creditText,
+  fallbackCaption,
+  findQuotes,
+  luminance,
+  shortenTo,
+  slideFileName,
+  slidesFromArticle,
+  splitLead,
+  textLayout,
+  webFileName,
+  webItems,
+  fdtPhotoIndex,
+  reelZones,
+  lookImageUrl,
+  lookCell,
+  isImageFile,
+  isHeic,
+  type WebItem
+} from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -35,7 +69,9 @@ describe('credits', () => {
 describe('quotes', () => {
   it('finds statements in guillemets', () => {
     const body = 'Sie sagt: «Wir stellen das auch fest und schauen genau hin, jeden Tag.» Kurz: «Ja.»'
-    expect(findQuotes(body)).toEqual([{ text: '«Wir stellen das auch fest und schauen genau hin, jeden Tag.»', author: '' }])
+    expect(findQuotes(body)).toEqual([
+      { text: '«Wir stellen das auch fest und schauen genau hin, jeden Tag.»', author: '' }
+    ])
     expect(bareQuote('«Ja.»')).toBe('Ja.')
   })
 })
@@ -69,9 +105,17 @@ describe('slidesFromArticle', () => {
       body: '',
       listicle: true,
       sections: [
-        { title: 'Sauna am Rhy', text: 'Hier geniesst du den Sonnenuntergang über dem Rhein, direkt beim Rheinbad Breite.', photo: 1 },
+        {
+          title: 'Sauna am Rhy',
+          text: 'Hier geniesst du den Sonnenuntergang über dem Rhein, direkt beim Rheinbad Breite.',
+          photo: 1
+        },
         { title: 'Ohne Bild', text: 'x', photo: -1 },
-        { title: 'Naturbad', text: 'Ruhe im Grünen, mitten in Riehen, mit Blick auf das Naturbad und die Bäume.', photo: 2 }
+        {
+          title: 'Naturbad',
+          text: 'Ruhe im Grünen, mitten in Riehen, mit Blick auf das Naturbad und die Bäume.',
+          photo: 2
+        }
       ]
     })
     expect(r.heads).toEqual(['Sauna am Rhy', 'Naturbad'])
@@ -120,12 +164,29 @@ describe('bestTextColor', () => {
 
 describe('Frage des Tages', () => {
   it('turns votes into whole percentages that add up to 100', () => {
-    expect(pollShares([{ answer: 'Ja', votes: 1091 }, { answer: 'Nein', votes: 257 }])).toEqual([81, 19])
-    expect(pollShares([{ answer: 'A', votes: 1 }, { answer: 'B', votes: 1 }, { answer: 'C', votes: 1 }])).toEqual([34, 33, 33])
-    expect(pollShares([{ answer: 'Ja', votes: 0 }, { answer: 'Nein', votes: 0 }])).toEqual([0, 0])
+    expect(
+      pollShares([
+        { answer: 'Ja', votes: 1091 },
+        { answer: 'Nein', votes: 257 }
+      ])
+    ).toEqual([81, 19])
+    expect(
+      pollShares([
+        { answer: 'A', votes: 1 },
+        { answer: 'B', votes: 1 },
+        { answer: 'C', votes: 1 }
+      ])
+    ).toEqual([34, 33, 33])
+    expect(
+      pollShares([
+        { answer: 'Ja', votes: 0 },
+        { answer: 'Nein', votes: 0 }
+      ])
+    ).toEqual([0, 0])
   })
   it('splits the context into at most two slides of whole sentences', () => {
-    const ctx = 'Erster Satz mit etwas Inhalt. ' .repeat(6) + 'Zweiter Teil folgt hier. '.repeat(6) + 'Rest. '.repeat(30)
+    const ctx =
+      'Erster Satz mit etwas Inhalt. '.repeat(6) + 'Zweiter Teil folgt hier. '.repeat(6) + 'Rest. '.repeat(30)
     const out = contextSlides(ctx)
     expect(out.length).toBe(2)
     expect(out.every((t) => t.length <= 240 && /[.!?»…]$/.test(t))).toBe(true)
@@ -133,7 +194,10 @@ describe('Frage des Tages', () => {
     expect(contextSlides('')).toEqual([])
   })
   it('writes a caption with the result and a call to join', () => {
-    const c = pollCaption('Soll der Import verboten werden?', [{ answer: 'Ja', votes: 3 }, { answer: 'Nein', votes: 1 }])
+    const c = pollCaption('Soll der Import verboten werden?', [
+      { answer: 'Ja', votes: 3 },
+      { answer: 'Nein', votes: 1 }
+    ])
     expect(c).toContain('Bisher: 75 % Ja, 25 % Nein (4 Stimmen).')
     expect(c).toContain('diskutiere mit auf bajour.ch')
   })
@@ -148,13 +212,20 @@ describe('graphics for Frage des Tages', () => {
     expect(initials('')).toBe('')
   })
   it('finds a date first, then a share, with its sentence', () => {
-    const ctx = 'Nur 30 Prozent essen es. Am 28. Februar wird darüber abgestimmt, ob der Import verboten wird.'
-    expect(keyFact(ctx)).toEqual({ big: '28. Februar', sentence: 'Am 28. Februar wird darüber abgestimmt, ob der Import verboten wird.' })
+    const ctx =
+      'Nur 30 Prozent essen es. Am 28. Februar wird darüber abgestimmt, ob der Import verboten wird.'
+    expect(keyFact(ctx)).toEqual({
+      big: '28. Februar',
+      sentence: 'Am 28. Februar wird darüber abgestimmt, ob der Import verboten wird.'
+    })
     expect(keyFact('Nur 30 Prozent essen es überhaupt.')?.big).toBe('30 %')
     expect(keyFact('Keine Zahl hier.')).toBeNull()
   })
   it('fills a hundred dots by the shares', () => {
-    const a = [{ answer: 'Ja', votes: 1091 }, { answer: 'Nein', votes: 257 }]
+    const a = [
+      { answer: 'Ja', votes: 1091 },
+      { answer: 'Nein', votes: 257 }
+    ]
     expect(dotGrid(a)).toEqual([81, 19])
     expect(dotGrid(a).reduce((x, y) => x + y, 0)).toBe(100)
   })
@@ -162,32 +233,61 @@ describe('graphics for Frage des Tages', () => {
 
 describe('altText', () => {
   it('describes a cover with its photo, Dachzeile and title', () => {
-    expect(altText({ kind: 'cover', text: 'Schwitzst du schon?', pre: 'Saunen in Basel', photo: { caption: 'Die Sauna am Rhein' } })).toBe(
-      'Gerastertes Foto: Die Sauna am Rhein. Saunen in Basel: Schwitzst du schon?'
-    )
+    expect(
+      altText({
+        kind: 'cover',
+        text: 'Schwitzst du schon?',
+        pre: 'Saunen in Basel',
+        photo: { caption: 'Die Sauna am Rhein' }
+      })
+    ).toBe('Gerastertes Foto: Die Sauna am Rhein. Saunen in Basel: Schwitzst du schon?')
   })
   it('describes a quote with portrait, stance and speaker', () => {
-    expect(altText({ kind: 'zitat', text: '«Wir verzichten.»', author: 'Vera Muster', photo: { portrait: true }, stance: 'Ja' })).toBe(
-      'Gerastertes Porträt. Position: Ja. Zitat von Vera Muster: «Wir verzichten.»'
-    )
+    expect(
+      altText({
+        kind: 'zitat',
+        text: '«Wir verzichten.»',
+        author: 'Vera Muster',
+        photo: { portrait: true },
+        stance: 'Ja'
+      })
+    ).toBe('Gerastertes Porträt. Position: Ja. Zitat von Vera Muster: «Wir verzichten.»')
   })
   it('reads out the dot grid of a vote', () => {
-    const answers = [{ answer: 'Ja', votes: 3 }, { answer: 'Nein', votes: 1 }]
+    const answers = [
+      { answer: 'Ja', votes: 3 },
+      { answer: 'Nein', votes: 1 }
+    ]
     expect(altText({ kind: 'umfrage', text: 'Zwischenstand der Abstimmung', answers })).toBe(
       'Zwischenstand der Abstimmung. Grafik aus 100 Punkten, einer pro Prozent: 75 % Ja, 25 % Nein. 4 Stimmen.'
     )
-    expect(altText({ kind: 'end', text: 'Stimm ab', answers })).toBe('Kleine Punktegrafik mit dem Resultat: 75 % Ja, 25 % Nein. Und du? Stimm ab. Link in Bio.')
+    expect(altText({ kind: 'end', text: 'Stimm ab', answers })).toBe(
+      'Kleine Punktegrafik mit dem Resultat: 75 % Ja, 25 % Nein. Und du? Stimm ab. Link in Bio.'
+    )
   })
   it('works without a photo', () => {
-    expect(altText({ kind: 'text', text: 'Ein Absatz', head: 'Darum geht es' })).toBe('Darum geht es: Ein Absatz.')
-    expect(altText({ kind: 'text', text: 'Kontext.', fact: '28. Februar', factSentence: 'Am 28. Februar wird abgestimmt.' })).toBe(
-      'Gross: 28. Februar. Am 28. Februar wird abgestimmt. Kontext.'
+    expect(altText({ kind: 'text', text: 'Ein Absatz', head: 'Darum geht es' })).toBe(
+      'Darum geht es: Ein Absatz.'
     )
+    expect(
+      altText({
+        kind: 'text',
+        text: 'Kontext.',
+        fact: '28. Februar',
+        factSentence: 'Am 28. Februar wird abgestimmt.'
+      })
+    ).toBe('Gross: 28. Februar. Am 28. Februar wird abgestimmt. Kontext.')
   })
   it('leaves out a caption that repeats the slide text, and reads the rating', () => {
-    expect(altText({ kind: 'cover', frage: true, text: 'Soll das so sein?', pre: 'Frage des Tages', photo: { caption: 'Soll das so sein?' } })).toBe(
-      'Grosses Fragezeichen, gefüllt mit einem gerasterten Foto. Frage des Tages: Soll das so sein?'
-    )
+    expect(
+      altText({
+        kind: 'cover',
+        frage: true,
+        text: 'Soll das so sein?',
+        pre: 'Frage des Tages',
+        photo: { caption: 'Soll das so sein?' }
+      })
+    ).toBe('Grosses Fragezeichen, gefüllt mit einem gerasterten Foto. Frage des Tages: Soll das so sein?')
     expect(altText({ kind: 'zitat', text: '«Gut.»', author: 'A', rating: 4.1, ratings: 13 })).toBe(
       'Zitat von A: «Gut.» Bewertet von 13 Leser*innen, 4 von 5 Punkten.'
     )
@@ -196,13 +296,22 @@ describe('altText', () => {
 
 describe('interviewQuotes', () => {
   const iv = [
-    { question: 'Jo Vergeat, Sandro Bernasconi: Wie geht es der Szene?', speaker: 'Sandro Bernasconi', answer: 'Gut. Sehr gut sogar.' },
+    {
+      question: 'Jo Vergeat, Sandro Bernasconi: Wie geht es der Szene?',
+      speaker: 'Sandro Bernasconi',
+      answer: 'Gut. Sehr gut sogar.'
+    },
     { question: '', speaker: 'Jo Vergeat', answer: 'Sie ist unter Druck.' },
     { question: 'Was reizt Sie?', speaker: 'Jo Vergeat', answer: 'Vieles.' }
   ]
   it('turns answers into quotes with their question', () => {
     const q = interviewQuotes(iv, 2)
-    expect(q[0]).toEqual({ text: '«Gut. Sehr gut sogar.»', author: 'Sandro Bernasconi', head: 'Wie geht es der Szene?', on: true })
+    expect(q[0]).toEqual({
+      text: '«Gut. Sehr gut sogar.»',
+      author: 'Sandro Bernasconi',
+      head: 'Wie geht es der Szene?',
+      on: true
+    })
     expect(q[1]?.head).toBe('Wie geht es der Szene?')
     expect(q[2]).toMatchObject({ head: 'Was reizt Sie?', on: false })
   })
@@ -210,32 +319,61 @@ describe('interviewQuotes', () => {
 
 describe('interview details', () => {
   it('drops editorial notes in brackets from an answer', () => {
-    const q = interviewQuotes([{ question: 'Q?', speaker: 'A B', answer: 'Ich war in der Verwaltung (B war Beauftragter, Anmerkung der Redaktion) tätig.' }])
+    const q = interviewQuotes([
+      {
+        question: 'Q?',
+        speaker: 'A B',
+        answer: 'Ich war in der Verwaltung (B war Beauftragter, Anmerkung der Redaktion) tätig.'
+      }
+    ])
     expect(q[0]?.text).toBe('«Ich war in der Verwaltung tätig.»')
   })
   it('finds the photo whose caption names a speaker', () => {
-    const caps = ['Die neue Leitung: Jo Vergeat und Sandro Bernasconi', 'Zuvor war Vergeat als Kulturmanagerin tätig.', 'Bernasconi zog es 2025 zur Kuppel.']
-    expect(speakerPhotos(['Jo Vergeat', 'Sandro Bernasconi'], caps)).toEqual({ 'Jo Vergeat': 1, 'Sandro Bernasconi': 2 })
-    expect(speakerPhotos(['Jo Vergeat', 'Sandro Bernasconi'], caps.slice(0, 1))).toEqual({ 'Jo Vergeat': 0, 'Sandro Bernasconi': 0 })
+    const caps = [
+      'Die neue Leitung: Jo Vergeat und Sandro Bernasconi',
+      'Zuvor war Vergeat als Kulturmanagerin tätig.',
+      'Bernasconi zog es 2025 zur Kuppel.'
+    ]
+    expect(speakerPhotos(['Jo Vergeat', 'Sandro Bernasconi'], caps)).toEqual({
+      'Jo Vergeat': 1,
+      'Sandro Bernasconi': 2
+    })
+    expect(speakerPhotos(['Jo Vergeat', 'Sandro Bernasconi'], caps.slice(0, 1))).toEqual({
+      'Jo Vergeat': 0,
+      'Sandro Bernasconi': 0
+    })
     expect(speakerPhotos(['Max Muster'], caps)).toEqual({ 'Max Muster': -1 })
   })
 })
 
 describe('mergeAnswers', () => {
-  const a = (src: string, extra: Record<string, unknown> = {}) => ({ src, rating: 3, ratings: 2, meta: 'm', on: false, text: src, ...extra })
+  const a = (src: string, extra: Record<string, unknown> = {}) => ({
+    src,
+    rating: 3,
+    ratings: 2,
+    meta: 'm',
+    on: false,
+    text: src,
+    ...extra
+  })
 
   it('keeps the editor’s choices and takes fresh ratings', () => {
     const current = [a('x', { on: true, text: 'gekürzt', stance: 1 })]
     const fresh = [a('x', { rating: 4.5, ratings: 9, meta: 'neu' })]
     const { list, added } = mergeAnswers(current, fresh)
     expect(added).toBe(0)
-    expect(list).toEqual([{ src: 'x', on: true, text: 'gekürzt', stance: 1, rating: 4.5, ratings: 9, meta: 'neu' }])
+    expect(list).toEqual([
+      { src: 'x', on: true, text: 'gekürzt', stance: 1, rating: 4.5, ratings: 9, meta: 'neu' }
+    ])
   })
 
   it('appends new answers at the end, switched off', () => {
     const { list, added } = mergeAnswers([a('x', { on: true })], [a('neu'), a('x')])
     expect(added).toBe(1)
-    expect(list.map((q) => [q.src, q.on])).toEqual([['x', true], ['neu', false]])
+    expect(list.map((q) => [q.src, q.on])).toEqual([
+      ['x', true],
+      ['neu', false]
+    ])
   })
 
   it('keys answers by author and the start of the original text', () => {
@@ -316,10 +454,12 @@ describe('reelZones', () => {
 
 describe('Baukasten simulation', () => {
   it('builds the image address with look and width', () => {
-    expect(lookImageUrl('https://media-bajour.wepublish.cloud/abc?resize=x&sig=y', 'farbraster', 1440.4)).toBe(
-      'https://media-bajour.wepublish.cloud/abc?width=1440&look=farbraster'
+    expect(
+      lookImageUrl('https://media-bajour.wepublish.cloud/abc?resize=x&sig=y', 'farbraster', 1440.4)
+    ).toBe('https://media-bajour.wepublish.cloud/abc?width=1440&look=farbraster')
+    expect(lookImageUrl('blob:http://x/1', '', 720)).toBe(
+      'https://is-bajour.wepublish.cloud/images/eigenes-foto?width=720&look=original'
     )
-    expect(lookImageUrl('blob:http://x/1', '', 720)).toBe('https://is-bajour.wepublish.cloud/images/eigenes-foto?width=720&look=original')
   })
   it('keeps the dot size on screen when the picture is shown smaller', () => {
     expect(lookCell(6, 760)).toBe(6)

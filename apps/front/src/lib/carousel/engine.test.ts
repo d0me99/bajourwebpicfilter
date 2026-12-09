@@ -99,7 +99,12 @@ describe('windows over faces', () => {
   // How far the columns of the window stray from the stripes of the photo.
   const detailLoss = (kind: string) => {
     const region = { kind, x: 0.25, y: 0.25, w: 0.5, h: 0.5 }
-    const out = renderColorLook(src, grey, grey, w, h, 2, null, { ...BASE, base: 'farbraster', mode: 'ort', regions: [region] })
+    const out = renderColorLook(src, grey, grey, w, h, 2, null, {
+      ...BASE,
+      base: 'farbraster',
+      mode: 'ort',
+      regions: [region]
+    })
     let loss = 0
     for (let x = 32; x < 64; x++) {
       let o = 0

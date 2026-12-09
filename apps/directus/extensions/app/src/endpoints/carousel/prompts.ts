@@ -46,8 +46,11 @@ export interface SlideSection {
 export function buildSlidesPrompt(m: SlideMaterial): string {
   const lead = (m.lead ?? '').trim()
   const body = (m.body ?? '').trim()
-  const sections = (m.sections ?? []).filter((x) => (x.title ?? '').trim() !== '').slice(0, 12)
-  if (lead === '' && body === '' && sections.length === 0) throw new EmptyMaterialError()
+  const sections = (m.sections ?? [])
+    .filter((x) => (x.title ?? '').trim() !== '')
+    .slice(0, 12)
+  if (lead === '' && body === '' && sections.length === 0)
+    throw new EmptyMaterialError()
   const parts = [
     `Rubrik: ${(m.pre ?? '').trim()}`,
     `Titel: ${(m.title ?? '').trim()}`,
@@ -57,7 +60,10 @@ export function buildSlidesPrompt(m: SlideMaterial): string {
     parts.push(
       `\nAbschnitte (${sections.length}, je eine Slide):\n` +
         sections
-          .map((x, i) => `${i + 1}. ${(x.title ?? '').trim()}\n${(x.text ?? '').trim().slice(0, 1200)}`)
+          .map(
+            (x, i) =>
+              `${i + 1}. ${(x.title ?? '').trim()}\n${(x.text ?? '').trim().slice(0, 1200)}`
+          )
           .join('\n\n')
     )
   } else if (body) {
@@ -74,19 +80,34 @@ export interface SlidesAnswer {
 }
 
 export function parseSlides(answer: unknown): SlidesAnswer {
-  const o = answer as { slides?: unknown; heads?: unknown; caption?: unknown } | null
+  const o = answer as {
+    slides?: unknown
+    heads?: unknown
+    caption?: unknown
+  } | null
   const rawSlides = Array.isArray(o?.slides) ? o.slides : []
   const rawHeads = Array.isArray(o?.heads) ? o.heads : []
   const slides: string[] = []
   const heads: string[] = []
   rawSlides.forEach((x, i) => {
-    const text = String(x ?? '').trim().slice(0, 240)
+    const text = String(x ?? '')
+      .trim()
+      .slice(0, 240)
     if (!text || slides.length === 12) return
     slides.push(text)
-    heads.push(String(rawHeads[i] ?? '').trim().slice(0, 60))
+    heads.push(
+      String(rawHeads[i] ?? '')
+        .trim()
+        .slice(0, 60)
+    )
   })
   if (slides.length === 0) throw new InvalidAnswerError('slides')
-  return { slides, heads, caption: typeof o?.caption === 'string' ? o.caption.trim().slice(0, 2200) : '' }
+  return {
+    slides,
+    heads,
+    caption:
+      typeof o?.caption === 'string' ? o.caption.trim().slice(0, 2200) : ''
+  }
 }
 
 export const QUOTES_SYSTEM_PROMPT =
@@ -128,7 +149,10 @@ export interface Quote {
  * Keeps only quotes that stand word for word in the article. A model can paraphrase
  * while claiming to quote; a quote that is not in the text must never reach a slide.
  */
-export function parseQuotes(answer: unknown, body: string): { quotes: Quote[]; dropped: number } {
+export function parseQuotes(
+  answer: unknown,
+  body: string
+): { quotes: Quote[]; dropped: number } {
   const raw = (answer as { quotes?: unknown } | null)?.quotes
   const items = Array.isArray(raw) ? raw : []
   const haystack = normText(body)
@@ -140,7 +164,12 @@ export function parseQuotes(answer: unknown, body: string): { quotes: Quote[]; d
     const key = normText(bare)
     if (key.length <= 15 || !haystack.includes(key) || seen.has(key)) continue
     seen.add(key)
-    quotes.push({ text: `«${bare}»`, author: String(q?.author ?? '').trim().slice(0, 120) })
+    quotes.push({
+      text: `«${bare}»`,
+      author: String(q?.author ?? '')
+        .trim()
+        .slice(0, 120)
+    })
     if (quotes.length === 4) break
   }
   return { quotes, dropped: items.length - quotes.length }
@@ -164,12 +193,17 @@ export interface Region {
   h: number
 }
 
-const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)
+const clamp01 = (v: number): number =>
+  Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0
 
 /** Regions as fractions 0..1 inside the picture, faces first, at most six. */
 export function parseRegions(answer: unknown): Region[] {
   const o = answer as { regions?: unknown } | unknown[] | null
-  const items = Array.isArray(o) ? o : Array.isArray((o as { regions?: unknown })?.regions) ? ((o as { regions: unknown[] }).regions) : []
+  const items = Array.isArray(o)
+    ? o
+    : Array.isArray((o as { regions?: unknown })?.regions)
+      ? (o as { regions: unknown[] }).regions
+      : []
   const out: Region[] = []
   for (const item of items) {
     if (out.length === 6) break
@@ -179,21 +213,37 @@ export function parseRegions(answer: unknown): Region[] {
     const w = Math.min(1 - x, clamp01(Number(r['w'])))
     const h = Math.min(1 - y, clamp01(Number(r['h'])))
     if (!(w > 0.01 && h > 0.01)) continue
-    out.push({ kind: r['kind'] === 'gesicht' ? 'gesicht' : 'motiv', label: String(r['label'] ?? '').slice(0, 40), x, y, w, h })
+    out.push({
+      kind: r['kind'] === 'gesicht' ? 'gesicht' : 'motiv',
+      label: String(r['label'] ?? '').slice(0, 40),
+      x,
+      y,
+      w,
+      h
+    })
   }
-  return out.sort((a, b) => (a.kind === 'gesicht' ? 0 : 1) - (b.kind === 'gesicht' ? 0 : 1))
+  return out.sort(
+    (a, b) => (a.kind === 'gesicht' ? 0 : 1) - (b.kind === 'gesicht' ? 0 : 1)
+  )
 }
 
-const IMAGE_DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/
+const IMAGE_DATA_URL =
+  /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/
 
 /** Splits a data: URL from the browser; null if it is not a small base64 picture. */
 export function parseImageDataUrl(
   value: unknown,
   maxBytes = 1_500_000
-): { mediaType: 'image/jpeg' | 'image/png' | 'image/webp'; data: string } | null {
+): {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp'
+  data: string
+} | null {
   if (typeof value !== 'string') return null
   const m = value.match(IMAGE_DATA_URL)
   if (!m?.[1] || !m[2]) return null
   if ((m[2].length * 3) / 4 > maxBytes) return null
-  return { mediaType: m[1] as 'image/jpeg' | 'image/png' | 'image/webp', data: m[2] }
+  return {
+    mediaType: m[1] as 'image/jpeg' | 'image/png' | 'image/webp',
+    data: m[2]
+  }
 }

@@ -23,6 +23,10 @@ jobs:
 
   publish_main_docker:
     needs: date_sha_tag
+    # The reusable workflow pushes to GHCR; a caller must grant at least what it asks for.
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/publish-docker-image.yml
     with:
       context: apps/front

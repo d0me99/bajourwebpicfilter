@@ -211,19 +211,40 @@ export function normalizeComments(data: unknown): ArticleComment[] {
     const title = str(c['title'])
     if (text === '' && title === '') continue
     const user = obj(c['user'])
-    const author = user ? [str(user['firstName']), str(user['name'])].filter(Boolean).join(' ') : str(c['guestUsername'])
-    const ratings = list(c['calculatedRatings']).map(obj).filter((r): r is Json => r !== null)
+    const author = user
+      ? [str(user['firstName']), str(user['name'])].filter(Boolean).join(' ')
+      : str(c['guestUsername'])
+    const ratings = list(c['calculatedRatings'])
+      .map(obj)
+      .filter((r): r is Json => r !== null)
     const counted = ratings.filter((r) => Number(r['count']) > 0)
-    const rating = counted.length ? counted.reduce((sum, r) => sum + Number(r['mean']), 0) / counted.length : 0
-    const count = ratings.reduce((m, r) => Math.max(m, Number(r['count']) || 0), 0)
+    const rating = counted.length
+      ? counted.reduce((sum, r) => sum + Number(r['mean']), 0) / counted.length
+      : 0
+    const count = ratings.reduce(
+      (m, r) => Math.max(m, Number(r['count']) || 0),
+      0
+    )
     const score = (rating * count + 3 * 5) / (count + 5)
     const invited = str(c['authorType']) === 'team'
     const image = obj(c['guestUserImage']) ?? obj(user?.['image'])
     const img = str(image?.['transformURL'])
-    const photo = img === '' ? null : { img, credit: cleanCredit(str(image?.['source'])) }
-    out.push({ title, text, author, rating: Math.round(rating * 10) / 10, ratings: count, invited, photo, score })
+    const photo =
+      img === '' ? null : { img, credit: cleanCredit(str(image?.['source'])) }
+    out.push({
+      title,
+      text,
+      author,
+      rating: Math.round(rating * 10) / 10,
+      ratings: count,
+      invited,
+      photo,
+      score
+    })
   }
-  return out.sort((a, b) => Number(b.invited) - Number(a.invited) || b.score - a.score).map(({ score: _score, ...c }) => c)
+  return out
+    .sort((a, b) => Number(b.invited) - Number(a.invited) || b.score - a.score)
+    .map(({ score: _score, ...c }) => c)
 }
 
 /**
@@ -251,7 +272,9 @@ export function slugFromLink(input: string): string | null {
 type Json = Record<string, unknown>
 
 function obj(value: unknown): Json | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : null
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Json)
+    : null
 }
 
 function str(value: unknown): string {
@@ -274,12 +297,20 @@ export function richTextToPlain(value: unknown): string {
     const o = obj(node)
     if (!o) return ''
     // Struck-through text is a correction left in the article, not something to quote.
-    if (typeof o['text'] === 'string') return list(o['marks']).some((m) => obj(m)?.['type'] === 'strike') ? '' : o['text']
+    if (typeof o['text'] === 'string')
+      return list(o['marks']).some((m) => obj(m)?.['type'] === 'strike')
+        ? ''
+        : o['text']
     if (o['type'] === 'hardBreak') return '\n'
     const children = list(o['content'] ?? o['children'])
     const inline = children.some((c) => {
       const co = obj(c)
-      return co !== null && (typeof co['text'] === 'string' || co['type'] === 'hardBreak' || co['type'] === 'link')
+      return (
+        co !== null &&
+        (typeof co['text'] === 'string' ||
+          co['type'] === 'hardBreak' ||
+          co['type'] === 'link')
+      )
     })
     return inline ? children.map(walk).join('') : joinBlocks(children.map(walk))
   }
@@ -295,21 +326,30 @@ export function richTextToPlain(value: unknown): string {
  * Top-level parts of a rich-text value, each a heading or a text block, in order.
  * Used to split an article into its titled sections.
  */
-export function richTextParts(value: unknown): { kind: 'heading' | 'text'; text: string }[] {
+export function richTextParts(
+  value: unknown
+): { kind: 'heading' | 'text'; text: string }[] {
   const o = obj(value)
-  const blocks = Array.isArray(value) ? value : list(o?.['content'] ?? o?.['children'])
+  const blocks = Array.isArray(value)
+    ? value
+    : list(o?.['content'] ?? o?.['children'])
   const out: { kind: 'heading' | 'text'; text: string }[] = []
   for (const block of blocks) {
     const b = obj(block)
     const text = richTextToPlain(block)
     if (!b || text === '') continue
     const type = str(b['type'])
-    out.push({ kind: type === 'heading' || type.startsWith('heading-') ? 'heading' : 'text', text })
+    out.push({
+      kind:
+        type === 'heading' || type.startsWith('heading-') ? 'heading' : 'text',
+      text
+    })
   }
   return out
 }
 
-const SPEAKER = /^([\p{Lu}][\p{L}'’.-]+(?: [\p{Lu}][\p{L}'’.-]+){0,2}):\s+(\S[\s\S]*)$/u
+const SPEAKER =
+  /^([\p{Lu}][\p{L}'’.-]+(?: [\p{Lu}][\p{L}'’.-]+){0,2}):\s+(\S[\s\S]*)$/u
 
 /**
  * Questions and answers of an interview. Bajour sets the questions in bold and starts
@@ -333,9 +373,15 @@ export function interviewOf(blocks: unknown[]): InterviewAnswer[] {
       else segs.push({ bold, text: o['text'] })
       return
     }
-    if (o['type'] === 'hardBreak' || o['type'] === 'paragraph' || o['type'] === 'heading') segs.push({ bold: false, text: '' })
+    if (
+      o['type'] === 'hardBreak' ||
+      o['type'] === 'paragraph' ||
+      o['type'] === 'heading'
+    )
+      segs.push({ bold: false, text: '' })
     for (const c of list(o['content'] ?? o['children'])) walk(c)
-    if (o['type'] === 'paragraph' || o['type'] === 'heading') segs.push({ bold: false, text: '' })
+    if (o['type'] === 'paragraph' || o['type'] === 'heading')
+      segs.push({ bold: false, text: '' })
   }
   for (const raw of blocks) {
     const b = obj(raw)
@@ -361,10 +407,14 @@ export function interviewOf(blocks: unknown[]): InterviewAnswer[] {
     }
   }
   if (out.length < 3) return []
-  const full = Array.from(new Set(out.map((a) => a.speaker).filter((n) => n.includes(' '))))
+  const full = Array.from(
+    new Set(out.map((a) => a.speaker).filter((n) => n.includes(' ')))
+  )
   return out.map((a) => ({
     ...a,
-    speaker: a.speaker.includes(' ') ? a.speaker : (full.find((n) => n.split(' ').pop() === a.speaker) ?? a.speaker)
+    speaker: a.speaker.includes(' ')
+      ? a.speaker
+      : (full.find((n) => n.split(' ').pop() === a.speaker) ?? a.speaker)
   }))
 }
 
@@ -380,7 +430,11 @@ export function formatDate(iso: string): string {
   return Number.isNaN(date.getTime()) ? '' : DATE_FORMAT.format(date)
 }
 
-function photoOf(image: unknown, caption: string, portrait: boolean): ArticlePhoto | null {
+function photoOf(
+  image: unknown,
+  caption: string,
+  portrait: boolean
+): ArticlePhoto | null {
   const im = obj(image)
   const img = im ? str(im['transformURL']) : ''
   if (!im || img === '') return null
@@ -409,7 +463,8 @@ export function normalizeSummaries(data: unknown): ArticleSummary[] {
     for (const raw of list(latest['blocks'])) {
       const b = obj(raw)
       if (b?.['__typename'] === 'ImageBlock') add(b['image'])
-      if (b?.['__typename'] === 'ImageGalleryBlock') for (const e of list(b['images'])) add(obj(e)?.['image'])
+      if (b?.['__typename'] === 'ImageGalleryBlock')
+        for (const e of list(b['images'])) add(obj(e)?.['image'])
     }
     const img = urls[0] ?? ''
     out.push({
@@ -425,7 +480,10 @@ export function normalizeSummaries(data: unknown): ArticleSummary[] {
 }
 
 /** Only articles with at least one picture, newest first, at most `limit`. */
-export function withPhotos(list: ArticleSummary[], limit: number): ArticleSummary[] {
+export function withPhotos(
+  list: ArticleSummary[],
+  limit: number
+): ArticleSummary[] {
   return list.filter((a) => a.photos > 0).slice(0, limit)
 }
 
@@ -440,7 +498,11 @@ export function normalizeArticle(data: unknown): Article | null {
 
   const photos: ArticlePhoto[] = []
   const seen = new Map<string, number>()
-  const addPhoto = (image: unknown, caption: string, portrait: boolean): number => {
+  const addPhoto = (
+    image: unknown,
+    caption: string,
+    portrait: boolean
+  ): number => {
     const id = str(obj(image)?.['id'])
     if (id !== '' && seen.has(id)) return seen.get(id) as number
     const photo = photoOf(image, caption, portrait)
@@ -461,15 +523,21 @@ export function normalizeArticle(data: unknown): Article | null {
   let poll: ArticlePoll | null = null
   const flow: FlowItem[] = []
   const flowPhoto = (index: number, caption: string): void => {
-    if (index >= 0 && !(index === 0 && leadShown)) flow.push({ kind: 'photo', photo: index, caption })
+    if (index >= 0 && !(index === 0 && leadShown))
+      flow.push({ kind: 'photo', photo: index, caption })
   }
 
   // The lead image comes first, with the caption of the image block that shows it.
   const leadId = str(obj(latest['image'])?.['id'])
   const leadBlock = blocks
     .map(obj)
-    .find((b) => b?.['__typename'] === 'ImageBlock' && str(obj(b['image'])?.['id']) === leadId)
-  if (latest['image']) addPhoto(latest['image'], str(leadBlock?.['caption']), false)
+    .find(
+      (b) =>
+        b?.['__typename'] === 'ImageBlock' &&
+        str(obj(b['image'])?.['id']) === leadId
+    )
+  if (latest['image'])
+    addPhoto(latest['image'], str(leadBlock?.['caption']), false)
   // The lead image opens the page, so the image block that repeats it is left out of the flow.
   const leadShown = photos.length > 0
 
@@ -490,7 +558,9 @@ export function normalizeArticle(data: unknown): Article | null {
           const text = richTextToPlain(e['richText'])
           current = { title: str(e['title']), text, photo: -1 }
           sections.push(current)
-          const index = e['image'] ? addPhoto(e['image'], str(e['title']), false) : -1
+          const index = e['image']
+            ? addPhoto(e['image'], str(e['title']), false)
+            : -1
           attachPhoto(index)
           if (current.title) flow.push({ kind: 'heading', text: current.title })
           flowPhoto(index, '')
@@ -501,7 +571,11 @@ export function normalizeArticle(data: unknown): Article | null {
       case 'ImageGalleryBlock':
         for (const entry of list(block['images'])) {
           const e = obj(entry)
-          if (e) flowPhoto(addPhoto(e['image'], str(e['caption']), false), str(e['caption']))
+          if (e)
+            flowPhoto(
+              addPhoto(e['image'], str(e['caption']), false),
+              str(e['caption'])
+            )
         }
         break
       case 'PollBlock': {
@@ -513,7 +587,10 @@ export function normalizeArticle(data: unknown): Article | null {
           answers: list(p['answers'])
             .map(obj)
             .filter((a): a is Json => a !== null)
-            .map((a) => ({ answer: str(a['answer']), votes: Math.max(0, Number(a['votes']) || 0) }))
+            .map((a) => ({
+              answer: str(a['answer']),
+              votes: Math.max(0, Number(a['votes']) || 0)
+            }))
             .filter((a) => a.answer !== '')
         }
         break
@@ -521,8 +598,14 @@ export function normalizeArticle(data: unknown): Article | null {
       case 'QuoteBlock': {
         const text = str(block['quote'])
         if (text === '') break
-        const photo = block['image'] ? addPhoto(block['image'], str(block['author']), true) : -1
-        quotes.push({ text: /^[«"„“]/.test(text) ? text : `«${text}»`, author: str(block['author']), photo })
+        const photo = block['image']
+          ? addPhoto(block['image'], str(block['author']), true)
+          : -1
+        quotes.push({
+          text: /^[«"„“]/.test(text) ? text : `«${text}»`,
+          author: str(block['author']),
+          photo
+        })
         flow.push({ kind: 'quote', text, author: str(block['author']) })
         break
       }
@@ -535,7 +618,9 @@ export function normalizeArticle(data: unknown): Article | null {
             current = { title: part.text, text: '', photo: -1 }
             sections.push(current)
           } else if (current) {
-            current.text = current.text ? `${current.text}\n\n${part.text}` : part.text
+            current.text = current.text
+              ? `${current.text}\n\n${part.text}`
+              : part.text
           }
         }
         break
@@ -568,20 +653,32 @@ export function normalizeArticle(data: unknown): Article | null {
   }
 }
 
-export type GraphQLFetch = (query: string, variables: Record<string, unknown>) => Promise<unknown>
+export type GraphQLFetch = (
+  query: string,
+  variables: Record<string, unknown>
+) => Promise<unknown>
 
-export function wepublishClient(endpoint: string, fetchImpl: typeof fetch = fetch): GraphQLFetch {
+export function wepublishClient(
+  endpoint: string,
+  fetchImpl: typeof fetch = fetch
+): GraphQLFetch {
   return async (query, variables) => {
     const response = await fetchImpl(endpoint, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json'
+      },
       body: JSON.stringify({ query, variables }),
       signal: AbortSignal.timeout(15000)
     })
     if (!response.ok) throw new Error(`WePublish answered ${response.status}`)
     const payload = obj(await response.json())
     // Partial errors (one picture with a refused size) still come with usable data.
-    if (!payload?.['data']) throw new Error(`WePublish returned no data: ${JSON.stringify(payload?.['errors'])}`)
+    if (!payload?.['data'])
+      throw new Error(
+        `WePublish returned no data: ${JSON.stringify(payload?.['errors'])}`
+      )
     return payload['data']
   }
 }

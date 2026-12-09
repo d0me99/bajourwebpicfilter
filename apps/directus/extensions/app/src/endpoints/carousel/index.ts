@@ -47,19 +47,53 @@ import {
 // Every route needs a signed-in user. Nothing is stored: the carousel is assembled
 // and rendered in the browser.
 
-const NotSignedInError = createError('FORBIDDEN', 'Anmeldung erforderlich.', 401)
-const BadLinkError = createError('INVALID_LINK', 'Das ist kein Link auf einen bajour.ch-Artikel.', 400)
-const NotFoundError = createError('ARTICLE_NOT_FOUND', 'Diesen Artikel gibt es nicht oder er ist nicht öffentlich.', 404)
-const SourceError = createError('SOURCE_FAILED', 'Bajour.ch konnte gerade nicht gelesen werden. Versuche es noch einmal.', 502)
-const EmptyError = createError('MATERIAL_EMPTY', 'Es fehlt der Artikeltext, aus dem Claude schreiben kann.', 400)
-const BadImageError = createError('INVALID_IMAGE', 'Das Bild fehlt oder ist zu gross.', 400)
-const NoAiError = createError('AI_UNAVAILABLE', 'Claude ist für dieses Tool nicht eingerichtet. Nutze die Varianten ohne KI.', 503)
-const AiFailedError = createError('AI_FAILED', 'Claude hat keine brauchbare Antwort geliefert. Versuche es noch einmal.', 502)
+const NotSignedInError = createError(
+  'FORBIDDEN',
+  'Anmeldung erforderlich.',
+  401
+)
+const BadLinkError = createError(
+  'INVALID_LINK',
+  'Das ist kein Link auf einen bajour.ch-Artikel.',
+  400
+)
+const NotFoundError = createError(
+  'ARTICLE_NOT_FOUND',
+  'Diesen Artikel gibt es nicht oder er ist nicht öffentlich.',
+  404
+)
+const SourceError = createError(
+  'SOURCE_FAILED',
+  'Bajour.ch konnte gerade nicht gelesen werden. Versuche es noch einmal.',
+  502
+)
+const EmptyError = createError(
+  'MATERIAL_EMPTY',
+  'Es fehlt der Artikeltext, aus dem Claude schreiben kann.',
+  400
+)
+const BadImageError = createError(
+  'INVALID_IMAGE',
+  'Das Bild fehlt oder ist zu gross.',
+  400
+)
+const NoAiError = createError(
+  'AI_UNAVAILABLE',
+  'Claude ist für dieses Tool nicht eingerichtet. Nutze die Varianten ohne KI.',
+  503
+)
+const AiFailedError = createError(
+  'AI_FAILED',
+  'Claude hat keine brauchbare Antwort geliefert. Versuche es noch einmal.',
+  502
+)
 
 const aiConfigured = (): boolean => optionalEnv('ANTHROPIC_API_KEY', '') !== ''
 
 export default defineEndpoint((router, { logger }) => {
-  const wepublish = wepublishClient(optionalEnv('WEPUBLISH_API_URL', DEFAULT_WEPUBLISH_API))
+  const wepublish = wepublishClient(
+    optionalEnv('WEPUBLISH_API_URL', DEFAULT_WEPUBLISH_API)
+  )
 
   router.use((req: ApiRequest, _res: Response, next: NextFunction) => {
     if (!isAuthenticated(req)) return next(new NotSignedInError())
@@ -70,111 +104,155 @@ export default defineEndpoint((router, { logger }) => {
     res.json({ data: { ai: aiConfigured() } })
   })
 
-  router.get('/articles', async (_req: ApiRequest, res: Response, next: NextFunction) => {
-    try {
-      // Many short news items have no picture; fetch more and keep the ones with photos.
-      const data = await wepublish(LIST_QUERY, { take: 80 })
-      return res.json({ data: withPhotos(normalizeSummaries(data), 30) })
-    } catch (error) {
-      logger.error(error, 'carousel: article list failed')
-      return next(new SourceError())
-    }
-  })
-
-  let fdtTagId: string | null = null
-  router.get('/fdt', async (_req: ApiRequest, res: Response, next: NextFunction) => {
-    try {
-      fdtTagId = fdtTagId ?? tagIdOf(await wepublish(TAG_QUERY, { tag: FDT_TAG }), FDT_TAG)
-      if (fdtTagId === null) return res.json({ data: [] })
-      const data = await wepublish(TAGGED_LIST_QUERY, { take: 30, tags: [fdtTagId] })
-      return res.json({ data: normalizeSummaries(data) })
-    } catch (error) {
-      logger.error(error, 'carousel: fdt list failed')
-      return next(new SourceError())
-    }
-  })
-
-  router.get('/article', async (req: ApiRequest, res: Response, next: NextFunction) => {
-    const slug = slugFromLink(String(req.query['link'] ?? ''))
-    if (slug === null) return next(new BadLinkError())
-    let article
-    try {
-      article = normalizeArticle(await wepublish(ARTICLE_QUERY, { slug }))
-    } catch (error) {
-      logger.error(error, `carousel: article ${slug} failed`)
-      return next(new SourceError())
-    }
-    if (article === null) return next(new NotFoundError())
-    if (article.poll && article.id !== '') {
+  router.get(
+    '/articles',
+    async (_req: ApiRequest, res: Response, next: NextFunction) => {
       try {
-        article.comments = normalizeComments(await wepublish(COMMENTS_QUERY, { id: article.id }))
+        // Many short news items have no picture; fetch more and keep the ones with photos.
+        const data = await wepublish(LIST_QUERY, { take: 80 })
+        return res.json({ data: withPhotos(normalizeSummaries(data), 30) })
       } catch (error) {
-        // The poll still makes a carousel without the answers.
-        logger.warn(error, `carousel: comments of ${slug} failed`)
+        logger.error(error, 'carousel: article list failed')
+        return next(new SourceError())
       }
     }
-    return res.json({ data: article })
-  })
+  )
 
-  router.post('/slides', async (req: ApiRequest, res: Response, next: NextFunction) => {
-    if (!aiConfigured()) return next(new NoAiError())
-    let prompt: string
-    try {
-      const b = (req.body ?? {}) as Record<string, unknown>
-      prompt = buildSlidesPrompt({
-        pre: String(b['pre'] ?? ''),
-        title: String(b['title'] ?? ''),
-        lead: String(b['lead'] ?? ''),
-        body: String(b['body'] ?? ''),
-        sections: Array.isArray(b['sections'])
-          ? (b['sections'] as unknown[]).map((x) => {
-              const o = (x ?? {}) as Record<string, unknown>
-              return { title: String(o['title'] ?? ''), text: String(o['text'] ?? '') }
-            })
-          : []
-      })
-    } catch (error) {
-      if (error instanceof EmptyMaterialError) return next(new EmptyError())
-      return next(error)
+  let fdtTagId: string | null = null
+  router.get(
+    '/fdt',
+    async (_req: ApiRequest, res: Response, next: NextFunction) => {
+      try {
+        fdtTagId =
+          fdtTagId ??
+          tagIdOf(await wepublish(TAG_QUERY, { tag: FDT_TAG }), FDT_TAG)
+        if (fdtTagId === null) return res.json({ data: [] })
+        const data = await wepublish(TAGGED_LIST_QUERY, {
+          take: 30,
+          tags: [fdtTagId]
+        })
+        return res.json({ data: normalizeSummaries(data) })
+      } catch (error) {
+        logger.error(error, 'carousel: fdt list failed')
+        return next(new SourceError())
+      }
     }
-    try {
-      const answer = await completeJson<unknown>({ system: SLIDES_SYSTEM_PROMPT, prompt, maxTokens: 2048 })
-      return res.json({ data: parseSlides(answer) })
-    } catch (error) {
-      logger.error(error, 'carousel: slides failed')
-      return next(new AiFailedError())
-    }
-  })
+  )
 
-  router.post('/quotes', async (req: ApiRequest, res: Response, next: NextFunction) => {
-    if (!aiConfigured()) return next(new NoAiError())
-    const body = String(((req.body ?? {}) as Record<string, unknown>)['body'] ?? '')
-    let prompt: string
-    try {
-      prompt = buildQuotesPrompt(body)
-    } catch (error) {
-      if (error instanceof EmptyMaterialError) return next(new EmptyError())
-      return next(error)
+  router.get(
+    '/article',
+    async (req: ApiRequest, res: Response, next: NextFunction) => {
+      const slug = slugFromLink(String(req.query['link'] ?? ''))
+      if (slug === null) return next(new BadLinkError())
+      let article
+      try {
+        article = normalizeArticle(await wepublish(ARTICLE_QUERY, { slug }))
+      } catch (error) {
+        logger.error(error, `carousel: article ${slug} failed`)
+        return next(new SourceError())
+      }
+      if (article === null) return next(new NotFoundError())
+      if (article.poll && article.id !== '') {
+        try {
+          article.comments = normalizeComments(
+            await wepublish(COMMENTS_QUERY, { id: article.id })
+          )
+        } catch (error) {
+          // The poll still makes a carousel without the answers.
+          logger.warn(error, `carousel: comments of ${slug} failed`)
+        }
+      }
+      return res.json({ data: article })
     }
-    try {
-      const answer = await completeJson<unknown>({ system: QUOTES_SYSTEM_PROMPT, prompt, maxTokens: 2048 })
-      return res.json({ data: parseQuotes(answer, body) })
-    } catch (error) {
-      logger.error(error, 'carousel: quotes failed')
-      return next(new AiFailedError())
-    }
-  })
+  )
 
-  router.post('/detect', async (req: ApiRequest, res: Response, next: NextFunction) => {
-    if (!aiConfigured()) return next(new NoAiError())
-    const image = parseImageDataUrl(((req.body ?? {}) as Record<string, unknown>)['image'])
-    if (image === null) return next(new BadImageError())
-    try {
-      const answer = await completeJson<unknown>({ prompt: DETECT_PROMPT, images: [image], maxTokens: 1024 })
-      return res.json({ data: { regions: parseRegions(answer) } })
-    } catch (error) {
-      logger.error(error, 'carousel: detect failed')
-      return next(new AiFailedError())
+  router.post(
+    '/slides',
+    async (req: ApiRequest, res: Response, next: NextFunction) => {
+      if (!aiConfigured()) return next(new NoAiError())
+      let prompt: string
+      try {
+        const b = (req.body ?? {}) as Record<string, unknown>
+        prompt = buildSlidesPrompt({
+          pre: String(b['pre'] ?? ''),
+          title: String(b['title'] ?? ''),
+          lead: String(b['lead'] ?? ''),
+          body: String(b['body'] ?? ''),
+          sections: Array.isArray(b['sections'])
+            ? (b['sections'] as unknown[]).map((x) => {
+                const o = (x ?? {}) as Record<string, unknown>
+                return {
+                  title: String(o['title'] ?? ''),
+                  text: String(o['text'] ?? '')
+                }
+              })
+            : []
+        })
+      } catch (error) {
+        if (error instanceof EmptyMaterialError) return next(new EmptyError())
+        return next(error)
+      }
+      try {
+        const answer = await completeJson<unknown>({
+          system: SLIDES_SYSTEM_PROMPT,
+          prompt,
+          maxTokens: 2048
+        })
+        return res.json({ data: parseSlides(answer) })
+      } catch (error) {
+        logger.error(error, 'carousel: slides failed')
+        return next(new AiFailedError())
+      }
     }
-  })
+  )
+
+  router.post(
+    '/quotes',
+    async (req: ApiRequest, res: Response, next: NextFunction) => {
+      if (!aiConfigured()) return next(new NoAiError())
+      const body = String(
+        ((req.body ?? {}) as Record<string, unknown>)['body'] ?? ''
+      )
+      let prompt: string
+      try {
+        prompt = buildQuotesPrompt(body)
+      } catch (error) {
+        if (error instanceof EmptyMaterialError) return next(new EmptyError())
+        return next(error)
+      }
+      try {
+        const answer = await completeJson<unknown>({
+          system: QUOTES_SYSTEM_PROMPT,
+          prompt,
+          maxTokens: 2048
+        })
+        return res.json({ data: parseQuotes(answer, body) })
+      } catch (error) {
+        logger.error(error, 'carousel: quotes failed')
+        return next(new AiFailedError())
+      }
+    }
+  )
+
+  router.post(
+    '/detect',
+    async (req: ApiRequest, res: Response, next: NextFunction) => {
+      if (!aiConfigured()) return next(new NoAiError())
+      const image = parseImageDataUrl(
+        ((req.body ?? {}) as Record<string, unknown>)['image']
+      )
+      if (image === null) return next(new BadImageError())
+      try {
+        const answer = await completeJson<unknown>({
+          prompt: DETECT_PROMPT,
+          images: [image],
+          maxTokens: 1024
+        })
+        return res.json({ data: { regions: parseRegions(answer) } })
+      } catch (error) {
+        logger.error(error, 'carousel: detect failed')
+        return next(new AiFailedError())
+      }
+    }
+  )
 })

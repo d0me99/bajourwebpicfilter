@@ -26,11 +26,21 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+    # Without a GEMINI_API_KEY secret the review cannot run: every step is skipped and
+    # the job passes, instead of failing (and sending a failure mail) on every push.
+    env:
+      HAS_GEMINI_KEY: ${{ secrets.GEMINI_API_KEY != '' }}
     steps:
+      - name: No GEMINI_API_KEY — review skipped
+        if: env.HAS_GEMINI_KEY != 'true'
+        run: echo "::notice::Code review skipped — set a GEMINI_API_KEY secret to enable it."
+
       - uses: actions/checkout@v4
+        if: env.HAS_GEMINI_KEY == 'true'
 
       - uses: wepublish/gha-review@v1
         id: review
+        if: env.HAS_GEMINI_KEY == 'true'
         # Keep going so the report is uploaded and posted even when a rule is
         # violated; the last step turns the outcome back into a failure.
         continue-on-error: true
@@ -79,14 +89,14 @@ jobs:
             for how a feature should look.
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && env.HAS_GEMINI_KEY == 'true'
         with:
           name: code-review-report
           path: code-review-report.md
           if-no-files-found: ignore
 
       - name: Comment on the pull request
-        if: always() && github.event_name == 'pull_request'
+        if: always() && env.HAS_GEMINI_KEY == 'true' && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
@@ -97,5 +107,5 @@ jobs:
           fi
 
       - name: Fail on violations
-        if: steps.review.outputs.passed != 'true'
+        if: env.HAS_GEMINI_KEY == 'true' && steps.review.outputs.passed != 'true'
         run: exit 1

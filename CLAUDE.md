@@ -95,7 +95,7 @@ screens that keep the photo's colours: «Farbraster» (dots in the photo's own
 colours, the default) or «Foto + Overlay» (dot screen in a chosen colour over the
 photo); other marked motifs get a coarser window in the same colours or in the
 overlay colour (`renderColorLook` in `engine.ts`, tested in `engine.test.ts`).
-Faces (`kind: 'gesicht'`) are rastered *finer* than their surroundings, from the
+Faces (`kind: 'gesicht'`) are rastered _finer_ than their surroundings, from the
 sharp photo, in every mode, so a person stays recognisable (`fine` windows in
 both engines).
 Two channels (tabs): «Social» is the carousel below; «Web» (`renderWeb`) shows the
@@ -279,13 +279,18 @@ takes a build `context` and image `tags`; the per-app workflows call it with pat
 filters. [verify.yml](.github/workflows/verify.yml) typechecks, tests and builds both
 apps on every push and PR. GitHub only reads workflows at the repo root, so both
 apps' pipelines live in `.github/workflows/`.
+Every caller of the builder grants `packages: write` itself — without it the run ends
+in `startup_failure`. verify.yml also runs `prettier --check` over the whole tree, so
+format before pushing (`npx prettier . --write`). [code-review.yml](.github/workflows/code-review.yml)
+(Gemini) skips itself while no `GEMINI_API_KEY` secret is set. A red workflow mails the
+repo owner on every push — keep all of them green.
 
 On a server, deploy the same `docker-compose.yml` with real values in `.env`
 (`KEY`, `SECRET`, `DB_PASSWORD`, `ADMIN_PASSWORD`, the public URLs) and a reverse
 proxy in front for TLS.
 
-**This project ("carousel") on Dokploy** (apps.bajour.ch, project *Bajour*,
-environment *production*): compose service `carousel`, built from `docker-compose.yml`
+**This project ("carousel") on Dokploy** (apps.bajour.ch, project _Bajour_,
+environment _production_): compose service `carousel`, built from `docker-compose.yml`
 on `main` via the GitHub provider `dominik-asche`; a push to `main` redeploys
 automatically. Domains (Let's Encrypt): `carousel.apps.bajour.ch` → `carousel-front:3000`,
 `carousel-admin.apps.bajour.ch` → `carousel-directus:8055`. The environment (secrets,

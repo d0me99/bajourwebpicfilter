@@ -8,7 +8,9 @@ export function sentences(text: string): string[] {
       .trim()
       // A sentence ends at . ! ? or », but not after a number ("23. Februar") or a
       // common abbreviation ("St. Alban", "Dr. Muster").
-      .split(/(?<=[.!?»])(?<!\b\d{1,4}\.)(?<!\b(?:St|Dr|Prof|Nr|ca|bzw|vgl|Hr|Fr|Mio|Mia|Mrd)\.)\s+(?=[A-ZÄÖÜ«])/)
+      .split(
+        /(?<=[.!?»])(?<!\b\d{1,4}\.)(?<!\b(?:St|Dr|Prof|Nr|ca|bzw|vgl|Hr|Fr|Mio|Mia|Mrd)\.)\s+(?=[A-ZÄÖÜ«])/
+      )
       .map((p) => p.trim())
       .filter(Boolean)
   )
@@ -108,9 +110,13 @@ export function paragraphs(body: string): string[] {
 
 /** Whole sentences up to `max` characters; one over-long sentence is cut at a word. */
 export function shortenTo(text: string, max: number): string {
-  const clean = String(text ?? '').replace(/\s+/g, ' ').trim()
+  const clean = String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
   if (clean.length <= max) return clean
-  const sentences = clean.split(/(?<=[.!?»])(?<!\b\d{1,4}\.)(?<!\b(?:St|Dr|Prof|Nr|ca|bzw|vgl|Hr|Fr|Mio|Mia|Mrd)\.)\s+(?=[A-ZÄÖÜ«])/)
+  const sentences = clean.split(
+    /(?<=[.!?»])(?<!\b\d{1,4}\.)(?<!\b(?:St|Dr|Prof|Nr|ca|bzw|vgl|Hr|Fr|Mio|Mia|Mrd)\.)\s+(?=[A-ZÄÖÜ«])/
+  )
   let out = ''
   for (const s of sentences) {
     if (`${out} ${s}`.trim().length > max) break
@@ -194,7 +200,12 @@ function hexToRgb(hex: string): [number, number, number] {
  * how halftone dots mix). A colour is then scored by the contrast it keeps on its
  * weakest tenth of those blocks; the average contrast only breaks ties.
  */
-export function bestTextColor(pixels: ArrayLike<number>, width: number, candidates: string[], block = 24): string {
+export function bestTextColor(
+  pixels: ArrayLike<number>,
+  width: number,
+  candidates: string[],
+  block = 24
+): string {
   const first = candidates[0]
   if (first === undefined) throw new Error('no candidates')
   const height = Math.floor(pixels.length / 4 / Math.max(1, width))
@@ -281,7 +292,12 @@ export function pollCaption(question: string, answers: PollAnswer[]): string {
   const result = total
     ? 'Bisher: ' + answers.map((a, i) => `${shares[i]} % ${a.answer}`).join(', ') + ` (${total} Stimmen).`
     : ''
-  return [question, result, 'Stimm ab und diskutiere mit auf bajour.ch – Link in der Bio.', '#FrageDesTages #Basel #Bajour']
+  return [
+    question,
+    result,
+    'Stimm ab und diskutiere mit auf bajour.ch – Link in der Bio.',
+    '#FrageDesTages #Basel #Bajour'
+  ]
     .filter(Boolean)
     .join('\n\n')
 }
@@ -355,7 +371,10 @@ export interface AltInput {
   stance?: string
 }
 
-const tidy = (t: string | undefined): string => String(t ?? '').replace(/\s+/g, ' ').trim()
+const tidy = (t: string | undefined): string =>
+  String(t ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
 const sentence = (t: string): string => (t === '' || /[.!?»…]$/.test(t) ? t : `${t}.`)
 
 /**
@@ -367,8 +386,10 @@ export function altText(s: AltInput): string {
   const head = tidy(s.head)
   // A caption that only repeats the slide's own text says nothing new.
   const rawCaption = tidy(s.photo?.caption)
-  const caption = rawCaption && !normText(text).includes(normText(rawCaption)) ? shortenTo(rawCaption, 120) : ''
-  const photoPart = (what: string): string => (s.photo ? sentence(caption ? `${what}: ${caption}` : what) : '')
+  const caption =
+    rawCaption && !normText(text).includes(normText(rawCaption)) ? shortenTo(rawCaption, 120) : ''
+  const photoPart = (what: string): string =>
+    s.photo ? sentence(caption ? `${what}: ${caption}` : what) : ''
   const results = (answers: PollAnswer[]): string => {
     const shares = pollShares(answers)
     return answers.map((a, i) => `${shares[i]} % ${a.answer}`).join(', ')
@@ -376,7 +397,11 @@ export function altText(s: AltInput): string {
   const parts: string[] = []
   switch (s.kind) {
     case 'cover':
-      parts.push(s.frage ? photoPart('Grosses Fragezeichen, gefüllt mit einem gerasterten Foto') || 'Grosses Fragezeichen.' : photoPart('Gerastertes Foto'))
+      parts.push(
+        s.frage
+          ? photoPart('Grosses Fragezeichen, gefüllt mit einem gerasterten Foto') || 'Grosses Fragezeichen.'
+          : photoPart('Gerastertes Foto')
+      )
       parts.push(sentence([tidy(s.pre), text].filter(Boolean).join(': ')))
       break
     case 'foto':
@@ -404,11 +429,13 @@ export function altText(s: AltInput): string {
     case 'umfrage': {
       const total = (s.answers ?? []).reduce((sum, a) => sum + a.votes, 0)
       parts.push(sentence(text))
-      if (s.answers?.length) parts.push(`Grafik aus 100 Punkten, einer pro Prozent: ${results(s.answers)}. ${total} Stimmen.`)
+      if (s.answers?.length)
+        parts.push(`Grafik aus 100 Punkten, einer pro Prozent: ${results(s.answers)}. ${total} Stimmen.`)
       break
     }
     case 'end':
-      if (s.answers?.length) parts.push(`Kleine Punktegrafik mit dem Resultat: ${results(s.answers)}. Und du?`)
+      if (s.answers?.length)
+        parts.push(`Kleine Punktegrafik mit dem Resultat: ${results(s.answers)}. Und du?`)
       else parts.push(photoPart('Gerastertes Foto'))
       parts.push(sentence(text), 'Link in Bio.')
       break
@@ -444,7 +471,10 @@ export function interviewQuotes(answers: InterviewAnswer[], on = 5, max = 200): 
   let question = ''
   return answers.map((a, k) => {
     if (a.question) question = a.question
-    const head = shortenTo(question.replace(/^(?:\p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*)*(?:, | und )?)+:\s+/u, ''), 110)
+    const head = shortenTo(
+      question.replace(/^(?:\p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*)*(?:, | und )?)+:\s+/u, ''),
+      110
+    )
     // Editorial notes in brackets belong to the article, not to what was said.
     const said = a.answer.replace(/\s*\([^()]*(?:Anmerkung der Redaktion|Anm\. d\. Red\.?)[^()]*\)/g, '')
     return { text: `«${shortenTo(said, max)}»`, author: a.speaker, head, on: k < on }
@@ -465,7 +495,10 @@ export function speakerPhotos(speakers: string[], captions: string[]): Record<st
     })
   const out: Record<string, number> = {}
   for (const sp of unique) {
-    const solo = captions.findIndex((c) => { const n = names(c); return n.length === 1 && n[0] === sp })
+    const solo = captions.findIndex((c) => {
+      const n = names(c)
+      return n.length === 1 && n[0] === sp
+    })
     out[sp] = solo >= 0 ? solo : captions.findIndex((c) => names(c).includes(sp))
   }
   return out
@@ -488,7 +521,10 @@ export interface MergeableAnswer {
  * stance, edited text) and only take the fresh rating; answers that are new are appended,
  * switched off. Returns the merged list and how many are new.
  */
-export function mergeAnswers<T extends MergeableAnswer>(current: T[], fresh: T[]): { list: T[]; added: number } {
+export function mergeAnswers<T extends MergeableAnswer>(
+  current: T[],
+  fresh: T[]
+): { list: T[]; added: number } {
   const byKey = new Map(fresh.map((f) => [f.src, f]))
   const known = new Set(current.map((c) => c.src))
   const list = current.map((c) => {
@@ -536,7 +572,16 @@ export function webItems(
   photos: { portrait?: boolean }[],
   hero: number
 ): WebItem[] {
-  const items: WebItem[] = flow && flow.length ? flow.filter((x) => x.kind !== 'photo' || (x.photo !== hero && x.photo >= 0 && x.photo < photos.length)) : String(body || '').split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean).map((text) => ({ kind: 'text' as const, text }))
+  const items: WebItem[] =
+    flow && flow.length
+      ? flow.filter(
+          (x) => x.kind !== 'photo' || (x.photo !== hero && x.photo >= 0 && x.photo < photos.length)
+        )
+      : String(body || '')
+          .split(/\n\s*\n/)
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .map((text) => ({ kind: 'text' as const, text }))
   const placed = new Set(items.flatMap((x) => (x.kind === 'photo' ? [x.photo] : [])))
   photos.forEach((p, j) => {
     if (j !== hero && !p.portrait && !placed.has(j)) items.push({ kind: 'photo', photo: j, caption: '' })
@@ -550,7 +595,10 @@ export function webItems(
  * default: it is a finished graphic with the question already written on it. -1 when there
  * is none (the image is then type on colour).
  */
-export function fdtPhotoIndex(photos: { portrait?: boolean; own?: boolean }[], chosen: number | undefined): number {
+export function fdtPhotoIndex(
+  photos: { portrait?: boolean; own?: boolean }[],
+  chosen: number | undefined
+): number {
   if (chosen !== undefined && (chosen === -1 || photos[chosen])) return chosen
   for (let k = photos.length - 1; k >= 0; k--) if (photos[k]?.own && !photos[k]?.portrait) return k
   return -1
@@ -604,7 +652,10 @@ export function lookCell(cell: number, cssWidth: number, reference = 760): numbe
  * photos on a Mac, for one), so the file name counts too.
  */
 export function isImageFile(file: { name?: string; type?: string }): boolean {
-  return /^image\//.test(String(file.type || '')) || /\.(jpe?g|png|webp|gif|avif|heic|heif)$/i.test(String(file.name || ''))
+  return (
+    /^image\//.test(String(file.type || '')) ||
+    /\.(jpe?g|png|webp|gif|avif|heic|heif)$/i.test(String(file.name || ''))
+  )
 }
 
 /** HEIC/HEIF (iPhone): most browsers other than Safari cannot draw it. */

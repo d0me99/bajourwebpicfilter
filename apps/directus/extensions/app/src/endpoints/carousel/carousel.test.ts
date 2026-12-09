@@ -26,8 +26,12 @@ import {
 
 describe('slugFromLink', () => {
   it('reads bajour.ch article links and bare slugs', () => {
-    expect(slugFromLink('https://bajour.ch/a/mein-artikel?utm=x')).toBe('mein-artikel')
-    expect(slugFromLink('https://www.bajour.ch/a/Mein-Artikel/')).toBe('mein-artikel')
+    expect(slugFromLink('https://bajour.ch/a/mein-artikel?utm=x')).toBe(
+      'mein-artikel'
+    )
+    expect(slugFromLink('https://www.bajour.ch/a/Mein-Artikel/')).toBe(
+      'mein-artikel'
+    )
     expect(slugFromLink('mein-artikel')).toBe('mein-artikel')
   })
   it('refuses other sites and paths', () => {
@@ -42,14 +46,23 @@ describe('richTextToPlain', () => {
     const doc = {
       type: 'doc',
       content: [
-        { type: 'paragraph', content: [{ type: 'text', text: 'Eins ' }, { type: 'text', text: 'zwei.' }] },
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Eins ' },
+            { type: 'text', text: 'zwei.' }
+          ]
+        },
         { type: 'heading', content: [{ type: 'text', text: 'Titel' }] }
       ]
     }
     expect(richTextToPlain(doc)).toBe('Eins zwei.\n\nTitel')
   })
   it('reads the older Slate format', () => {
-    const slate = [{ type: 'paragraph', children: [{ text: 'Alt' }] }, { type: 'paragraph', children: [{ text: 'Format' }] }]
+    const slate = [
+      { type: 'paragraph', children: [{ text: 'Alt' }] },
+      { type: 'paragraph', children: [{ text: 'Format' }] }
+    ]
     expect(richTextToPlain(slate)).toBe('Alt\n\nFormat')
   })
 })
@@ -57,7 +70,9 @@ describe('richTextToPlain', () => {
 describe('normalizeArticle', () => {
   const article = normalizeArticle(fixture)
   it('takes title, authors, text and the lead photo with its credit', () => {
-    expect(article?.title).toBe('Durchfahrtsverbot in Kraft – aber noch nicht in den Köpfen')
+    expect(article?.title).toBe(
+      'Durchfahrtsverbot in Kraft – aber noch nicht in den Köpfen'
+    )
     expect(article?.author).toBe('David Rutschmann, Dominik Asche')
     expect(article?.body).toContain('Polizei noch zurückhaltend mit Bussen')
     expect(article?.photos).toHaveLength(1)
@@ -72,12 +87,23 @@ describe('normalizeArticle', () => {
         latest: {
           title: 'T',
           blocks: [
-            { __typename: 'QuoteBlock', quote: 'Das ist wichtig.', author: 'Anna, Präsidentin', image: { id: 'p', source: 'Foto X', transformURL: 'https://img/p' } }
+            {
+              __typename: 'QuoteBlock',
+              quote: 'Das ist wichtig.',
+              author: 'Anna, Präsidentin',
+              image: {
+                id: 'p',
+                source: 'Foto X',
+                transformURL: 'https://img/p'
+              }
+            }
           ]
         }
       }
     })
-    expect(a?.quotes).toEqual([{ text: '«Das ist wichtig.»', author: 'Anna, Präsidentin', photo: 0 }])
+    expect(a?.quotes).toEqual([
+      { text: '«Das ist wichtig.»', author: 'Anna, Präsidentin', photo: 0 }
+    ])
     expect(a?.photos[0]?.portrait).toBe(true)
   })
   it('returns null for a missing article', () => {
@@ -87,20 +113,53 @@ describe('normalizeArticle', () => {
 
 describe('sections', () => {
   it('splits rich text at headings and attaches the next picture', () => {
-    const heading = (t: string) => ({ type: 'heading', content: [{ type: 'text', text: t }] })
-    const para = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })
-    const img = (id: string) => ({ __typename: 'ImageBlock', caption: id, image: { id, source: 'S', transformURL: `https://img/${id}` } })
+    const heading = (t: string) => ({
+      type: 'heading',
+      content: [{ type: 'text', text: t }]
+    })
+    const para = (t: string) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text: t }]
+    })
+    const img = (id: string) => ({
+      __typename: 'ImageBlock',
+      caption: id,
+      image: { id, source: 'S', transformURL: `https://img/${id}` }
+    })
     const a = normalizeArticle({
       article: {
         slug: 's',
         latest: {
           title: 'Saunas',
           blocks: [
-            { __typename: 'RichTextBlock', richText: { type: 'doc', content: [para('Intro'), heading('Eins'), para('Text eins')] } },
+            {
+              __typename: 'RichTextBlock',
+              richText: {
+                type: 'doc',
+                content: [para('Intro'), heading('Eins'), para('Text eins')]
+              }
+            },
             img('a'),
-            { __typename: 'RichTextBlock', richText: { type: 'doc', content: [heading('Zwei'), para('Text zwei')] } },
+            {
+              __typename: 'RichTextBlock',
+              richText: {
+                type: 'doc',
+                content: [heading('Zwei'), para('Text zwei')]
+              }
+            },
             img('b'),
-            { __typename: 'ListicleBlock', items: [{ title: 'Drei', richText: [{ type: 'paragraph', children: [{ text: 'Text drei' }] }], image: { id: 'c', transformURL: 'https://img/c' } }] }
+            {
+              __typename: 'ListicleBlock',
+              items: [
+                {
+                  title: 'Drei',
+                  richText: [
+                    { type: 'paragraph', children: [{ text: 'Text drei' }] }
+                  ],
+                  image: { id: 'c', transformURL: 'https://img/c' }
+                }
+              ]
+            }
           ]
         }
       }
@@ -114,8 +173,15 @@ describe('sections', () => {
     expect(a?.body).toContain('Drei\n\nText drei')
   })
   it('keeps the body in reading order for the web view, pictures where they stand', () => {
-    const para = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })
-    const img = (id: string) => ({ __typename: 'ImageBlock', caption: 'Bild ' + id, image: { id, source: 'S', transformURL: `https://img/${id}` } })
+    const para = (t: string) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text: t }]
+    })
+    const img = (id: string) => ({
+      __typename: 'ImageBlock',
+      caption: 'Bild ' + id,
+      image: { id, source: 'S', transformURL: `https://img/${id}` }
+    })
     const a = normalizeArticle({
       article: {
         slug: 's',
@@ -124,10 +190,30 @@ describe('sections', () => {
           image: { id: 'lead', source: 'S', transformURL: 'https://img/lead' },
           blocks: [
             img('lead'),
-            { __typename: 'RichTextBlock', richText: { type: 'doc', content: [para('Eins'), { type: 'heading', content: [{ type: 'text', text: 'Zwischentitel' }] }] } },
+            {
+              __typename: 'RichTextBlock',
+              richText: {
+                type: 'doc',
+                content: [
+                  para('Eins'),
+                  {
+                    type: 'heading',
+                    content: [{ type: 'text', text: 'Zwischentitel' }]
+                  }
+                ]
+              }
+            },
             img('b'),
             { __typename: 'QuoteBlock', quote: 'Wichtig.', author: 'Anna' },
-            { __typename: 'ImageGalleryBlock', images: [{ caption: 'G', image: { id: 'lead', transformURL: 'https://img/lead' } }] }
+            {
+              __typename: 'ImageGalleryBlock',
+              images: [
+                {
+                  caption: 'G',
+                  image: { id: 'lead', transformURL: 'https://img/lead' }
+                }
+              ]
+            }
           ]
         }
       }
@@ -149,34 +235,74 @@ describe('normalizeSummaries', () => {
     const list = normalizeSummaries({
       articles: {
         nodes: [
-          { slug: 'a', latest: { title: 'A', image: null, blocks: [{ __typename: 'ImageBlock', image: { transformURL: 'https://img/1' } }] } }
+          {
+            slug: 'a',
+            latest: {
+              title: 'A',
+              image: null,
+              blocks: [
+                {
+                  __typename: 'ImageBlock',
+                  image: { transformURL: 'https://img/1' }
+                }
+              ]
+            }
+          }
         ]
       }
     })
-    expect(list[0]).toMatchObject({ slug: 'a', img: 'https://img/1', photos: 1, url: 'https://bajour.ch/a/a' })
+    expect(list[0]).toMatchObject({
+      slug: 'a',
+      img: 'https://img/1',
+      photos: 1,
+      url: 'https://bajour.ch/a/a'
+    })
   })
 })
 
 describe('withPhotos', () => {
   it('drops articles without pictures and limits the list', () => {
-    const a = (slug: string, photos: number) => ({ slug, url: '', pre: '', title: slug, img: null, photos })
-    expect(withPhotos([a('x', 0), a('y', 2), a('z', 1), a('w', 3)], 2).map((s) => s.slug)).toEqual(['y', 'z'])
+    const a = (slug: string, photos: number) => ({
+      slug,
+      url: '',
+      pre: '',
+      title: slug,
+      img: null,
+      photos
+    })
+    expect(
+      withPhotos([a('x', 0), a('y', 2), a('z', 1), a('w', 3)], 2).map(
+        (s) => s.slug
+      )
+    ).toEqual(['y', 'z'])
   })
 })
 
 describe('slides', () => {
   it('lists sections of a listicle instead of the whole text', () => {
-    const prompt = buildSlidesPrompt({ title: 'T', body: 'ganzer Text', sections: [{ title: 'Sauna am Rhy', text: 'Sonnenuntergang' }] })
+    const prompt = buildSlidesPrompt({
+      title: 'T',
+      body: 'ganzer Text',
+      sections: [{ title: 'Sauna am Rhy', text: 'Sonnenuntergang' }]
+    })
     expect(prompt).toContain('Abschnitte (1, je eine Slide)')
     expect(prompt).toContain('1. Sauna am Rhy\nSonnenuntergang')
     expect(prompt).not.toContain('ganzer Text')
   })
   it('needs lead or body', () => {
     expect(() => buildSlidesPrompt({ title: 'T' })).toThrow(EmptyMaterialError)
-    expect(buildSlidesPrompt({ pre: 'R', title: 'T', lead: 'L' })).toContain('Lead: L')
+    expect(buildSlidesPrompt({ pre: 'R', title: 'T', lead: 'L' })).toContain(
+      'Lead: L'
+    )
   })
   it('validates the answer', () => {
-    expect(parseSlides({ slides: [' Eins ', '', 'Zwei'], heads: ['A', 'B', 'C'], caption: 'C' })).toEqual({
+    expect(
+      parseSlides({
+        slides: [' Eins ', '', 'Zwei'],
+        heads: ['A', 'B', 'C'],
+        caption: 'C'
+      })
+    ).toEqual({
       slides: ['Eins', 'Zwei'],
       heads: ['A', 'C'],
       caption: 'C'
@@ -186,19 +312,34 @@ describe('slides', () => {
 })
 
 describe('parseQuotes', () => {
-  const body = 'Sie sagt: «Wir stellen das auch fest, und wir schauen hin.» Danach ging sie.'
+  const body =
+    'Sie sagt: «Wir stellen das auch fest, und wir schauen hin.» Danach ging sie.'
   it('keeps only verbatim quotes, once', () => {
     const r = parseQuotes(
       {
         quotes: [
-          { text: '«Wir stellen das auch fest, und wir schauen hin.»', author: 'Nicole' },
-          { text: 'Wir stellen das auch fest, und wir schauen hin.', author: 'Nicole' },
-          { text: '«Das hat sie so nie gesagt, aber es klingt gut.»', author: 'X' }
+          {
+            text: '«Wir stellen das auch fest, und wir schauen hin.»',
+            author: 'Nicole'
+          },
+          {
+            text: 'Wir stellen das auch fest, und wir schauen hin.',
+            author: 'Nicole'
+          },
+          {
+            text: '«Das hat sie so nie gesagt, aber es klingt gut.»',
+            author: 'X'
+          }
         ]
       },
       body
     )
-    expect(r.quotes).toEqual([{ text: '«Wir stellen das auch fest, und wir schauen hin.»', author: 'Nicole' }])
+    expect(r.quotes).toEqual([
+      {
+        text: '«Wir stellen das auch fest, und wir schauen hin.»',
+        author: 'Nicole'
+      }
+    ])
     expect(r.dropped).toBe(2)
   })
 })
@@ -219,9 +360,14 @@ describe('parseRegions', () => {
 
 describe('parseImageDataUrl', () => {
   it('accepts small base64 pictures only', () => {
-    expect(parseImageDataUrl('data:image/jpeg;base64,AAAA')).toEqual({ mediaType: 'image/jpeg', data: 'AAAA' })
+    expect(parseImageDataUrl('data:image/jpeg;base64,AAAA')).toEqual({
+      mediaType: 'image/jpeg',
+      data: 'AAAA'
+    })
     expect(parseImageDataUrl('data:text/html;base64,AAAA')).toBeNull()
-    expect(parseImageDataUrl('data:image/png;base64,' + 'A'.repeat(100), 10)).toBeNull()
+    expect(
+      parseImageDataUrl('data:image/png;base64,' + 'A'.repeat(100), 10)
+    ).toBeNull()
   })
 })
 
@@ -230,8 +376,12 @@ describe('Frage des Tages', () => {
     const a = normalizeArticle(fdtArticle)
     expect(a?.pre).toBe('Frage des Tages')
     expect(a?.id).not.toBe('')
-    expect(a?.poll?.question).toBe('Soll der Import von Foie Gras verboten werden?')
-    expect(a?.poll?.context).toMatch(/^Das Hotel Trois Rois hat seit dieser Woche kein Foie Gras mehr/)
+    expect(a?.poll?.question).toBe(
+      'Soll der Import von Foie Gras verboten werden?'
+    )
+    expect(a?.poll?.context).toMatch(
+      /^Das Hotel Trois Rois hat seit dieser Woche kein Foie Gras mehr/
+    )
     expect(a?.poll?.answers.map((x) => x.answer)).toEqual(['Ja', 'Nein'])
     expect(a?.poll?.answers.every((x) => x.votes > 0)).toBe(true)
     expect(a?.comments).toEqual([])
@@ -249,7 +399,9 @@ describe('Frage des Tages', () => {
     expect(c.slice(firstReader).every((x) => !x.invited)).toBe(true)
     // 4.0 stars from 13 readers beats 5 stars from 2.
     const readers = c.filter((x) => !x.invited).map((x) => x.title)
-    expect(readers.indexOf('Ja! Als Engagement für das Tierwohl.')).toBeLessThan(readers.indexOf('Foie fin sans gavage'))
+    expect(
+      readers.indexOf('Ja! Als Engagement für das Tierwohl.')
+    ).toBeLessThan(readers.indexOf('Foie fin sans gavage'))
     // Unrated comes last.
     expect(c[c.length - 1]?.ratings).toBeLessThanOrEqual(1)
   })
@@ -265,15 +417,26 @@ describe('Frage des Tages', () => {
     const c = normalizeComments(fdtComments)
     const invited = c.filter((x) => x.invited)
     expect(invited.length).toBeGreaterThan(0)
-    expect(invited.every((x) => x.photo?.img.startsWith('https://media-bajour.wepublish.cloud/'))).toBe(true)
+    expect(
+      invited.every((x) =>
+        x.photo?.img.startsWith('https://media-bajour.wepublish.cloud/')
+      )
+    ).toBe(true)
     expect(invited[0]?.photo?.credit).toBe('KEYSTONE / Muster')
-    expect(c.filter((x) => !x.invited).every((x) => x.photo === null)).toBe(true)
+    expect(c.filter((x) => !x.invited).every((x) => x.photo === null)).toBe(
+      true
+    )
     expect(cleanCredit('(c) Friedli')).toBe('Friedli')
     expect(cleanCredit('Adobe Stock')).toBe('Adobe Stock')
   })
 
   it('finds the tag id and lists the tagged posts', () => {
-    expect(tagIdOf({ tags: { nodes: [{ id: 't1', tag: 'frage-des-tages' }] } }, 'frage-des-tages')).toBe('t1')
+    expect(
+      tagIdOf(
+        { tags: { nodes: [{ id: 't1', tag: 'frage-des-tages' }] } },
+        'frage-des-tages'
+      )
+    ).toBe('t1')
     expect(tagIdOf({ tags: { nodes: [] } }, 'frage-des-tages')).toBeNull()
     const list = normalizeSummaries(fdtList)
     expect(list.length).toBe(3)
@@ -287,7 +450,9 @@ describe('interviews', () => {
 
   it('pairs the bold questions with the named answers', () => {
     expect(iv.length).toBe(18)
-    expect(iv[0]?.question).toBe('Jo Vergeat, Sandro Bernasconi: Wie geht es der Basler Kulturszene?')
+    expect(iv[0]?.question).toBe(
+      'Jo Vergeat, Sandro Bernasconi: Wie geht es der Basler Kulturszene?'
+    )
     expect(iv[0]?.answer).toMatch(/^Ich versuche da zu differenzieren/)
     // The second answer to the same question carries no question of its own.
     expect(iv[1]?.question).toBe('')
@@ -295,17 +460,34 @@ describe('interviews', () => {
   })
 
   it('completes short speaker names from the full ones', () => {
-    expect(new Set(iv.map((x) => x.speaker))).toEqual(new Set(['Sandro Bernasconi', 'Jo Vergeat']))
+    expect(new Set(iv.map((x) => x.speaker))).toEqual(
+      new Set(['Sandro Bernasconi', 'Jo Vergeat'])
+    )
   })
 
   it('keeps unnamed follow-up text with the answer before it', () => {
-    const program = iv.find((x) => x.question.startsWith('Sie sind der Programmleiter'))
+    const program = iv.find((x) =>
+      x.question.startsWith('Sie sind der Programmleiter')
+    )
     expect(program?.answer).toContain('Nebst der lokalen Musikszene')
   })
 
   it('leaves out struck-through text', () => {
     expect(a?.body).not.toContain('angenehm,e')
-    expect(richTextToPlain({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ab' }, { type: 'text', text: 'X', marks: [{ type: 'strike' }] }] }] })).toBe('ab')
+    expect(
+      richTextToPlain({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'ab' },
+              { type: 'text', text: 'X', marks: [{ type: 'strike' }] }
+            ]
+          }
+        ]
+      })
+    ).toBe('ab')
   })
 
   it('is empty for an ordinary article', () => {

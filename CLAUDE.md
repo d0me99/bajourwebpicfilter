@@ -125,6 +125,11 @@ a long dot gradient, square pixels); text shows only where cells are full; expor
 PNG sequence (1080 × 1920, 25 fps) in a ZIP built in the browser (`lib/carousel/zip.ts`,
 store only) for Premiere («Bildsequenz»). Not a .mogrt: that format is an After
 Effects/Premiere project and cannot be written in the browser.
+«Social» → «Blenden & Glitches» (`renderTransitionTool`, `lib/carousel/transitions.ts`):
+the same cell grid at full frame (9:16 or 16:9) — «Punktblende» (covers, cut in the middle,
+uncovers), «Raster-Maske» (black/white luma matte for Premiere's Track Matte Key) and
+«Raster-Glitch» (dot and pixel bands, a new pattern per frame from `cellHash`, so every
+export is identical); also exported as PNG sequences.
 Slides carry content from the article body (lead plus paragraph openings, a
 picker for any paragraph); articles whose sub-headings each have a picture are
 treated as listicles (`sections`, `listicle` in the article payload) and get one

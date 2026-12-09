@@ -76,6 +76,7 @@ import {
   ltFrames
 } from '@/lib/carousel/lowerthird'
 import { zipStore } from '@/lib/carousel/zip'
+import { TR_COLORS, TR_KINDS, TR_ORDERS, drawTransition } from '@/lib/carousel/transitions'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -376,6 +377,15 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       ltRole: '',
       ltPreset: 'aubergine',
       ltStyle: 'wachsen',
+      trKind: 'blende',
+      trOrder: 'mitte',
+      trColor: '#FF0D63',
+      trDur: 1,
+      trFormat: '9:16',
+      trMatte: false,
+      trPlay: true,
+      trBusy: false,
+      trStatus: '',
       ltDur: 5,
       ltBg: 'karo',
       ltPlay: true,
@@ -421,6 +431,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   componentWillUnmount() {
     if (this.raf) cancelAnimationFrame(this.raf)
     if (this.ltRaf) cancelAnimationFrame(this.ltRaf)
+    if (this.trRaf) cancelAnimationFrame(this.trRaf)
   }
 
   // --- Articles -------------------------------------------------------------------
@@ -2394,6 +2405,138 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     setTimeout(() => URL.revokeObjectURL(u), 4000)
   }
 
+  // --- Blenden & Glitches ----------------------------------------------------------
+
+  trSpec() {
+    const st = this.state
+    return { kind: st.trKind, order: st.trOrder, color: st.trColor, dur: st.trDur }
+  }
+
+  trSize() {
+    return this.state.trFormat === '16:9' ? [1920, 1080] : [1080, 1920]
+  }
+
+  trRef = (el) => {
+    this.trEl = el
+    if (this.trRaf) cancelAnimationFrame(this.trRaf)
+    this.trRaf = 0
+    if (!el) return
+    if (this.trT === undefined) this.trT = 0
+    let last = performance.now()
+    const tick = (now) => {
+      const st = this.state
+      if (st.trPlay) this.trT = (this.trT + (now - last) / 1000) % (st.trDur + 0.7)
+      last = now
+      this.drawTrPreview()
+      if (this.trSlider && st.trPlay) this.trSlider.value = String(Math.min(this.trT, st.trDur))
+      this.trRaf = requestAnimationFrame(tick)
+    }
+    this.trRaf = requestAnimationFrame(tick)
+  }
+
+  /** Stand-in for a video clip in the preview. */
+  drawDemoClip(ctx, W, H, which) {
+    ctx.fillStyle = which === 'A' ? '#3d3d3d' : '#f2ece8'
+    ctx.fillRect(0, 0, W, H)
+    ctx.fillStyle = which === 'A' ? '#ffffff' : '#770A6A'
+    ctx.font = `900 ${Math.round(Math.min(W, H) * 0.16)}px Roboto, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('Clip ' + which, W / 2, H / 2)
+    ctx.textAlign = 'left'
+  }
+
+  drawTrPreview() {
+    const el = this.trEl
+    if (!el) return
+    const [FW, FH] = this.trSize(),
+      sc = 640 / Math.max(FW, FH),
+      W = Math.round(FW * sc),
+      H = Math.round(FH * sc)
+    if (el.width !== W || el.height !== H) {
+      el.width = W
+      el.height = H
+    }
+    const ctx = el.getContext('2d'),
+      st = this.state,
+      tr = this.trSpec(),
+      t = Math.min(this.trT || 0, st.trDur)
+    ctx.clearRect(0, 0, W, H)
+    if (tr.kind === 'maske' && !st.trMatte) {
+      // Clip B through the white dots of the matte, as Track Matte Key does it.
+      this.drawDemoClip(ctx, W, H, 'A')
+      const off = this.trOff || (this.trOff = document.createElement('canvas')),
+        clipB = this.trOffB || (this.trOffB = document.createElement('canvas'))
+      off.width = clipB.width = W
+      off.height = clipB.height = H
+      this.drawDemoClip(clipB.getContext('2d'), W, H, 'B')
+      const o = off.getContext('2d')
+      drawTransition(o, t, tr, W, H, 25, { alphaMatte: true })
+      o.globalCompositeOperation = 'source-in' // one draw: clip B only where the dots are
+      o.drawImage(clipB, 0, 0)
+      o.globalCompositeOperation = 'source-over'
+      ctx.drawImage(off, 0, 0)
+      return
+    }
+    if (tr.kind !== 'maske')
+      this.drawDemoClip(ctx, W, H, tr.kind === 'blende' && t >= st.trDur / 2 ? 'B' : 'A')
+    drawTransition(ctx, t, tr, W, H)
+  }
+
+  trBase() {
+    const st = this.state
+    const color = (TR_COLORS.find((c) => c.id === st.trColor) || TR_COLORS[0]).name
+    return [
+      'raster',
+      st.trKind,
+      st.trKind === 'glitch' ? '' : st.trOrder,
+      st.trKind === 'maske' ? '' : color,
+      st.trFormat.replace(':', 'x')
+    ]
+      .filter(Boolean)
+      .join('-')
+      .toLowerCase()
+  }
+
+  async saveTrSequence() {
+    if (this.state.trBusy) return
+    const [W, H] = this.trSize(),
+      n = ltFrames(this.state.trDur),
+      base = this.trBase(),
+      tr = this.trSpec()
+    this.setState({ trBusy: true, trStatus: 'Bilder werden berechnet … 0 / ' + n })
+    try {
+      const cv = document.createElement('canvas')
+      cv.width = W
+      cv.height = H
+      const ctx = cv.getContext('2d')
+      const files = []
+      for (let i = 0; i < n; i++) {
+        ctx.clearRect(0, 0, W, H)
+        drawTransition(ctx, i / LT_FPS, tr, W, H, LT_FPS)
+        const data = await new Promise((res, rej) =>
+          cv.toBlob(
+            (b) => (b ? b.arrayBuffer().then((a) => res(new Uint8Array(a)), rej) : rej(new Error('png'))),
+            'image/png'
+          )
+        )
+        files.push({ name: ltFrameName(base, i), data })
+        if (i % 5 === 4) this.setState({ trStatus: 'Bilder werden berechnet … ' + (i + 1) + ' / ' + n })
+      }
+      const u = URL.createObjectURL(new Blob([zipStore(files)], { type: 'application/zip' }))
+      const link = document.createElement('a')
+      link.href = u
+      link.download = base + '-' + LT_FPS + 'fps.zip'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 4000)
+      this.setState({ trBusy: false, trStatus: n + ' Bilder als ZIP geladen.' })
+    } catch (err) {
+      this.setState({ trBusy: false, trStatus: 'Export fehlgeschlagen. Bitte nochmals versuchen.' })
+    }
+  }
+
   reelRef = (el) => {
     this.reelEl = el
     if (el) {
@@ -3091,13 +3234,16 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
             {this.renderToolSwitch('socialTool', [
               ['carousel', 'Carousel'],
               ['reel', 'Reel-Titelbild 9:16'],
-              ['bauchbinde', 'Bauchbinde (animiert)']
+              ['bauchbinde', 'Bauchbinde (animiert)'],
+              ['blenden', 'Blenden & Glitches']
             ])}
             {st.socialTool === 'reel'
               ? this.renderReelTool()
               : st.socialTool === 'bauchbinde'
                 ? this.renderLowerThirdTool()
-                : this.renderSocialSteps(step, d)}
+                : st.socialTool === 'blenden'
+                  ? this.renderTransitionTool()
+                  : this.renderSocialSteps(step, d)}
           </>
         )}
       </div>
@@ -3590,6 +3736,173 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
         <div style={css(HINT + '; max-width: 400px')}>
           Hintergrund nur für die Vorschau – exportiert wird die Bauchbinde allein. Sie steht über dem unteren
           Rand des 3:4-Ausschnitts, frei von Untertiteln und App-Knöpfen.
+        </div>
+      </div>
+    )
+    return this.columns(left, right)
+  }
+
+  /** Raster transitions, a matte for Track Matte Key, and glitches, as PNG sequences for Premiere. */
+  renderTransitionTool(): ReactNode {
+    const st = this.state,
+      kind = TR_KINDS.find((k) => k.id === st.trKind) || TR_KINDS[0]
+    const btn = (on) =>
+      css(
+        `min-height: 40px; padding: 0 10px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`
+      )
+    const group = (label, items, value, onPick, colsN = 2) => (
+      <>
+        <div style={css('font-size: 14px; font-weight: 500')}>{label}</div>
+        <div
+          role="radiogroup"
+          aria-label={label}
+          style={css(`display: grid; grid-template-columns: repeat(${colsN}, 1fr); gap: 6px`)}
+        >
+          {items.map(([id, name]) => (
+            <button
+              key={String(id)}
+              type="button"
+              role="radio"
+              aria-checked={value === id}
+              className="btn"
+              onClick={() => onPick(id)}
+              style={btn(value === id)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </>
+    )
+    const restart = (patch) => {
+      this.trT = 0
+      this.setState({ ...patch, trPlay: true })
+    }
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Blenden & Glitches im Raster</div>
+        {group(
+          'Art',
+          TR_KINDS.map((k) => [k.id, k.name]),
+          st.trKind,
+          (id) => restart({ trKind: id }),
+          3
+        )}
+        {st.trKind !== 'glitch'
+          ? group(
+              'Richtung',
+              TR_ORDERS.map((o) => [o.id, o.name]),
+              st.trOrder,
+              (id) => restart({ trOrder: id })
+            )
+          : null}
+        {st.trKind !== 'maske'
+          ? group(
+              'Farbe',
+              TR_COLORS.map((c) => [c.id, c.name]),
+              st.trColor,
+              (id) => this.setState({ trColor: id }),
+              3
+            )
+          : null}
+        {group(
+          'Dauer',
+          [
+            [0.5, '0,5 s'],
+            [1, '1 s'],
+            [1.5, '1,5 s']
+          ],
+          st.trDur,
+          (v) => restart({ trDur: v }),
+          3
+        )}
+        {group(
+          'Format',
+          [
+            ['9:16', 'Reel 9:16'],
+            ['16:9', 'Quer 16:9']
+          ],
+          st.trFormat,
+          (v) => this.setState({ trFormat: v })
+        )}
+        <div
+          style={css(
+            'display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #e6c7bb; padding-top: 12px'
+          )}
+        >
+          <button
+            type="button"
+            className="btn"
+            disabled={st.trBusy}
+            onClick={() => this.saveTrSequence()}
+            style={css(BTN_MAIN + '; padding: 0 18px')}
+          >
+            {st.trBusy ? 'Wird berechnet …' : 'PNG-Sequenz für Premiere (ZIP)'}
+          </button>
+          <div role="status" style={css(STATUS)}>
+            {st.trStatus}
+          </div>
+          <div style={css(HINT)}>
+            {kind.hint} Import: ZIP entpacken · Datei › Importieren · erstes Bild · «Bildsequenz» ankreuzen (
+            {LT_FPS} Bilder pro Sekunde
+            {st.trKind === 'maske' ? ', schwarz-weiss' : ', transparenter Hintergrund'}).
+          </div>
+        </div>
+      </>
+    )
+    const wide = st.trFormat === '16:9'
+    const right = (
+      <div style={css('display: flex; flex-direction: column; gap: 10px; align-items: flex-start')}>
+        <canvas
+          ref={this.trRef}
+          role="img"
+          aria-label={'Vorschau: ' + kind.name}
+          style={css(
+            `display: block; width: min(100%, ${wide ? 560 : 400}px); aspect-ratio: ${wide ? '16 / 9' : '9 / 16'}; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
+          )}
+        />
+        <div
+          style={css(`display: flex; gap: 8px; align-items: center; width: min(100%, ${wide ? 560 : 400}px)`)}
+        >
+          <button
+            type="button"
+            className="btn"
+            onClick={() => this.setState({ trPlay: !st.trPlay })}
+            style={css(BTN_OUTLINE + '; padding: 0 12px; flex: 0 0 auto')}
+          >
+            {st.trPlay ? 'Pause' : 'Abspielen'}
+          </button>
+          <input
+            ref={(el) => (this.trSlider = el)}
+            type="range"
+            aria-label="Zeitpunkt"
+            min={0}
+            max={st.trDur}
+            step={1 / LT_FPS}
+            defaultValue={0}
+            onInput={(e) => {
+              this.trT = Number(e.target.value)
+              if (st.trPlay) this.setState({ trPlay: false })
+            }}
+            style={css('flex: 1 1 auto')}
+          />
+        </div>
+        {st.trKind === 'maske' ? (
+          <label
+            style={css(
+              'display: flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 500; cursor: pointer'
+            )}
+          >
+            <input
+              type="checkbox"
+              checked={st.trMatte}
+              onChange={(e) => this.setState({ trMatte: e.target.checked })}
+            />
+            Maske selbst zeigen (so wird sie exportiert)
+          </label>
+        ) : null}
+        <div style={css(HINT + `; max-width: ${wide ? 560 : 400}px`)}>
+          Vorschau mit Platzhaltern «Clip A» und «Clip B». Exportiert wird nur die Blende.
         </div>
       </div>
     )

@@ -28,6 +28,7 @@ import {
   hexRgb,
   renderColorLook,
   renderLook,
+  renderLookReal,
   wrapLines
 } from '@/lib/carousel/engine'
 import {
@@ -76,6 +77,8 @@ import {
   ltFrames
 } from '@/lib/carousel/lowerthird'
 import { zipStore } from '@/lib/carousel/zip'
+import { SCALE_WIDTH, edgeDensity, luminance, shotCellFactor } from '@/lib/carousel/scale'
+import { CUT_STYLES, edgeAlpha, haloDot } from '@/lib/carousel/cutout'
 import { TR_COLORS, TR_KINDS, TR_ORDERS, drawTransition } from '@/lib/carousel/transitions'
 
 // ---------------------------------------------------------------------------------
@@ -158,9 +161,11 @@ const BTN_MAIN_SM =
 const BTN_OUTLINE =
   "min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: transparent; color: #770A6A; font: 500 13px 'Roboto', sans-serif; cursor: pointer"
 // Picture colour: the palette film (Basler Rasterfilm) or a screen that keeps the photo's own colours.
+// «film»: the Basler Rasterfilm (fine screen plus coarse film window) in the photo's real colours.
 const COLOR_MODES = [
-  { id: 'palette', name: 'Rasterfilm (Palette)' },
   { id: 'farbraster', name: 'Farbraster' },
+  { id: 'film', name: 'Rasterfilm (echte Farben)' },
+  { id: 'palette', name: 'Rasterfilm (Palette)' },
   { id: 'overlay', name: 'Foto + Overlay' }
 ]
 const OVERLAYS = [
@@ -187,12 +192,6 @@ const FDT_LAYOUTS = [
   { id: 'fuellen', name: '? aus dem Foto' },
   { id: 'raster', name: '?-Raster über Foto' }
 ]
-/** Relative luminance of a #rrggbb colour, 0 … 1. */
-function luminanceOf(hex) {
-  const n = parseInt(String(hex).slice(1), 16),
-    c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255)
-  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-}
 /** Width of a photo for the website, in pixels. */
 const WEB_WIDTH = 1440
 const STEPS = [
@@ -387,6 +386,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       ltRole: '',
       ltPreset: 'aubergine',
       ltStyle: 'wachsen',
+      autoCell: true,
+      cutout: 'aus',
+      maskVer: 0,
+      cutStatus: '',
       trKind: 'blende',
       trOrder: 'mitte',
       trColor: '#FF0D63',
@@ -1000,10 +1003,22 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
   rasterLayer(photo, rect, W, H, look, regions, mode, band, key, o) {
     const st = this.state
     o = o || {}
-    const cell = o.cell != null ? o.cell : st.cell,
+    const cell0 = o.cell != null ? o.cell : st.cell,
+      cell =
+        o.fixedCell != null
+          ? o.fixedCell
+          : st.autoCell
+            ? Math.round(cell0 * this.shotFactor(photo) * 100) / 100
+            : cell0,
       bright = o.bright != null ? o.bright : st.bright,
       rseed = st.seed + (o.seedOff || 0)
     const cm = o.colorMode || st.colorMode
+    // «Personen freistellen»: the person mask is computed once per photo, in the background.
+    const cut = o.noCut ? 'aus' : st.cutout || 'aus'
+    this.masks = this.masks || {}
+    const mask = cut !== 'aus' ? this.masks[photo.img] : undefined
+    if (cut !== 'aus' && mask === undefined) this.ensureMask(photo)
+    const cutKey = cut !== 'aus' && mask ? cut : 'aus'
     const cacheKey =
       key +
       '|' +
@@ -1028,7 +1043,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         cm,
         st.ocol,
         st.oalpha,
-        st.winColor
+        st.winColor,
+        cutKey
       ])
     if (this.layerCache[cacheKey]) return this.layerCache[cacheKey]
     const img = this.imgs[photo.img],
@@ -1070,7 +1086,19 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     let seed = 0
     for (let i = 0; i < photo.img.length; i++) seed = (seed * 31 + photo.img.charCodeAt(i)) % 9973
     let res
-    if ((look === 'weingart' || look === 'duotone') && cm !== 'palette') {
+    if (cm === 'film') {
+      res = renderLookReal(
+        look,
+        data,
+        bc.getImageData(0, 0, W, H),
+        W,
+        H,
+        s,
+        { x: 0.5, y: 0.45 },
+        rseed * 31 + seed,
+        ex
+      )
+    } else if ((look === 'weingart' || look === 'duotone') && cm !== 'palette') {
       // Colour screen: dot colours come from the photo; windows show a finer (faces) or coarser screen.
       const coarse = o.coarse || 3.5
       const cw = Math.max(1, Math.round(W / (s * coarse))),
@@ -1125,9 +1153,145 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         ex
       )
     }
+    if (cutKey !== 'aus')
+      res = this.applyCut(res, data, photo, rect, W, H, s, cell, mask, cutKey, (extra) =>
+        this.rasterLayer(photo, rect, W, H, look, regions, mode, band, key + '|cut', {
+          ...o,
+          ...extra,
+          noCut: true
+        })
+      )
     if (Object.keys(this.layerCache).length > 80) this.layerCache = {}
     this.layerCache[cacheKey] = res
     return res
+  }
+  /** Starts the person segmentation of a photo once; the pictures redraw when the mask is there. */
+  ensureMask(photo) {
+    this.masks = this.masks || {}
+    this.maskJobs = this.maskJobs || {}
+    if (this.maskJobs[photo.img]) return
+    const img = this.ready(this.imgs[photo.img])
+    if (!img) return
+    this.maskJobs[photo.img] = true
+    this.setState({ cutStatus: 'Personen werden gesucht …' })
+    import('@/lib/carousel/segment')
+      .then(({ personMask }) => personMask(img))
+      .then((m) => {
+        this.masks[photo.img] = m
+        this.setState((s2) => ({ maskVer: (s2.maskVer || 0) + 1, cutStatus: '' }))
+        this.forceAll()
+      })
+      .catch(() => {
+        this.masks[photo.img] = null
+        this.setState({ cutStatus: 'Freistellen hat nicht geklappt. Das Bild bleibt im normalen Look.' })
+      })
+  }
+
+  /**
+   * Puts the person and the background together by the mask (lib/carousel/cutout.ts).
+   * `base` is the picture in the chosen look, `src` the untouched crop, `layer(o)` rasters the
+   * same crop with other options. «fein»: the person finer; «echt»: the person in Farbraster on
+   * the palette film; «flaeche»: the person on a colour field with a dotted halo; «original»:
+   * the person stays the photo.
+   */
+  applyCut(base, src, photo, rect, W, H, s, cell, mask, cut, layer) {
+    const st = this.state,
+      img = this.imgs[photo.img],
+      fr = this.frame(img, photo.full)
+    // The mask grid mapped onto this crop: R = probability, G = nearness, B = person opacity.
+    if (!mask.cv) {
+      const cv = document.createElement('canvas')
+      cv.width = mask.w
+      cv.height = mask.h
+      const c = cv.getContext('2d'),
+        id = c.createImageData(mask.w, mask.h)
+      for (let i = 0; i < mask.w * mask.h; i++) {
+        id.data[i * 4] = Math.round(mask.data[i] * 255)
+        id.data[i * 4 + 1] = Math.round(mask.near[i] * 255)
+        id.data[i * 4 + 2] = Math.round(edgeAlpha(mask.data[i]) * 255)
+        id.data[i * 4 + 3] = 255
+      }
+      c.putImageData(id, 0, 0)
+      mask.cv = cv
+    }
+    const kx = mask.w / img.naturalWidth,
+      ky = mask.h / img.naturalHeight
+    const mc = document.createElement('canvas')
+    mc.width = W
+    mc.height = H
+    const mctx = mc.getContext('2d', { willReadFrequently: true })
+    mctx.imageSmoothingQuality = 'high'
+    mctx.drawImage(
+      mask.cv,
+      (fr.ox + rect.x * fr.sw) * kx,
+      (fr.oy + rect.y * fr.sh) * ky,
+      rect.w * fr.sw * kx,
+      rect.h * fr.sh * ky,
+      0,
+      0,
+      W,
+      H
+    )
+    const M = mctx.getImageData(0, 0, W, H).data
+    let person = src,
+      back = base
+    if (cut === 'fein') person = layer({ fixedCell: Math.max(2, cell * 0.5) })
+    else if (cut === 'echt') {
+      person = layer({ fixedCell: Math.max(2, cell * 0.75), colorMode: 'farbraster' })
+      back = layer({ colorMode: 'palette' })
+    } else if (cut === 'flaeche') person = layer({ fixedCell: Math.max(2, cell * 0.7) })
+    const out = new ImageData(W, H),
+      o = out.data,
+      P = person.data,
+      B = back.data
+    if (cut === 'flaeche') {
+      // Colour field (Farbe 2) with dots in Farbe 1 that grow towards the outline.
+      const f = hexRgb(st.ink2),
+        dc = hexRgb(st.ink1),
+        g = Math.max(5, s * 2.2)
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4
+          const cx = Math.min(W - 1, Math.floor(x / g) * g + g / 2),
+            cy = Math.min(H - 1, Math.floor(y / g) * g + g / 2)
+          const ci = (Math.round(cy) * W + Math.round(cx)) * 4
+          const r = (g / 2) * 1.05 * haloDot(M[ci] / 255, M[ci + 1] / 255)
+          const dot = r > 0.4 && (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r
+          const bg = dot ? dc : f,
+            a = M[i + 2] / 255
+          o[i] = bg[0] * (1 - a) + P[i] * a
+          o[i + 1] = bg[1] * (1 - a) + P[i + 1] * a
+          o[i + 2] = bg[2] * (1 - a) + P[i + 2] * a
+          o[i + 3] = 255
+        }
+      return out
+    }
+    for (let i = 0; i < o.length; i += 4) {
+      const a = M[i + 2] / 255
+      o[i] = B[i] * (1 - a) + P[i] * a
+      o[i + 1] = B[i + 1] * (1 - a) + P[i + 1] * a
+      o[i + 2] = B[i + 2] * (1 - a) + P[i + 2] * a
+      o[i + 3] = 255
+    }
+    return out
+  }
+
+  /** Raster factor for the shot size of a photo (see lib/carousel/scale.ts), measured once per photo. */
+  shotFactor(photo) {
+    this.shotCache = this.shotCache || {}
+    if (this.shotCache[photo.img] != null) return this.shotCache[photo.img]
+    const img = this.ready(this.imgs[photo.img])
+    if (!img) return 1
+    const w = SCALE_WIDTH,
+      h = Math.max(3, Math.round((w * img.naturalHeight) / img.naturalWidth))
+    const cv = document.createElement('canvas')
+    cv.width = w
+    cv.height = h
+    const ctx = cv.getContext('2d', { willReadFrequently: true })
+    ctx.drawImage(img, 0, 0, w, h)
+    const f = shotCellFactor(edgeDensity(luminance(ctx.getImageData(0, 0, w, h).data, w, h), w, h))
+    this.shotCache[photo.img] = f
+    return f
   }
   mapRegions(regs, rect) {
     return regs
@@ -1188,6 +1352,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       total,
       f.id,
       st.cell,
+      st.autoCell,
+      st.cutout,
+      st.maskVer,
       st.bright,
       st.ink1,
       st.ink2,
@@ -1836,6 +2003,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       photo.regions,
       st.webLook,
       st.cell,
+      st.autoCell,
+      st.cutout,
+      st.maskVer,
       st.bright,
       st.ink1,
       st.ink2,
@@ -1882,7 +2052,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
    * Title image of a «Frage des Tages» for the website, 3:2 like the ones before. Three layouts:
    * «bild» the question on the rastered photo, «fuellen» a big question mark cut out of the
    * rastered photo on colour, «raster» a dotted question mark over the rastered photo.
-   * The question carries an outline in a contrasting colour, so it reads on any picture.
+   * The question takes the colour with the most contrast to the picture beneath, no outline.
    */
   drawFdt(el) {
     const st = this.state,
@@ -1901,6 +2071,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       !!img,
       layout,
       st.cell,
+      st.autoCell,
+      st.cutout,
+      st.maskVer,
       st.bright,
       st.ink1,
       st.ink2,
@@ -1939,7 +2112,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       this.rasterLayer(ph, rect, W, H, 'weingart', regs, regs.length ? 'ort' : 'aus', false, 'fdt-' + layout)
     // The question sits in the middle of the image, centred line by line.
     const question = (maxW, maxH, maxSize, fill) =>
-      this.outlinedTitle(ctx, W, H, q || 'Frage des Tages?', W / 2, 0, maxW, maxH, maxSize, fill, {
+      this.plainTitle(ctx, W, H, q || 'Frage des Tages?', W / 2, 0, maxW, maxH, maxSize, fill, {
         center: true,
         middle: H / 2 + 20
       })
@@ -2009,11 +2182,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     }
   }
   /**
-   * A title set from its last line up, with an outline in a contrasting colour so it reads on
-   * any picture. Without a fill colour it takes the one with the most contrast to the pixels
-   * beneath. Returns the top of the first line.
+   * A title set from its last line up, without outline (not in the CI). Without a fill colour
+   * it takes the one with the most contrast to the pixels beneath. Returns the top of the first line.
    */
-  outlinedTitle(ctx, W, H, text, x, yBottom, maxW, maxH, maxSize, fill, opts) {
+  plainTitle(ctx, W, H, text, x, yBottom, maxW, maxH, maxSize, fill, opts) {
     const st = this.state,
       I1 = st.ink1,
       PA = st.paper,
@@ -2033,13 +2205,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         lw = Math.min(W - lx, Math.round(maxW))
       tc = bestTextColor(ctx.getImageData(lx, top, lw, hh).data, lw, [PA, '#ffffff', I1, '#1a1a1a'], 40)
     }
-    const light = luminanceOf(tc) > 0.5
+    // No outline (not in the CI): like the carousel cover, the colour alone carries the contrast.
     ctx.font = '900 ' + ft.size + 'px Roboto, sans-serif'
-    ctx.lineJoin = 'round'
     if (o.center) ctx.textAlign = 'center'
-    ctx.lineWidth = Math.max(8, ft.size * 0.16)
-    ctx.strokeStyle = light ? I1 : PA
-    ft.lines.forEach((ln, k) => ctx.strokeText(ln, x, y0 + k * lh))
     ctx.fillStyle = tc
     ft.lines.forEach((ln, k) => ctx.fillText(ln, x, y0 + k * lh))
     ctx.textAlign = 'left'
@@ -2054,7 +2222,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
   /**
    * Cover of a reel, 9:16 (1080 × 1920). Title and logo stay inside the area that is neither
    * covered by Instagram's interface nor cut off in the 3:4 profile grid (`reelZones`).
-   * «bild»: title with outline on the rastered photo; «balken»: title in a box on the photo.
+   * «bild»: title on the rastered photo; «balken»: title in a box on the photo.
    * The clean image is kept for export; the preview adds the Redzone on request.
    */
   drawReel(el) {
@@ -2078,6 +2246,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       layout,
       st.reelRed,
       st.cell,
+      st.autoCell,
+      st.cutout,
+      st.maskVer,
       st.bright,
       st.ink1,
       st.ink2,
@@ -2141,7 +2312,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       ctx.font = '900 ' + ft.size + 'px Roboto, sans-serif'
       drawLines(ctx, ft, S.x + 40, by + 40 + (pre ? 50 : 0) + ft.size * 0.9, 1.06)
     } else {
-      const top = this.outlinedTitle(
+      const top = this.plainTitle(
         ctx,
         W,
         H,
@@ -2207,6 +2378,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       look,
       spec,
       st.cell,
+      st.autoCell,
+      st.cutout,
+      st.maskVer,
       st.bright,
       st.ink1,
       st.ink2,
@@ -4177,13 +4351,14 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                 </div>
               </>
             )}
-            <h3 style={css(H3 + '; font-size: 18px')}>Ein Foto, drei Bildfarben</h3>
+            <h3 style={css(H3 + '; font-size: 18px')}>Ein Foto, vier Bildfarben</h3>
             {d && n
               ? row(
                   [
                     ['aus', 'Original', 'zum Vergleich'],
                     ['farbraster', 'Farbraster', 'Standard: Punkte in den Farben des Fotos'],
-                    ['palette', 'Rasterfilm', 'Punkte in der Palette'],
+                    ['film', 'Rasterfilm', 'Feines Raster, grobes Fenster, Moiré – in den echten Farben'],
+                    ['palette', 'Rasterfilm (Palette)', 'Derselbe Film in den Bajour-Farben'],
                     ['overlay', 'Foto + Overlay', 'Punktraster in einer Farbe über dem Foto']
                   ].map(([look, name, note]) =>
                     item(
@@ -4425,8 +4600,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     const imgs = (hero >= 0 ? [hero] : []).concat(items.filter((x) => x.kind === 'photo').map((x) => x.photo))
     const looks = [
       ['farbraster', 'Farbraster'],
+      ['film', 'Rasterfilm (echte Farben)'],
       ['overlay', 'Foto + Overlay'],
-      ['palette', 'Rasterfilm'],
+      ['palette', 'Rasterfilm (Palette)'],
       ['aus', 'Aus (Originale)']
     ]
     const lookName = (l) => (looks.filter((x) => x[0] === l)[0] || ['', 'Original'])[1]
@@ -6558,6 +6734,53 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
             value={st.cell}
             onChange={(e) => this.setState({ cell: Number(e.target.value) })}
           />
+          <label
+            style={css('display: flex; gap: 8px; align-items: flex-start; font-size: 13px; cursor: pointer')}
+          >
+            <input
+              type="checkbox"
+              checked={st.autoCell}
+              onChange={(e) => this.setState({ autoCell: e.target.checked })}
+            />
+            <span>
+              Passt sich der Einstellung an: Nahaufnahmen gröber, Totalen feiner, damit Kleines erkennbar
+              bleibt.
+            </span>
+          </label>
+        </div>
+        <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+          <div style={css('font-size: 14px; font-weight: 500')}>Personen freistellen (Test)</div>
+          <div
+            role="radiogroup"
+            aria-label="Personen freistellen"
+            style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
+          >
+            {CUT_STYLES.map((c) => {
+              const on = (st.cutout || 'aus') === c.id
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  className="btn"
+                  onClick={() => this.setState({ cutout: c.id })}
+                  style={css(
+                    `min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`
+                  )}
+                >
+                  {c.name}
+                </button>
+              )
+            })}
+          </div>
+          <div style={css(HINT)}>
+            {(CUT_STYLES.find((c) => c.id === (st.cutout || 'aus')) || CUT_STYLES[0]).hint} Erkennung im
+            Browser, kein Bild verlässt den Rechner.
+          </div>
+          <div role="status" style={css(STATUS)}>
+            {st.cutStatus}
+          </div>
         </div>
         <div style={css('display: flex; flex-direction: column; gap: 4px')}>
           <div
@@ -6581,7 +6804,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
           <div
             role="radiogroup"
             aria-label="Bildfarbe"
-            style={css('display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px')}
+            style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
           >
             {COLOR_MODES.map((m) => {
               const on = st.colorMode === m.id
@@ -6602,7 +6825,12 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
               )
             })}
           </div>
-          {st.colorMode !== 'palette' ? (
+          {st.colorMode === 'film' ? (
+            <div style={css(HINT)}>
+              Der Basler Rasterfilm – feines Raster, Fenster mit grobem Film, Moiré – gedruckt mit den echten
+              Farben des Fotos statt mit der Palette.
+            </div>
+          ) : st.colorMode !== 'palette' ? (
             <div
               style={css(
                 'display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #FDDDD2'
@@ -6708,7 +6936,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
             </div>
           ) : null}
         </div>
-        {web && st.colorMode !== 'palette' ? null : (
+        {(web && st.colorMode !== 'palette') || st.colorMode === 'film' ? null : (
           <div style={css('display: flex; flex-direction: column; gap: 6px')}>
             <div style={css('font-size: 14px; font-weight: 500')}>Farben: {v.comboName}</div>
             <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>

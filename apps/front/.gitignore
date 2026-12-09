@@ -14,3 +14,6 @@ src/graphql/generated
 next-env.d.ts
 coverage
 .DS_Store
+
+# Copied from node_modules by scripts/copy-mediapipe.mts
+public/mediapipe/wasm

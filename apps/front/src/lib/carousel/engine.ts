@@ -413,6 +413,43 @@ function renderLookPal(id, src, blur, w, h, s, strength, pal, focus, vary, ex) {
   return out
 }
 
+// The Rasterfilm structure (fine screen, coarse film window, moiré) printed with the photo's own
+// colours instead of the palette (ex.real, used in the «weingart» branch of renderLook): the fine
+// screen prints a deep tone of the pixel's colour, the coarse film a vivid one of the picture it
+// shows (in a magnifier window: the enlarged spot), the paper a pale tint. Other looks fall back
+// to renderLookPal without a palette.
+function renderLookReal(id, src, blur, w, h, s, focus, vary, ex) {
+  if (id !== 'weingart') return renderLookPal(id, src, blur, w, h, s, 1, { none: true }, focus, vary, ex)
+  var x2 = {}
+  for (var k in ex || {}) x2[k] = ex[k]
+  x2.real = true
+  return renderLook(
+    id,
+    src,
+    blur,
+    w,
+    h,
+    s,
+    1,
+    { i1: [0, 0, 0], i2: [0, 0, 0], pa: [255, 255, 255] },
+    focus,
+    vary,
+    x2
+  )
+}
+// Real-colour inks for ex.real, written into reused arrays (no allocation per pixel).
+function realInks(a, ia, ib, J1, J2, JP) {
+  var La = 0.2126 * a[ia] + 0.7152 * a[ia + 1] + 0.0722 * a[ia + 2],
+    Lb = 0.2126 * a[ib] + 0.7152 * a[ib + 1] + 0.0722 * a[ib + 2]
+  for (var c = 0; c < 3; c++) {
+    var v = a[ia + c],
+      u = a[ib + c]
+    J1[c] = Math.max(0, Math.min(255, (La + (v - La) * 1.6) * 0.55))
+    J2[c] = Math.max(0, Math.min(255, (Lb + (u - Lb) * 1.6) * 0.95))
+    JP[c] = v + (255 - v) * 0.62
+  }
+}
+
 function renderLook(id, src, blur, w, h, s, strength, pal, focus, vary, ex) {
   // Per-image variation: a seed picks angles, cell size, positions and noise, so no two pictures look identical.
   var vOn = vary != null,
@@ -490,7 +527,10 @@ function renderLook(id, src, blur, w, h, s, strength, pal, focus, vary, ex) {
   var out = new ImageData(w, h),
     o = out.data,
     a = src.data,
-    b = blur.data
+    b = blur.data,
+    RJ1 = [0, 0, 0],
+    RJ2 = [0, 0, 0],
+    RJP = [0, 0, 0]
   // Sharp, level-corrected luminance per pixel, plus a wide blur of it, for the looks that need them.
   var L = null,
     LB = null,
@@ -852,10 +892,19 @@ function renderLook(id, src, blur, w, h, s, strength, pal, focus, vary, ex) {
           var inI = x >= MARK.x0 && x < MARK.x1 && y >= MARK.y0 && y < MARK.y1
           if (inO && !inI) f2 = 1
         }
-        r = PA[0] * (1 - f1 * (1 - I1[0] / 255)) * (1 - f2 * (1 - I2[0] / 255)) * (1 - f3 * (1 - I2[0] / 255))
-        g = PA[1] * (1 - f1 * (1 - I1[1] / 255)) * (1 - f2 * (1 - I2[1] / 255)) * (1 - f3 * (1 - I2[1] / 255))
+        var K1 = I1,
+          K2 = I2,
+          KP = PA
+        if (ex && ex.real) {
+          realInks(a, pw * 4, win ? (syw * w + sxw) * 4 : pw * 4, RJ1, RJ2, RJP)
+          K1 = RJ1
+          K2 = RJ2
+          KP = RJP
+        }
+        r = KP[0] * (1 - f1 * (1 - K1[0] / 255)) * (1 - f2 * (1 - K2[0] / 255)) * (1 - f3 * (1 - K2[0] / 255))
+        g = KP[1] * (1 - f1 * (1 - K1[1] / 255)) * (1 - f2 * (1 - K2[1] / 255)) * (1 - f3 * (1 - K2[1] / 255))
         bl =
-          PA[2] * (1 - f1 * (1 - I1[2] / 255)) * (1 - f2 * (1 - I2[2] / 255)) * (1 - f3 * (1 - I2[2] / 255))
+          KP[2] * (1 - f1 * (1 - K1[2] / 255)) * (1 - f2 * (1 - K2[2] / 255)) * (1 - f3 * (1 - K2[2] / 255))
       } else if (id === 'holzstich') {
         var ph = y * w + x
         var dk = clamp01((0.55 * (1 - lum) + 0.45 * (1 - L[ph])) * 1.12 - 0.06)
@@ -1399,6 +1448,7 @@ export {
   findSalient,
   renderLook,
   renderLookPal,
+  renderLookReal,
   renderColorLook,
   chMix,
   wrapLines,

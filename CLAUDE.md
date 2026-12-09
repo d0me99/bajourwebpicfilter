@@ -43,7 +43,11 @@ them is wrong even if it works.
 
 1. **Runs on a machine without a GPU.** No local inference, no CUDA, no model
    weights, no vector database that needs a GPU. If a feature seems to need a local
-   model, it needs the Claude API instead.
+   model, it needs the Claude API instead. One deliberate exception (decided by the
+   project owner): «Personen freistellen» runs two small MediaPipe models _in the
+   browser_ on the CPU (`apps/front/public/mediapipe`, Selfie Segmenter 250 KB plus
+   EfficientDet-Lite0 4.6 MB, Apache 2.0, served by the app). Nothing runs on the server
+   and no picture leaves the browser. Do not add further models without a new decision.
 2. **Claude API for every LLM call.** One client:
    `apps/directus/extensions/app/src/shared/claude.ts`. Never add a second provider,
    a second SDK, or a direct `fetch` to an inference endpoint.
@@ -90,7 +94,8 @@ picks a bajour.ch article (latest 30, or by link); the backend reads text, photo
 credits and quote blocks from WePublish; Claude writes slide texts and caption,
 finds verbatim quotes and marks faces/details in photos; the browser rasters the
 photos, renders 1080 px slides on canvas, offers a slide editor and PNG export.
-«Bildfarbe» switches the raster between the palette film («Rasterfilm») and
+«Bildfarbe» switches the raster between the palette film («Rasterfilm (Palette)»), the
+same film in the photo's real colours («Rasterfilm (echte Farben)») and
 screens that keep the photo's colours: «Farbraster» (dots in the photo's own
 colours, the default) or «Foto + Overlay» (dot screen in a chosen colour over the
 photo); other marked motifs get a coarser window in the same colours or in the
@@ -98,6 +103,19 @@ overlay colour (`renderColorLook` in `engine.ts`, tested in `engine.test.ts`).
 Faces (`kind: 'gesicht'`) are rastered _finer_ than their surroundings, from the
 sharp photo, in every mode, so a person stays recognisable (`fine` windows in
 both engines).
+«Rasterfilm (echte Farben)» (`colorMode: 'film'`, `renderLookReal`) is the full Basler
+Rasterfilm — fine screen, coarse film window, moiré band — printed with the photo's own
+colours (`ex.real` in the «weingart» branch of `renderLook`; in a magnifier window the
+colour comes from the enlarged spot).
+The raster follows the shot size (`autoCell`, on by default; `lib/carousel/scale.ts`):
+the share of fine edges in the photo, calibrated on bajour.ch photos, scales the cell
+from ×1.3 (calm close-up) to ×0.65 (crowd, street).
+«Personen freistellen» (`cutout`, `lib/carousel/cutout.ts` rules, `segment.ts` glue):
+the detector confirms people, the segmenter draws their outline, and `applyCut` in
+`rasterLayer` puts person and background together — «fein», «echt» (person in
+Farbraster on the palette film), «flaeche» (colour field with a dotted halo), «original».
+Titles on reel covers and FdT title images carry no outline (not in the CI); like the
+carousel cover they take the colour with the most contrast (`plainTitle`).
 Two channels (tabs): «Social» is the carousel below; «Web» (`renderWeb`) shows the
 article as a page with every photo in the look at its place in the text (`flow`
 in the article payload: paragraphs, headings, pictures, quotes in reading order;

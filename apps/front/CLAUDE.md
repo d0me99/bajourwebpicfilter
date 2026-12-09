@@ -159,13 +159,14 @@ replayed after a token refresh.
 
 ## Commands
 
-| Command             | What it does                                         |
-| ------------------- | ---------------------------------------------------- |
-| `npm run dev`       | Dev server on http://localhost:3000                  |
-| `npm run build`     | Production build (`output: 'standalone'` for Docker) |
-| `npm test`          | Jest + Testing Library                               |
-| `npm run typecheck` | `tsc --noEmit`                                       |
-| `npm run codegen`   | GraphQL types from the live schema                   |
+| Command               | What it does                                                                           |
+| --------------------- | -------------------------------------------------------------------------------------- |
+| `npm run dev`         | Dev server on http://localhost:3000                                                    |
+| (`predev`/`prebuild`) | copy the MediaPipe runtime into `public/mediapipe/wasm` (`scripts/copy-mediapipe.mts`) |
+| `npm run build`       | Production build (`output: 'standalone'` for Docker)                                   |
+| `npm test`            | Jest + Testing Library                                                                 |
+| `npm run typecheck`   | `tsc --noEmit`                                                                         |
+| `npm run codegen`     | GraphQL types from the live schema                                                     |
 
 ## Testing
 

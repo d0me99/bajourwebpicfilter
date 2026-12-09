@@ -99,7 +99,11 @@ Slides carry content from the article body (lead plus paragraph openings, a
 picker for any paragraph); articles whose sub-headings each have a picture are
 treated as listicles (`sections`, `listicle` in the article payload) and get one
 slide per section with its title and photo. A single-picture post («Einzelbild»)
-is an option in the UI. The cover puts the title straight on the full photo by
+is an option in the UI.
+Text slides take turns between layouts (picture strip on top, column beside,
+strip below, type on colour; `textLayout` in `text.ts`), each with another part of
+the photo; «Aufbau» in the slide editor fixes one. «Ganz ohne Fotos» (`noPhotos`)
+turns a whole carousel into type on colour, «Ohne Foto» does it for one slide. The cover puts the title straight on the full photo by
 default («Mit Balken» in the slide editor brings the box back); text without a box
 takes the colour with the most contrast to the rastered pixels beneath it, read
 as blended blocks (pink left out)

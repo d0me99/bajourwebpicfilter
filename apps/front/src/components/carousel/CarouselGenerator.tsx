@@ -30,7 +30,7 @@ import {
   renderLook,
   wrapLines
 } from '@/lib/carousel/engine'
-import { altText, answerKey, mergeAnswers, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle } from '@/lib/carousel/text'
+import { altText, answerKey, mergeAnswers, bareQuote, bestTextColor, interviewQuotes, speakerPhotos, splitLead, contextSlides, creditLine, dotGrid, initials, keyFact, creditText, fallbackCaption, findQuotes, normText, paragraphs, pollCaption, pollShares, shortenTo, slideFileName, slidesFromArticle, textLayout, TEXT_LAYOUTS } from '@/lib/carousel/text'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -85,6 +85,22 @@ const GLOBAL_CSS = `
 .bjc .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
 .bjc .clamp4 { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden }
 .bjc .igtrack::-webkit-scrollbar { display: none }
+/* Phones: inline styles carry the desktop layout, these rules (with !important) fold it up. */
+@media (max-width: 700px) {
+  .bjc.bjc-root { padding: 12px 14px 0 !important; gap: 16px !important }
+  .bjc .bjc-h1 { font-size: 26px !important }
+  .bjc .bjc-steps ol { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4px !important }
+  .bjc .bjc-steps button { flex-direction: column; justify-content: center; gap: 3px !important; min-height: 58px !important; padding: 4px 2px !important; text-align: center !important; font-size: 11px !important; line-height: 1.15 !important; border-radius: 8px !important }
+  .bjc .bjc-steps button > span { flex: 0 0 22px !important; width: 22px !important; height: 22px !important; font-size: 12px !important }
+  .bjc .bjc-panel { padding: 14px !important; max-width: none !important }
+  .bjc .bjc-navbar { position: sticky; bottom: 0; z-index: 6; background: #ffffff; margin: 0 -14px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)) !important; flex-wrap: nowrap !important; gap: 8px !important; box-shadow: 0 -2px 10px rgba(0,0,0,0.08) }
+  .bjc .bjc-navbar > * { flex: 1 1 0; min-width: 0; padding: 0 8px !important; font-size: 14px !important }
+  .bjc .bjc-navbar > span { display: none }
+  .bjc .bjc-editor { padding: 12px !important; border-width: 2px !important }
+  .bjc .bjc-eprev { position: sticky; top: 0 !important; z-index: 5; flex: 1 1 100% !important; align-items: center; background: #ffffff; padding: 6px 0 8px; box-shadow: 0 6px 8px -6px rgba(0,0,0,0.15) }
+  .bjc .bjc-eprev canvas { width: auto !important; height: 32vh; max-width: 100% }
+  .bjc .bjc-eprev .bjc-ehint { display: none }
+}
 `
 
 const SECTION_HEAD = "font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #770A6A"
@@ -401,22 +417,26 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   // The slide list. Content slides get a picture automatically: further article photos
   // and details of the cover photo take turns. Each slide can be overridden.
   plan() {
-    const d = this.deck(), self = this, cp = d.coverPhoto, cov = d.photos[cp], regs = this.onRegs(cov), out = []
-    out.push({ kind: 'cover', text: d.cover, field: 'cover', photo: cov ? cp : -1, frage: d.poll ? d.qMode || 'fuellen' : false })
+    // «Ganz ohne Fotos» (d.noPhotos): every slide is type on colour, no photo slides, no picture strips.
+    // «Ohne Foto» on the title (d.coverNone) only takes the photo off the cover.
+    const d = this.deck(), self = this, noPh = !!d.noPhotos, cp = noPh ? -1 : d.coverPhoto, cov = d.photos[cp], out = []
+    const regs = d.coverNone ? [] : this.onRegs(cov)
+    out.push({ kind: 'cover', text: d.cover, field: 'cover', photo: cov && !d.coverNone ? cp : -1, frage: d.poll ? d.qMode || 'fuellen' : false })
     const others = [], details = [], queue = []
-    d.photos.forEach((p, j) => { if (j !== cp && p.use) others.push({ kind: 'foto', photo: j }) })
+    if (!noPh) d.photos.forEach((p, j) => { if (j !== cp && p.use) others.push({ kind: 'foto', photo: j }) })
     const dRegs = regs.length > 1 ? regs.slice(1) : regs
     dRegs.forEach((r) => details.push({ kind: 'detail', photo: cp, region: r }))
     while (others.length || details.length) { if (others.length) queue.push(others.shift()); if (details.length) queue.push(details.shift()) }
     const qa = []
     ;(d.quotes || []).forEach((q, k) => {
-      if (q.on) qa.push({ kind: 'zitat', text: q.text, author: q.author, field: 'q' + k, qi: k, photo: q.photo >= 0 && d.photos[q.photo] ? q.photo : -1, head: q.head || '', ...(d.poll ? { mono: q.mono || '', rating: q.rating || 0, ratings: q.ratings || 0, stance: q.stance >= 0 ? q.stance : -1, answers: d.poll.answers } : {}) })
+      if (q.on) qa.push({ kind: 'zitat', text: q.text, author: q.author, field: 'q' + k, qi: k, photo: !noPh && q.photo >= 0 && d.photos[q.photo] ? q.photo : -1, head: q.head || '', ...(d.poll ? { mono: q.mono || '', rating: q.rating || 0, ratings: q.ratings || 0, stance: q.stance >= 0 ? q.stance : -1, answers: d.poll.answers } : {}) })
     })
     for (let i = 0; i < d.texts.length; i++) {
       const p = d.pick[i]
       let v
-      if (p === 'none') v = { kind: 'text', photo: cp }
-      else if (typeof p === 'number' && d.photos[p]) v = { kind: 'foto', photo: p }
+      if (p === 'ohne') v = { kind: 'text', photo: -1 }
+      else if (p === 'none') v = { kind: 'text', photo: cp }
+      else if (!noPh && typeof p === 'number' && d.photos[p]) v = { kind: 'foto', photo: p }
       else v = queue[i] || { kind: 'text', photo: cp }
       out.push({ text: d.texts[i], head: (d.heads || [])[i] || '', field: i, region: null, ...v, ...(d.poll && i === 0 && d.fact ? { fact: d.fact } : {}) })
       if (qa[i] && !d.poll) out.push(qa[i])
@@ -430,6 +450,8 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     // Einzelbild: only the title slide, as a single picture post.
     if (this.state.single) out.length = 1
     const A = this.fmt().w / this.fmt().h, cfg = d.cfg || {}
+    let tn = 0
+    out.forEach((s) => { if (s.kind === 'text') s.ti = tn++ })
     return out.map((s) => {
       s.photoObj = d.photos[s.photo] || null
       s.tstyle = (d.tstyle || {})[String(s.field)] || null
@@ -564,7 +586,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   drawSlide(el, slide, idx, total) {
     const st = this.state, art = this.art(), photo = slide.photoObj, img = photo ? this.ready(this.imgs[photo.img]) : null
     const f = this.fmt(), W = f.w, H = f.h
-    const key = JSON.stringify([slide.tstyle, st.logoOn, st.logoPos, st.logoColor, st.logoWhere, st.sel, slide.kind, slide.text, slide.head, slide.author, slide.stance, slide.fact, slide.answers, slide.frage, slide.region, slide.spec, slide.photo, photo, !!img, idx, total, f.id, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, st.colorMode, st.ocol, st.oalpha, st.winColor, art.pre, this.fontKey])
+    const key = JSON.stringify([slide.tstyle, st.logoOn, st.logoPos, st.logoColor, st.logoWhere, st.sel, slide.kind, slide.ti, slide.text, slide.head, slide.author, slide.stance, slide.fact, slide.answers, slide.frage, slide.region, slide.spec, slide.photo, photo, !!img, idx, total, f.id, st.cell, st.bright, st.ink1, st.ink2, st.paper, st.seed, st.colorMode, st.ocol, st.oalpha, st.winColor, art.pre, this.fontKey])
     if (el.dataset.key === key) return
     el.dataset.key = key
     el.width = W; el.height = H
@@ -800,16 +822,46 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       const fit5 = fitText(ctx, slide.text, '900', W - pad * 2, H - yT - pad - bb - headH5, 56, 32, 1.15)
       drawLines(ctx, fit5, pad, yT + headH5 + fit5.size, 1.15)
     } else if (slide.kind === 'text') {
-      const stripH = Math.round(H * 0.36)
-      ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
-      const rect3 = fr ? this.cropRect(fr, 0.5, 0.45, 1, W / stripH) : null
-      paint(rect3, W, stripH, 'duotone', [], 'ort', false, 'strip')
+      // Text slides take turns between layouts so a carousel does not repeat itself; the slide
+      // editor can fix one («Aufbau»). Each slide shows another part of the photo: its marked
+      // regions in turn, else spread positions.
+      const ti = slide.ti || 0, lay = img ? ts.layout || textLayout(ti) : 'farbe'
+      const spots = regs.map((r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })).concat([{ x: 0.5, y: 0.45 }, { x: 0.25, y: 0.3 }, { x: 0.75, y: 0.65 }])
+      const spot = spots[ti % spots.length], fx = spot.x, fy = spot.y
       const head3 = String(slide.head || '').trim(), headH3 = head3 ? 50 : 0
-      if (head3) { ctx.fillStyle = I2; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(head3.toUpperCase(), pad, stripH + pad * 1.2 + 26) }
-      ctx.fillStyle = PA
-      const fit3 = fitText(ctx, slide.text, '900', W - pad * 2, H - stripH - pad * 3 - bb - headH3, 64, 36, 1.15)
-      drawLines(ctx, fit3, pad, stripH + pad * 1.2 + headH3 + fit3.size, 1.15)
-      if (img) this.credit(ctx, photo, W, stripH - 12, pad)
+      const block = (x, y, w, h, fg, hc, maxSize) => {
+        if (head3) { ctx.fillStyle = hc; ctx.font = '700 30px Roboto, sans-serif'; ctx.fillText(head3.toUpperCase(), x, y + 26) }
+        ctx.fillStyle = fg
+        const ft = fitText(ctx, slide.text, '900', w, h - headH3, maxSize, 36, 1.15)
+        drawLines(ctx, ft, x, y + headH3 + ft.size, 1.15)
+      }
+      if (lay === 'unten') {
+        // Text on paper at the top, picture strip at the bottom.
+        const stripH = Math.round(H * 0.4), y0 = pad + lt
+        ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
+        block(pad, y0, W - pad * 2, H - stripH - y0 - pad, I1, I2, 64)
+        paint(this.cropRect(fr, fx, fy, 1, W / stripH), W, stripH, 'duotone', [], 'ort', false, 'strip-u' + ti, 0, H - stripH)
+        this.credit(ctx, photo, W, H - 12 - bb, pad)
+      } else if (lay === 'seite') {
+        // Tall picture on the left, text beside it.
+        const sw = Math.round(W * 0.4), x0 = sw + pad * 0.75
+        ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
+        paint(this.cropRect(fr, fx, fy, 1, sw / H), sw, H, 'duotone', [], 'ort', false, 'strip-s' + ti)
+        block(x0, pad + lt, W - x0 - pad, H - pad * 2 - lt - bb, PA, I2, 64)
+        this.credit(ctx, photo, sw + pad, H - 12 - bb, pad)
+      } else if (lay === 'farbe') {
+        // Type only, on a colour that changes from slide to slide.
+        const sets = [[I1, PA, I2], [PA, I1, I2], [I2, PA, I1]], [bg, fg, hc] = sets[ti % 3]
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H)
+        block(pad, pad + lt + 40, W - pad * 2, H - pad * 2 - lt - bb - 40, fg, hc, 88)
+      } else {
+        // Picture strip at the top, text below.
+        const stripH = Math.round(H * 0.36)
+        ctx.fillStyle = I1; ctx.fillRect(0, 0, W, H)
+        paint(this.cropRect(fr, fx, fy, 1, W / stripH), W, stripH, 'duotone', [], 'ort', false, 'strip' + ti)
+        block(pad, stripH + pad * 1.2, W - pad * 2, H - stripH - pad * 3 - bb, PA, I2, 64)
+        this.credit(ctx, photo, W, stripH - 12, pad)
+      }
     } else if (slide.kind === 'end' && slide.answers) {
       ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
       const gs = Math.round(Math.min(W * 0.42, H * 0.36)), gy = pad + lt + 20
@@ -824,13 +876,15 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       ctx.fillStyle = I1; ctx.font = '700 36px Roboto, sans-serif'; ctx.fillText('Link in Bio', pad, H - pad - bb)
     } else {
       ctx.fillStyle = PA; ctx.fillRect(0, 0, W, H)
-      const sq = Math.round(Math.min(W - pad * 2, H * 0.5))
-      const rect4 = fr ? this.cropRect(fr, regs[0] ? regs[0].x + regs[0].w / 2 : 0.5, 0.5, 1, 1) : null
-      paint(rect4, sq, sq, 'duotone', [], 'ort', false, 'end', pad, pad + 70)
-      if (img) this.credit(ctx, photo, W - (W - pad - sq) + pad, pad + 70 + sq - 10, pad + 10)
+      // Without a photo the closing line takes the space of the picture square.
+      const sq = img ? Math.round(Math.min(W - pad * 2, H * 0.5)) : 0, top4 = img ? pad + 70 + sq + pad : pad + lt + 70
+      if (img) {
+        paint(this.cropRect(fr, regs[0] ? regs[0].x + regs[0].w / 2 : 0.5, 0.5, 1, 1), sq, sq, 'duotone', [], 'ort', false, 'end', pad, pad + 70)
+        this.credit(ctx, photo, W - (W - pad - sq) + pad, pad + 70 + sq - 10, pad + 10)
+      }
       ctx.fillStyle = '#FF0D63'
-      const fit4 = fitText(ctx, slide.text, '900', W - pad * 2, H - (pad + 70 + sq) - pad * 2.6 - bb, 76, 40, 1.08)
-      drawLines(ctx, fit4, pad, pad + 70 + sq + pad + fit4.size, 1.08)
+      const fit4 = fitText(ctx, slide.text, '900', W - pad * 2, H - top4 - pad * 1.6 - bb, img ? 76 : 110, 40, 1.08)
+      drawLines(ctx, fit4, pad, top4 + fit4.size, 1.08)
       ctx.fillStyle = I1; ctx.font = '700 36px Roboto, sans-serif'; ctx.fillText('Link in Bio', pad, H - pad - bb)
     }
     if (showLogo) {
@@ -1081,12 +1135,12 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const d = this.deck()
     const step = d ? st.step : 1
     return (
-      <div className="bjc" style={css('max-width: 1440px; margin: 0 auto; padding: 28px 32px 64px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px')}>
+      <div className="bjc bjc-root" style={css('max-width: 1440px; margin: 0 auto; padding: 28px 32px 64px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px')}>
         <style>{GLOBAL_CSS}</style>
         <header style={css('display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; justify-content: space-between')}>
           <div style={css('display: flex; flex-direction: column; gap: 4px; min-width: 0')}>
             <div style={css('font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #770A6A')}>Bajour · Social Media</div>
-            <h1 style={css('margin: 0; font-size: 34px; line-height: 1.1; font-weight: 900')}>Carousel-Generator</h1>
+            <h1 className="bjc-h1" style={css('margin: 0; font-size: 34px; line-height: 1.1; font-weight: 900')}>Carousel-Generator</h1>
           </div>
           {d ? <div className="clamp2" style={css('max-width: 620px; font-size: 15px; font-weight: 700; color: #3d3d3d')}>{this.art().pre ? this.art().pre + ' · ' : ''}{d.cover}</div> : null}
         </header>
@@ -1099,7 +1153,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
 
   renderStepBar(step, hasDeck): ReactNode {
     return (
-      <nav aria-label="Schritte">
+      <nav aria-label="Schritte" className="bjc-steps">
         <ol style={css('list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px')}>
           {STEPS.map(([n, name]) => {
             const on = step === n, done = hasDeck && n < step, off = !hasDeck && n > 1
@@ -1121,7 +1175,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const prev = STEPS[step - 2], next = STEPS[step]
     const go = (n) => { this.setState({ step: n }); if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' }) }
     return (
-      <div style={css('display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid #e6d8d2; padding-top: 18px')}>
+      <div className="bjc-navbar" style={css('display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid #e6d8d2; padding-top: 18px')}>
         {prev ? <button type="button" className="btn" onClick={() => go(prev[0])} style={css(BTN_OUTLINE + '; padding: 0 16px; font-size: 14px')}>← Zurück: {prev[1]}</button> : <span />}
         {next ? <button type="button" className="btn" onClick={() => go(next[0])} style={css(BTN_MAIN + '; padding: 0 20px')}>Weiter: {next[1]} →</button> : null}
       </div>
@@ -1132,7 +1186,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
   columns(left, right): ReactNode {
     return (
       <section style={css('display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start')}>
-        <div style={css('flex: 1 1 320px; max-width: 400px; min-width: 0; display: flex; flex-direction: column; gap: 16px; background: #FDDDD2; border-radius: 12px; padding: 20px; box-sizing: border-box')}>{left}</div>
+        <div className="bjc-panel" style={css('flex: 1 1 320px; max-width: 400px; min-width: 0; display: flex; flex-direction: column; gap: 16px; background: #FDDDD2; border-radius: 12px; padding: 20px; box-sizing: border-box')}>{left}</div>
         <div style={css('flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px')}>{right}</div>
       </section>
     )
@@ -1142,7 +1196,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
     const st = this.state, d = this.deck()
     return (
       <section style={css('display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start')}>
-        <div style={css('flex: 1 1 360px; max-width: 560px; min-width: 0; background: #FDDDD2; border-radius: 12px; padding: 24px; box-sizing: border-box')}>{this.renderArticles()}</div>
+        <div className="bjc-panel" style={css('flex: 1 1 360px; max-width: 560px; min-width: 0; background: #FDDDD2; border-radius: 12px; padding: 24px; box-sizing: border-box')}>{this.renderArticles()}</div>
         <div style={css('flex: 999 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 16px')}>
           {d ? (
             <div style={css('display: flex; flex-direction: column; gap: 10px; border: 2px solid #770A6A; border-radius: 12px; padding: 18px')}>
@@ -1386,6 +1440,13 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
 
         {part === 'fotos' ? (
         <div style={css('display: flex; flex-direction: column; gap: 8px')}>
+          <div role="radiogroup" aria-label="Fotos im Post" style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}>
+            {[[false, 'Mit Fotos'], [true, 'Ganz ohne Fotos']].map(([none, name]) => {
+              const on = !!(this.deck() && this.deck().noPhotos) === none
+              return <button key={name} type="button" role="radio" aria-checked={on} className="btn" onClick={() => this.setDeck({ noPhotos: none, coverNone: false }, { editKey: null })} style={css(`min-height: 40px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 14px 'Roboto', sans-serif; cursor: pointer`)}>{name}</button>
+            })}
+          </div>
+          {this.deck() && this.deck().noPhotos ? <div style={css(HINT)}>Alle Slides zeigen nur Schrift auf Farbe, ohne Bildslides und ohne Bildstreifen. Die Fotos bleiben hier gespeichert, falls du zurückwechselst. Einzelne Slides kannst du in «Gestaltung» trotzdem mit einem Foto versehen.</div> : null}
           <div style={css(HINT)}>{v.photoCount} Das Titelbild bekommt die Lupe, die übrigen Fotos werden eigene Bildslides.</div>
           <div style={css('display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow: auto; padding-right: 4px')}>
             {v.photos.map((ph) => (
@@ -1576,7 +1637,7 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       </div>
     )
     return (
-      <section ref={(el) => { this.editorEl = el }} onKeyDown={(e) => { if (e.key === 'Escape') this.setState({ editKey: null }) }} aria-label="Slide bearbeiten" style={css('display: flex; flex-direction: column; gap: 16px; border: 3px solid #FF0D63; border-radius: 12px; padding: 20px; scroll-margin-top: 16px')}>
+      <section ref={(el) => { this.editorEl = el }} onKeyDown={(e) => { if (e.key === 'Escape') this.setState({ editKey: null }) }} aria-label="Slide bearbeiten" className="bjc-editor" style={css('display: flex; flex-direction: column; gap: 16px; border: 3px solid #FF0D63; border-radius: 12px; padding: 20px; scroll-margin-top: 16px')}>
         <div style={css('display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap')}>
           <h2 style={css('margin: 0; font-size: 22px; font-weight: 900')}>{v.editTitle} bearbeiten</h2>
           <div style={css('display: flex; gap: 8px')}>
@@ -1584,6 +1645,13 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
             <button type="button" className="btn" onClick={() => this.setState({ editKey: null })} style={css("min-height: 36px; padding: 0 12px; border-radius: 6px; font: 700 13px 'Roboto', sans-serif; cursor: pointer; border: 2px solid #770A6A; background: #770A6A; color: #ffffff")}>Fertig</button>
           </div>
         </div>
+        <div style={css('display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start')}>
+        <div className="bjc-eprev" style={css('flex: 0 1 340px; min-width: 240px; position: sticky; top: 12px; display: flex; flex-direction: column; gap: 6px')}>
+          <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Vorschau</div>
+          <canvas ref={v.editPrevRef} role="img" aria-label="Vorschau der Slide, hier lässt sich ebenfalls ein Ausschnitt aufziehen" style={css(`display: block; cursor: crosshair; touch-action: none; width: 100%; aspect-ratio: ${v.editRatio}; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.15)`)} />
+          <div className="bjc-ehint" style={css('font-size: 12px; color: #3d3d3d')}>Zeigt jede Änderung sofort.{v.editImg ? ' Auch hier kannst du einen Ausschnitt aufziehen.' : ''}</div>
+        </div>
+        <div style={css('flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px')}>
         <div style={css('display: flex; flex-direction: column; gap: 6px')}>
           <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Foto für diese Slide</div>
           <div style={css('display: flex; flex-wrap: wrap; gap: 8px')}>
@@ -1593,17 +1661,26 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
                 <span style={css("font: 500 12px 'Roboto', sans-serif; padding: 2px 0; color: #1a1a1a")}>{ep.name}</span>
               </button>
             ))}
-            {v.textOnlyShow ? <button type="button" className="btn" onClick={v.setTextOnly} aria-pressed={v.textOnlyPressed} style={css(`width: 102px; min-height: 88px; border-radius: 6px; border: 3px solid ${v.textOnlyBorder}; background: #770A6A; color: #FDDDD2; font: 700 13px 'Roboto', sans-serif; cursor: pointer`)}>Nur Text</button> : null}
+            {v.textOnlyShow ? <button type="button" className="btn" onClick={v.setTextOnly} aria-pressed={v.textOnlyPressed} style={css(`width: 102px; min-height: 88px; border-radius: 6px; border: 3px solid ${v.textOnlyBorder}; background: #770A6A; color: #FDDDD2; font: 700 13px 'Roboto', sans-serif; cursor: pointer`)}>Text mit Bildstreifen</button> : null}
+            {v.noPhotoShow ? <button type="button" className="btn" onClick={v.setNoPhoto} aria-pressed={v.noPhotoPressed} style={css(`width: 102px; min-height: 88px; border-radius: 6px; border: 3px solid ${v.noPhotoPressed ? '#FF0D63' : '#c9b2aa'}; background: #FDDDD2; color: #770A6A; font: 700 13px 'Roboto', sans-serif; cursor: pointer`)}>Ohne Foto</button> : null}
           </div>
         </div>
         {v.editTextNote ? <div style={css('font-size: 14px; line-height: 1.5; color: #3d3d3d')}>{v.editTextNote}</div> : null}
+        {v.layoutShow ? (
+          <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+            <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Aufbau</div>
+            <div style={css('display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px')}>
+              {v.layouts.map((l) => <button key={l.name} type="button" className="btn" onClick={l.pick} aria-pressed={l.on} style={smallBtn(l.on)}>{l.name}</button>)}
+            </div>
+          </div>
+        ) : null}
         {v.editImg ? (
           <div style={css('display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start')}>
-            <div style={css('flex: 3 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 6px')}>
+            <div style={css('flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; gap: 6px')}>
               <canvas ref={v.editSrcRef} role="img" aria-label="Ganzes Foto mit Slide-Ausschnitt und markierten Bereichen" style={css('display: block; width: 100%; height: auto; border-radius: 6px; cursor: crosshair; touch-action: none; background: #f2ebe8')} />
               <div style={css('font-size: 13px; line-height: 1.4; color: #3d3d3d')}>Rechteck aufziehen: neuer Ausschnitt, der gerastert wird. Liegt er ausserhalb des gestrichelten Rahmens, rückt der Bildausschnitt der Slide mit. Kurz klicken: Die Slide zeigt diese Stelle.</div>
             </div>
-            <div style={css('flex: 2 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 14px')}>
+            <div style={css('flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; gap: 14px')}>
               {v.qModeShow ? (
                 <div style={css('display: flex; flex-direction: column; gap: 6px')}>
                   <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Fragezeichen</div>
@@ -1671,14 +1748,11 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
                 <label htmlFor="sc-posy" style={css('font-size: 14px; font-weight: 500')}>Vertikal</label>
                 <input id="sc-posy" type="range" min="0" max="100" step="1" value={v.posY} onChange={v.onPosY} />
               </div>
-              <div style={css('display: flex; flex-direction: column; gap: 6px')}>
-                <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Vorschau</div>
-                <div style={css('font-size: 12px; color: #3d3d3d')}>Auch hier kannst du einen Ausschnitt aufziehen.</div>
-                <canvas ref={v.editPrevRef} role="img" aria-label="Vorschau der Slide, hier lässt sich ebenfalls ein Ausschnitt aufziehen" style={css(`display: block; cursor: crosshair; touch-action: none; width: 100%; max-width: 320px; aspect-ratio: ${v.editRatio}; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.15)`)} />
-              </div>
             </div>
           </div>
         ) : null}
+        </div>
+        </div>
       </section>
     )
   }
@@ -1831,25 +1905,37 @@ export class CarouselGenerator extends Component<Record<string, never>, any> {
       editTitle: es ? 'Slide ' + (es.i + 1) + ' · ' + kinds[es.s.kind] : '',
       editRatio: f.w + ' / ' + f.h,
       editImg: !!spec,
-      editTextNote: !es || spec ? '' : !d.photos.length ? 'Dieser Artikel hat noch keine Fotos. Lade in Schritt 2 unter «Fotos & Motive» Fotos hoch.' : es.s.kind === 'zitat' ? 'Dieses Zitat steht ohne Foto auf Farbe. Wähle oben ein Porträt oder Foto, dann erscheint es gerastert über dem Zitat.' : 'Diese Slide zeigt nur Text mit einem Bildstreifen. Wähle oben ein Foto, dann kannst du Ausschnitt und Raster einstellen.',
+      editTextNote: !es || spec ? '' : !d.photos.length ? 'Dieser Artikel hat noch keine Fotos. Lade in Schritt 2 unter «Fotos & Motive» Fotos hoch.' : es.s.kind === 'zitat' ? 'Dieses Zitat steht ohne Foto auf Farbe. Wähle oben ein Porträt oder Foto, dann erscheint es gerastert über dem Zitat.' : es.s.photoObj ? 'Textslide mit einem Ausschnitt des Titelfotos. Unter «Aufbau» legst du fest, wo das Bild steht; wählst du oben ein Foto, wird daraus eine Bildslide.' : 'Textslide ohne Foto, Text auf Farbe.',
       editPhotos: (es ? d.photos : []).map((p, j) => {
         const on = es.s.photo === j && es.s.kind !== 'text' && !(es.s.kind === 'zitat' && es.s.photo < 0)
         return {
           img: p.img, name: 'Foto ' + (j + 1), border: on ? '#FF0D63' : '#c9b2aa', pressed: on,
           pick: () => {
-            if (es.s.kind === 'cover') { self.setDeck({ coverPhoto: j }); return }
-            if (es.s.kind === 'zitat') { self.setQuote(es.s.qi, { photo: j }); return }
-            const pick = { ...d.pick }; pick[es.s.field] = j; self.setDeck({ pick })
+            if (es.s.kind === 'cover') { self.setDeck({ coverPhoto: j, coverNone: false, noPhotos: false }); return }
+            // Choosing a photo for one slide ends «Ganz ohne Fotos».
+            if (es.s.kind === 'zitat') { self.setDeck({ noPhotos: false, quotes: d.quotes.map((q, k) => (k === es.s.qi ? { ...q, photo: j } : q)) }); return }
+            const pick = { ...d.pick }; pick[es.s.field] = j; self.setDeck({ pick, noPhotos: false })
           }
         }
       }),
-      textOnlyShow: !!es && es.s.kind !== 'cover',
-      textOnlyBorder: es && (es.s.kind === 'text' || (es.s.kind === 'zitat' && es.s.photo < 0)) ? '#FF0D63' : '#c9b2aa',
-      textOnlyPressed: !!(es && (es.s.kind === 'text' || (es.s.kind === 'zitat' && es.s.photo < 0))),
-      setTextOnly: () => {
+      // Text slides can keep a strip of the title photo; «Ohne Foto» takes every picture off the slide.
+      textOnlyShow: !!es && typeof es.s.field === 'number' && d.photos[d.coverPhoto] && !d.noPhotos,
+      textOnlyBorder: es && es.s.kind === 'text' && es.s.photo >= 0 ? '#FF0D63' : '#c9b2aa',
+      textOnlyPressed: !!(es && es.s.kind === 'text' && es.s.photo >= 0),
+      setTextOnly: () => { const pick = { ...d.pick }; pick[es.s.field] = 'none'; self.setDeck({ pick }) },
+      noPhotoShow: !!es,
+      noPhotoPressed: !!(es && es.s.photo < 0),
+      setNoPhoto: () => {
+        if (es.s.kind === 'cover') { self.setDeck({ coverNone: true }); return }
         if (es.s.kind === 'zitat') { self.setQuote(es.s.qi, { photo: -1 }); return }
-        const pick = { ...d.pick }; pick[es.s.field] = 'none'; self.setDeck({ pick })
+        if (es.s.kind === 'end') return
+        const pick = { ...d.pick }; pick[es.s.field] = 'ohne'; self.setDeck({ pick })
       },
+      layoutShow: !!(es && es.s.kind === 'text' && !es.s.fact && es.s.photoObj),
+      layouts: [['', 'Automatisch'], ['oben', 'Bild oben'], ['seite', 'Bild seitlich'], ['unten', 'Bild unten'], ['farbe', 'Nur Farbe']].map((l) => {
+        const cur = (es && es.s.tstyle && es.s.tstyle.layout) || ''
+        return { name: l[1], on: cur === l[0], pick: () => self.setTStyle({ layout: l[0] || undefined }) }
+      }),
       textStyleShow: !!(spec && es.s.kind !== 'zitat'),
       textModes: [['balken', 'Mit Balken'], ['frei', 'Direkt aufs Bild']].map((m) => {
         const cur = es && es.s.tstyle && es.s.tstyle.mode === 'frei' ? 'frei' : 'balken'

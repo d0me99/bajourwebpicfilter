@@ -68,6 +68,12 @@ slides; clicking a slide opens `renderEditor` for that slide), 4 Vorschau & Expo
 texts). Every step that shows slides renders their canvases through the same
 `s.ref`, so drawing and PNG export work wherever the user is. Add new settings to the
 step they belong to — not as another block under the slides.
+The slide editor keeps its live preview (`editPrevRef`) in a sticky column beside the
+controls, so every slider shows its effect at once.
+Phones: the inline styles are the desktop layout; `GLOBAL_CSS` folds it up below
+700 px through `bjc-*` class names and `!important` (compact step bar, sticky
+Zurück/Weiter bar, sticky small preview in the editor). Give a new layout block a
+class there if it needs a phone variant.
 «Antworten aktualisieren» (`refreshAnswers`) refetches a «Frage des Tages» and
 merges with `mergeAnswers` in `text.ts`: the editor's choices stay, new answers are
 appended switched off.

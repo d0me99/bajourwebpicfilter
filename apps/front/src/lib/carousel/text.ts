@@ -498,3 +498,13 @@ export function mergeAnswers<T extends MergeableAnswer>(current: T[], fresh: T[]
   const added = fresh.filter((f) => !known.has(f.src))
   return { list: list.concat(added), added: added.length }
 }
+
+/** Layouts of a text slide with a picture: strip on top, strip below, column beside, type only. */
+export const TEXT_LAYOUTS = ['oben', 'seite', 'unten', 'farbe'] as const
+export type TextLayout = (typeof TEXT_LAYOUTS)[number]
+
+/** The layout the n-th text slide of a carousel gets when the editor did not choose one: they take turns. */
+export function textLayout(n: number): TextLayout {
+  const i = Math.max(0, Math.floor(n)) % TEXT_LAYOUTS.length
+  return TEXT_LAYOUTS[i] ?? 'oben'
+}

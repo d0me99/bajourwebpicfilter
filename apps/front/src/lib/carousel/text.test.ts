@@ -1,4 +1,4 @@
-import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead } from './text'
+import { altText, answerKey, mergeAnswers, bareQuote, interviewQuotes, speakerPhotos, bestTextColor, contextSlides, contrastRatio, dotGrid, initials, keyFact, pollCaption, pollShares, creditLine, creditText, fallbackCaption, findQuotes, luminance, shortenTo, slideFileName, slidesFromArticle, splitLead, textLayout } from './text'
 
 describe('splitLead', () => {
   it('groups sentences up to about 140 characters', () => {
@@ -241,5 +241,14 @@ describe('mergeAnswers', () => {
   it('keys answers by author and the start of the original text', () => {
     expect(answerKey('Gast 1', '«Ja,  klar!»')).toBe(answerKey('gast 1', '«Ja, klar!»'))
     expect(answerKey('Gast 1', 'Ja')).not.toBe(answerKey('Gast 2', 'Ja'))
+  })
+})
+
+describe('textLayout', () => {
+  it('lets consecutive text slides take turns and starts over', () => {
+    expect([0, 1, 2, 3, 4].map(textLayout)).toEqual(['oben', 'seite', 'unten', 'farbe', 'oben'])
+  })
+  it('treats odd input as the first slide', () => {
+    expect(textLayout(-3)).toBe('oben')
   })
 })

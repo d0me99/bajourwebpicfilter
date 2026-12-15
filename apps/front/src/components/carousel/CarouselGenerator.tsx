@@ -81,6 +81,7 @@ import {
   ltFrames
 } from '@/lib/carousel/lowerthird'
 import { zipStore } from '@/lib/carousel/zip'
+import { movPng } from '@/lib/carousel/mov'
 import { SCALE_WIDTH, edgeDensity, luminance, shotCellFactor } from '@/lib/carousel/scale'
 import { CUT_STYLES, edgeAlpha, haloDot } from '@/lib/carousel/cutout'
 import { CUT_CASES, LOOK_CASES } from '@/lib/carousel/cutcases'
@@ -2770,7 +2771,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     )
   }
 
-  async saveLtSequence() {
+  /** The animation as a transparent video (.mov, PNG frames) or as a PNG sequence in a ZIP. */
+  async saveLtSequence(as = 'mov') {
     if (this.state.ltBusy) return
     const dur = this.state.ltDur,
       n = ltFrames(dur),
@@ -2785,17 +2787,36 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         files.push({ name: ltFrameName(base, i), data: await this.ltFrame(cv, i / LT_FPS) })
         if (i % 10 === 9) this.setState({ ltStatus: 'Bilder werden berechnet … ' + (i + 1) + ' / ' + n })
       }
-      const blob = new Blob([zipStore(files)], { type: 'application/zip' })
+      const name = ltFrameName(base, 0).replace(/_00000\.png$/, '') + '-' + this.state.ltStyle
+      const blob =
+        as === 'mov'
+          ? new Blob(
+              [
+                movPng(
+                  files.map((f) => f.data),
+                  { width: LT_W, height: LT_H, fps: LT_FPS }
+                )
+              ],
+              {
+                type: 'video/quicktime'
+              }
+            )
+          : new Blob([zipStore(files)], { type: 'application/zip' })
       const u = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = u
-      link.download =
-        ltFrameName(base, 0).replace(/_00000\.png$/, '') + '-' + this.state.ltStyle + '-' + LT_FPS + 'fps.zip'
+      link.download = as === 'mov' ? name + '.mov' : name + '-' + LT_FPS + 'fps.zip'
       document.body.appendChild(link)
       link.click()
       link.remove()
       setTimeout(() => URL.revokeObjectURL(u), 4000)
-      this.setState({ ltBusy: false, ltStatus: n + ' Bilder als ZIP geladen.' })
+      this.setState({
+        ltBusy: false,
+        ltStatus:
+          as === 'mov'
+            ? 'Video geladen (' + dur + (dur === 1 ? ' Sekunde' : ' Sekunden') + ', transparent).'
+            : n + ' Bilder als ZIP geladen.'
+      })
     } catch (err) {
       this.setState({ ltBusy: false, ltStatus: 'Export fehlgeschlagen. Bitte nochmals versuchen.' })
     }
@@ -2913,7 +2934,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       .toLowerCase()
   }
 
-  async saveTrSequence() {
+  /** The transition as a video (.mov, PNG frames, transparent where it is) or as a PNG sequence in a ZIP. */
+  async saveTrSequence(as = 'mov') {
     if (this.state.trBusy) return
     const [W, H] = this.trSize(),
       n = ltFrames(this.state.trDur),
@@ -2938,15 +2960,38 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         files.push({ name: ltFrameName(base, i), data })
         if (i % 5 === 4) this.setState({ trStatus: 'Bilder werden berechnet … ' + (i + 1) + ' / ' + n })
       }
-      const u = URL.createObjectURL(new Blob([zipStore(files)], { type: 'application/zip' }))
+      const blob =
+        as === 'mov'
+          ? new Blob(
+              [
+                movPng(
+                  files.map((f) => f.data),
+                  { width: W, height: H, fps: LT_FPS }
+                )
+              ],
+              {
+                type: 'video/quicktime'
+              }
+            )
+          : new Blob([zipStore(files)], { type: 'application/zip' })
+      const u = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = u
-      link.download = base + '-' + LT_FPS + 'fps.zip'
+      link.download = as === 'mov' ? base + '.mov' : base + '-' + LT_FPS + 'fps.zip'
       document.body.appendChild(link)
       link.click()
       link.remove()
       setTimeout(() => URL.revokeObjectURL(u), 4000)
-      this.setState({ trBusy: false, trStatus: n + ' Bilder als ZIP geladen.' })
+      this.setState({
+        trBusy: false,
+        trStatus:
+          as === 'mov'
+            ? 'Video geladen (' +
+              this.state.trDur +
+              (this.state.trDur === 1 ? ' Sekunde' : ' Sekunden') +
+              ').'
+            : n + ' Bilder als ZIP geladen.'
+      })
     } catch (err) {
       this.setState({ trBusy: false, trStatus: 'Export fehlgeschlagen. Bitte nochmals versuchen.' })
     }
@@ -5626,7 +5671,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     return this.columns(left, right)
   }
 
-  /** Animated lower third for reels and TikToks: name above, function below, PNG sequence for Premiere. */
+  /** Animated lower third for reels and TikToks: name above, function below, a transparent video for Premiere. */
   renderLowerThirdTool(): ReactNode {
     const st = this.state
     const field =
@@ -5744,10 +5789,19 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             type="button"
             className="btn"
             disabled={st.ltBusy}
-            onClick={() => this.saveLtSequence()}
+            onClick={() => this.saveLtSequence('mov')}
             style={css(BTN_MAIN + '; padding: 0 18px')}
           >
-            {st.ltBusy ? 'Wird berechnet …' : 'PNG-Sequenz für Premiere (ZIP)'}
+            {st.ltBusy ? 'Wird berechnet …' : 'Video laden (.mov, transparent)'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={st.ltBusy}
+            onClick={() => this.saveLtSequence('zip')}
+            style={css(BTN_OUTLINE + '; padding: 0 14px')}
+          >
+            Einzelbilder (PNG-Sequenz, ZIP)
           </button>
           <button
             type="button"
@@ -5761,9 +5815,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             {st.ltStatus}
           </div>
           <div style={css(HINT)}>
-            So geht es in Premiere: ZIP entpacken · Datei › Importieren · das erste Bild wählen ·
-            «Bildsequenz» ankreuzen. Der Clip hat {LT_FPS} Bilder pro Sekunde, 1080 × 1920 px mit
-            transparentem Hintergrund – einfach auf eine Spur über das Video legen.
+            Das Video (1080 × 1920 px, {LT_FPS} Bilder pro Sekunde, Codec PNG mit Transparenz) in Premiere
+            oder After Effects importieren und auf eine Spur über das Video legen. QuickTime Player auf dem
+            Mac spielt diesen Codec nicht ab, Premiere schon. Falls ein Programm das Video nicht liest:
+            Einzelbilder laden, ZIP entpacken, das erste Bild importieren und «Bildsequenz» ankreuzen.
           </div>
         </div>
       </>
@@ -5850,7 +5905,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     return this.columns(left, right)
   }
 
-  /** Raster transitions, a matte for Track Matte Key, and glitches, as PNG sequences for Premiere. */
+  /** Raster transitions, a matte for Track Matte Key, and glitches, as videos for Premiere. */
   renderTransitionTool(): ReactNode {
     const st = this.state,
       kind = TR_KINDS.find((k) => k.id === st.trKind) || TR_KINDS[0]
@@ -5942,18 +5997,28 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             type="button"
             className="btn"
             disabled={st.trBusy}
-            onClick={() => this.saveTrSequence()}
+            onClick={() => this.saveTrSequence('mov')}
             style={css(BTN_MAIN + '; padding: 0 18px')}
           >
-            {st.trBusy ? 'Wird berechnet …' : 'PNG-Sequenz für Premiere (ZIP)'}
+            {st.trBusy ? 'Wird berechnet …' : 'Video laden (.mov)'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={st.trBusy}
+            onClick={() => this.saveTrSequence('zip')}
+            style={css(BTN_OUTLINE + '; padding: 0 14px')}
+          >
+            Einzelbilder (PNG-Sequenz, ZIP)
           </button>
           <div role="status" style={css(STATUS)}>
             {st.trStatus}
           </div>
           <div style={css(HINT)}>
-            {kind.hint} Import: ZIP entpacken · Datei › Importieren · erstes Bild · «Bildsequenz» ankreuzen (
-            {LT_FPS} Bilder pro Sekunde
-            {st.trKind === 'maske' ? ', schwarz-weiss' : ', transparenter Hintergrund'}).
+            {kind.hint} Video mit {LT_FPS} Bildern pro Sekunde, Codec PNG
+            {st.trKind === 'maske' ? ', schwarz-weiss' : ', transparenter Hintergrund'}: liest Premiere und
+            After Effects, nicht QuickTime Player. Einzelbilder: ZIP entpacken, erstes Bild importieren,
+            «Bildsequenz» ankreuzen.
           </div>
         </div>
       </>
@@ -5966,7 +6031,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           role="img"
           aria-label={'Vorschau: ' + kind.name}
           style={css(
-            `display: block; width: min(100%, ${wide ? 560 : 400}px); aspect-ratio: ${wide ? '16 / 9' : '9 / 16'}; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
+            `display: block; width: ${wide ? previewWidth(560, 16, 9) : previewWidth(400, 9, 16)}; aspect-ratio: ${wide ? '16 / 9' : '9 / 16'}; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
           )}
         />
         <div

@@ -143,14 +143,16 @@ box, kept inside the 3:4 crop of the profile grid (`reelZones` in `text.ts`); th
 name above, function below, built from one grid of cells; five variants (`LT_STYLES`,
 per-cell size in `cellSize`: dots growing, scattered, a diagonal wave with a pulsing tail,
 a long dot gradient, square pixels); text shows only where cells are full; exported as a transparent
-PNG sequence (1080 × 1920, 25 fps) in a ZIP built in the browser (`lib/carousel/zip.ts`,
-store only) for Premiere («Bildsequenz»). Not a .mogrt: that format is an After
-Effects/Premiere project and cannot be written in the browser.
+video (1080 × 1920, 25 fps): a QuickTime .mov with the PNG frames stored as they are (`lib/carousel/mov.ts`,
+codec «png », depth 32), which Premiere and After Effects import natively with alpha; macOS' AVFoundation
+(QuickTime Player, Final Cut) no longer decodes that codec, so a PNG sequence in a ZIP
+(`lib/carousel/zip.ts`, store only, «Bildsequenz») stays as the second button. Not a .mogrt: that format is
+an After Effects/Premiere project and cannot be written in the browser.
 «Social» → «Blenden & Glitches» (`renderTransitionTool`, `lib/carousel/transitions.ts`):
 the same cell grid at full frame (9:16 or 16:9) — «Punktblende» (covers, cut in the middle,
 uncovers), «Raster-Maske» (black/white luma matte for Premiere's Track Matte Key) and
 «Raster-Glitch» (dot and pixel bands, a new pattern per frame from `cellHash`, so every
-export is identical); also exported as PNG sequences.
+export is identical); also exported as .mov or PNG sequence.
 «Social» → «Serien-Posts» (`renderSeriesTool`, `lib/carousel/series.ts`): the recurring graphic
 posts that were made in Adobe Express — «Abstimmungssonntag» (yes/no bars, votes typed one per line,
 `parseVotes`), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by

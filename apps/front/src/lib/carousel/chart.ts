@@ -16,12 +16,14 @@ export const CHART_TYPES: { id: ChartType; label: string; hint: string }[] = [
   { id: 'zahl', label: 'Grosse Zahl', hint: 'eine Zahl, die zählt' }
 ]
 
-export type ChartFormatId = 'web' | 'web32' | 'social' | 'story'
+export type ChartFormatId = 'web' | 'web32' | 'social' | 'post34' | 'quadrat' | 'story'
 
 export const CHART_FORMATS: { id: ChartFormatId; label: string; w: number; h: number }[] = [
   { id: 'web', label: 'Web 16:10', w: 1600, h: 1000 },
   { id: 'web32', label: 'Web 3:2', w: 1800, h: 1200 },
-  { id: 'social', label: 'Social 4:5', w: 1080, h: 1350 },
+  { id: 'social', label: 'Post 4:5', w: 1080, h: 1350 },
+  { id: 'post34', label: 'Post 3:4', w: 1080, h: 1440 },
+  { id: 'quadrat', label: 'Quadrat 1:1', w: 1080, h: 1080 },
   { id: 'story', label: 'Story 9:16', w: 1080, h: 1920 }
 ]
 
@@ -511,9 +513,13 @@ export function drawChart(ctx: Ctx, c: Chart, d: ChartDraw, W: number, H: number
   ctx.fillRect(0, 0, W, H)
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
+  // Story: keep out of Instagram's bars (top 250, bottom 340 of 1920), the background fills all.
+  const story = H / W > 1.7
+  const T = story ? Math.round((250 / 1920) * H) : 0,
+    Bt = story ? Math.round((340 / 1920) * H) : 0
 
   // Head
-  let y = pad
+  let y = pad + T
   const logoS = d.logo ? Math.round(78 * s) : 0
   const headW = W - pad * 2 - (logoS ? logoS + 24 * s : 0)
   if (c.title.trim()) {
@@ -542,7 +548,7 @@ export function drawChart(ctx: Ctx, c: Chart, d: ChartDraw, W: number, H: number
     lines.forEach((l, i) => ctx.fillText(l, pad, y + 30 * s * (0.86 + i * 1.25)))
     y += lines.length * 30 * s * 1.25 + 8 * s
   }
-  if (logoS) drawLogo(ctx, W - pad - logoS, pad - 6 * s, logoS, '#000000', '#FFFFFF')
+  if (logoS) drawLogo(ctx, W - pad - logoS, T + pad - 6 * s, logoS, '#000000', '#FFFFFF')
   y += 28 * s
   y += legend(ctx, c, p, pad, y, W - pad * 2, s)
 
@@ -553,9 +559,9 @@ export function drawChart(ctx: Ctx, c: Chart, d: ChartDraw, W: number, H: number
     .join(' · ')
   font(ctx, 500, 22 * s)
   ctx.fillStyle = p.mute
-  ctx.fillText(ellipsize(ctx, foot, W - pad * 2), pad, H - pad + 8 * s)
+  ctx.fillText(ellipsize(ctx, foot, W - pad * 2), pad, H - Bt - pad + 8 * s)
 
-  const box = { x: pad, y, w: W - pad * 2, h: H - pad - footH - y }
+  const box = { x: pad, y, w: W - pad * 2, h: H - Bt - pad - footH - y }
   if (box.h < 80 * s) return
   const parts = { ctx, c, p, s, cell, box }
   if (c.type === 'balken') drawBars(parts)

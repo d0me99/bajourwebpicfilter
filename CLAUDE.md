@@ -144,7 +144,7 @@ box, kept inside the 3:4 crop of the profile grid (`reelZones` in `text.ts`); th
 name above, function below, built from one grid of cells; five variants (`LT_STYLES`,
 per-cell size in `cellSize`: dots growing, scattered, a diagonal wave with a pulsing tail,
 a long dot gradient, square pixels); text shows only where cells are full; exported as a transparent
-video (1080 × 1920, 25 fps): a QuickTime .mov with the PNG frames stored as they are (`lib/carousel/mov.ts`,
+video (1080 × 1920 for reels or 1920 × 1080 for landscape video, `LT_FORMATS`, title-safe at 7.5 %; 25 fps): a QuickTime .mov with the PNG frames stored as they are (`lib/carousel/mov.ts`,
 codec «png », depth 32), which Premiere and After Effects import natively with alpha; macOS' AVFoundation
 (QuickTime Player, Final Cut) no longer decodes that codec, so a PNG sequence in a ZIP
 (`lib/carousel/zip.ts`, store only, «Bildsequenz») stays as the second button. Not a .mogrt: that format is
@@ -189,8 +189,8 @@ and one value per series in each row (`RawTable`: text per cell, read as numbers
 `marks`, `cycleMark`, `followMarks`, `drawnMarks`, `markColor`; rows are dragged by their ⠿ handle or moved with the
 arrow keys on it, `moveRowTo`/`moveMarks`); a table pasted
 into any field replaces it (`parseTable`; `parseNumber` reads «1’234,5», «12 %», «CHF 12.50»). Swiss number format with decimal
-comma, francs with a point (`formatValue`). One chart in four formats (Web 16:10 and 3:2, Social 4:5,
-Story 9:16), PNG and alt text (`chartAlt`), hints where the form does not fit the data (`chartWarnings`).
+comma, francs with a point (`formatValue`). One chart in six formats (Web 16:10 and 3:2, Post 4:5 and 3:4,
+Quadrat, Story 9:16 with Instagram's bars kept free), PNG and alt text (`chartAlt`), hints where the form does not fit the data (`chartWarnings`).
 Uploading a file of an existing chart or table fills the form and the chart is drawn anew; the upload itself is never shown or
 rastered: the point is to transfer the data. Excel (`lib/carousel/xlsx.ts`, own unzip via `DecompressionStream`, percent cells
 read as percent) and CSV (`csvRows`) are parsed in the browser. Pictures and PDFs go to `POST /carousel/chart` when Claude is set

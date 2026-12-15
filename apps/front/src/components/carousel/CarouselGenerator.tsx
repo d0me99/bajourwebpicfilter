@@ -76,6 +76,7 @@ import {
   LT_PRESETS,
   LT_STYLES,
   LT_W,
+  LT_FORMATS,
   drawLowerThird,
   ltFrameName,
   ltFrames
@@ -566,6 +567,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       trColor: '#FF0D63',
       trDur: 1,
       trFormat: '9:16',
+      ltFormat: '916',
       trMatte: false,
       trPlay: true,
       trBusy: false,
@@ -2747,11 +2749,15 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     this.ltRaf = requestAnimationFrame(tick)
   }
 
+  /** Frame of the export: 1080 × 1920 for reels, 1920 × 1080 for landscape video. */
+  ltSize() {
+    return this.state.ltFormat === '169' ? [1920, 1080] : [1080, 1920]
+  }
+
   drawLtPreview() {
     const el = this.ltEl
     if (!el) return
-    const W = 540,
-      H = 960
+    const [W, H] = this.state.ltFormat === '169' ? [960, 540] : [540, 960]
     if (el.width !== W) {
       el.width = W
       el.height = H
@@ -2806,8 +2812,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
   /** One frame at full size, transparent, as PNG bytes. */
   ltFrame(cv, t) {
     const ctx = cv.getContext('2d')
-    ctx.clearRect(0, 0, LT_W, LT_H)
-    drawLowerThird(ctx, t, this.ltSpec(), LT_W, LT_H)
+    const [W, H] = this.ltSize()
+    ctx.clearRect(0, 0, W, H)
+    drawLowerThird(ctx, t, this.ltSpec(), W, H)
     return new Promise((res, rej) =>
       cv.toBlob(
         (b) => (b ? b.arrayBuffer().then((a) => res(new Uint8Array(a)), rej) : rej(new Error('png'))),
@@ -2825,21 +2832,26 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     this.setState({ ltBusy: true, ltStatus: 'Bilder werden berechnet … 0 / ' + n })
     try {
       const cv = document.createElement('canvas')
-      cv.width = LT_W
-      cv.height = LT_H
+      const [W, H] = this.ltSize()
+      cv.width = W
+      cv.height = H
       const files = []
       for (let i = 0; i < n; i++) {
         files.push({ name: ltFrameName(base, i), data: await this.ltFrame(cv, i / LT_FPS) })
         if (i % 10 === 9) this.setState({ ltStatus: 'Bilder werden berechnet … ' + (i + 1) + ' / ' + n })
       }
-      const name = ltFrameName(base, 0).replace(/_00000\.png$/, '') + '-' + this.state.ltStyle
+      const name =
+        ltFrameName(base, 0).replace(/_00000\.png$/, '') +
+        '-' +
+        this.state.ltStyle +
+        (this.state.ltFormat === '169' ? '-16x9' : '')
       const blob =
         as === 'mov'
           ? new Blob(
               [
                 movPng(
                   files.map((f) => f.data),
-                  { width: LT_W, height: LT_H, fps: LT_FPS }
+                  { width: W, height: H, fps: LT_FPS }
                 )
               ],
               {
@@ -2869,8 +2881,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
 
   async saveLtStill() {
     const cv = document.createElement('canvas')
-    cv.width = LT_W
-    cv.height = LT_H
+    ;[cv.width, cv.height] = this.ltSize()
     const data = await this.ltFrame(cv, this.state.ltDur / 2)
     const u = URL.createObjectURL(new Blob([data], { type: 'image/png' }))
     const link = document.createElement('a')
@@ -6374,6 +6385,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             </button>
           ))}
         </div>
+        <div style={css('font-size: 14px; font-weight: 500')}>Format</div>
+        {this.formatPicker(LT_FORMATS, st.ltFormat, (id) => this.setState({ ltFormat: id }))}
         <div style={css('font-size: 14px; font-weight: 500')}>Dauer (mit Ein- und Ausblenden)</div>
         <div
           role="radiogroup"
@@ -6432,10 +6445,11 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             {st.ltStatus}
           </div>
           <div style={css(HINT)}>
-            Das Video (1080 × 1920 px, {LT_FPS} Bilder pro Sekunde, Codec PNG mit Transparenz) in Premiere
-            oder After Effects importieren und auf eine Spur über das Video legen. QuickTime Player auf dem
-            Mac spielt diesen Codec nicht ab, Premiere schon. Falls ein Programm das Video nicht liest:
-            Einzelbilder laden, ZIP entpacken, das erste Bild importieren und «Bildsequenz» ankreuzen.
+            Das Video ({st.ltFormat === '169' ? '1920 × 1080' : '1080 × 1920'} px, {LT_FPS} Bilder pro
+            Sekunde, Codec PNG mit Transparenz) in Premiere oder After Effects importieren und auf eine Spur
+            über das Video legen. QuickTime Player auf dem Mac spielt diesen Codec nicht ab, Premiere schon.
+            Falls ein Programm das Video nicht liest: Einzelbilder laden, ZIP entpacken, das erste Bild
+            importieren und «Bildsequenz» ankreuzen.
           </div>
         </div>
       </>
@@ -6447,7 +6461,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           role="img"
           aria-label={'Bauchbinde: ' + this.ltSpec().name + ', ' + this.ltSpec().role}
           style={css(
-            `display: block; width: ${previewWidth(400, 9, 16)}; aspect-ratio: 9 / 16; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
+            st.ltFormat === '169'
+              ? `display: block; width: ${previewWidth(560, 16, 9)}; aspect-ratio: 16 / 9; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
+              : `display: block; width: ${previewWidth(400, 9, 16)}; aspect-ratio: 9 / 16; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
           )}
         />
         <div style={css('display: flex; gap: 8px; align-items: center; width: min(100%, 400px)')}>

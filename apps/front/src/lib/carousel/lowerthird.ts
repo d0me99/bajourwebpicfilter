@@ -208,6 +208,12 @@ function box(
   return solid
 }
 
+/** Frame sizes: reels 9:16, landscape video 16:9. */
+export const LT_FORMATS = [
+  { id: '916', label: 'Reel 9:16', w: 1080, h: 1920 },
+  { id: '169', label: 'Video 16:9', w: 1920, h: 1080 }
+]
+
 /** Draws the lower third at time `t` (seconds) on a cleared, transparent canvas. */
 export function drawLowerThird(
   ctx: CanvasRenderingContext2D,
@@ -216,15 +222,17 @@ export function drawLowerThird(
   W = LT_W,
   H = LT_H
 ): void {
-  const s = W / 1080,
-    x = 60 * s,
+  // 9:16 for reels; 16:9 for landscape video, inside the title-safe area (7.5 % from the edge).
+  const wide = W > H
+  const s = Math.min(W, H) / 1080,
+    x = wide ? Math.round(W * 0.075) : 60 * s,
     cell = 14 * s,
     pad = 26 * s,
     style: LtStyle = lt.style || 'wachsen'
   const rv = ltReveal(t, lt.dur)
   const name = String(lt.name || '').trim(),
     role = String(lt.role || '').trim()
-  const maxCols = Math.floor((W - x - 60 * s) / cell) - ltTail(style)
+  const maxCols = Math.floor((W * (wide ? 0.6 : 1) - x - 60 * s) / cell) - ltTail(style)
   const nameFont = `900 ${Math.round(64 * s)}px Roboto, sans-serif`,
     roleFont = `500 ${Math.round(36 * s)}px Roboto, sans-serif`
   ctx.font = nameFont
@@ -234,7 +242,7 @@ export function drawLowerThird(
   const NR = 7,
     RR = 4
   // Above the bottom of the 3:4 crop and clear of the captions at the bottom of a reel.
-  const yRole = Math.round(H - 560 * s - RR * cell),
+  const yRole = Math.round(wide ? H * 0.86 - RR * cell : H - 560 * s - RR * cell),
     yName = yRole - NR * cell
   const text = (
     str: string,

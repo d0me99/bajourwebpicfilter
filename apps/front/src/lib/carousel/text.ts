@@ -662,3 +662,40 @@ export function isImageFile(file: { name?: string; type?: string }): boolean {
 export function isHeic(file: { name?: string; type?: string }): boolean {
   return /hei[cf]/i.test(String(file.type || '')) || /\.hei[cf]$/i.test(String(file.name || ''))
 }
+
+/** A rectangle in units of the photo frame (0 … 1). */
+export interface FrameRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/**
+ * Where an unrastered area («Ungerastert», region kind `klar`) goes: the part of the region
+ * that lies inside the slide's crop, as source pixels of the photo and destination pixels of
+ * the slide picture (w × h). `fr` is the photo frame in pixels; null when nothing is visible.
+ */
+export function clearPatch(
+  r: FrameRect,
+  crop: FrameRect,
+  fr: { ox: number; oy: number; sw: number; sh: number },
+  w: number,
+  h: number
+): { sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number } | null {
+  const x0 = Math.max(r.x, crop.x),
+    y0 = Math.max(r.y, crop.y),
+    x1 = Math.min(r.x + r.w, crop.x + crop.w),
+    y1 = Math.min(r.y + r.h, crop.y + crop.h)
+  if (x1 <= x0 || y1 <= y0 || crop.w <= 0 || crop.h <= 0) return null
+  return {
+    sx: fr.ox + x0 * fr.sw,
+    sy: fr.oy + y0 * fr.sh,
+    sw: (x1 - x0) * fr.sw,
+    sh: (y1 - y0) * fr.sh,
+    dx: ((x0 - crop.x) / crop.w) * w,
+    dy: ((y0 - crop.y) / crop.h) * h,
+    dw: ((x1 - x0) / crop.w) * w,
+    dh: ((y1 - y0) / crop.h) * h
+  }
+}

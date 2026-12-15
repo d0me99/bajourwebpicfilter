@@ -46,6 +46,7 @@ import {
   initials,
   keyFact,
   creditText,
+  clearPatch,
   fallbackCaption,
   findQuotes,
   normText,
@@ -376,6 +377,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       link: '',
       linkStatus: '',
       editKey: null,
+      // Slide editor: what a rectangle drawn on the photo becomes ('lupe': a rastered window, 'klar': unrastered).
+      drawKind: 'lupe',
       logoOn: true,
       logoPos: 'tr',
       logoColor: 'schwarz',
@@ -1483,7 +1486,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       const rect = fr ? self.cropRect(fr, sp.cx, sp.cy, sp.hN, w / h) : null
       const mapped = rect
         ? self.mapRegions(
-            sp.regions.filter((r) => r.on),
+            sp.regions.filter((r) => r.on && r.kind !== 'klar'),
             rect
           )
         : []
@@ -1510,6 +1513,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         coarse: sp.coarse,
         zoom: sp.lzoom
       })
+      // «Ungerastert»: these areas show the photo itself, on top of the raster.
+      if (img && rect)
+        for (const r of sp.regions) {
+          if (!r.on || r.kind !== 'klar') continue
+          const pt = clearPatch(r, rect, fr, w, h)
+          if (pt) ctx.drawImage(img, pt.sx, pt.sy, pt.sw, pt.sh, pt.dx, pt.dy, pt.dw, pt.dh)
+        }
     }
     // One colour per poll answer, shared by the dot grid, the numbers and the stance word.
     const answerColor = (k, onPaper) =>
@@ -3055,7 +3065,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     ctx.strokeRect(rc.x * W, rc.y * H, rc.w * W, rc.h * H)
     ctx.setLineDash([])
     sp.regions.forEach((r, k) => {
-      const col = r.kind === 'gesicht' ? '#FF0D63' : '#770A6A'
+      const col = r.kind === 'klar' ? '#1a1a1a' : r.kind === 'gesicht' ? '#FF0D63' : '#770A6A'
       ctx.globalAlpha = r.on ? 1 : 0.45
       ctx.lineWidth = 5
       ctx.strokeStyle = '#ffffff'
@@ -3134,7 +3144,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       ctx.lineWidth = 4
       ctx.strokeStyle = '#1a1a1a'
       ctx.strokeRect(x, y, w, h)
-      ctx.strokeStyle = '#FF0D63'
+      ctx.strokeStyle = self.state.drawKind === 'klar' ? '#ffffff' : '#FF0D63'
       ctx.setLineDash([12, 8])
       ctx.strokeRect(x, y, w, h)
       ctx.restore()
@@ -3176,10 +3186,23 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       const sp = es.s.spec,
         regs = sp.regions,
         n = regs.filter((r) => r.manual).length + 1
-      const own = { kind: 'motiv', label: 'Eigener Ausschnitt ' + n, manual: true, on: true, x, y, w, h }
+      const klar = self.state.drawKind === 'klar'
+      const own = klar
+        ? {
+            kind: 'klar',
+            label: 'Ungerastert ' + (regs.filter((r) => r.kind === 'klar').length + 1),
+            manual: true,
+            on: true,
+            x,
+            y,
+            w,
+            h
+          }
+        : { kind: 'motiv', label: 'Eigener Ausschnitt ' + n, manual: true, on: true, x, y, w, h }
+      // An unrastered area leaves the slide's raster mode as it is.
       const patch = {
         regions: [own].concat(regs),
-        mode: sp.mode === 'collage' || sp.mode === 'ganz' ? 'lupe' : sp.mode
+        mode: !klar && (sp.mode === 'collage' || sp.mode === 'ganz') ? 'lupe' : sp.mode
       }
       const photo = es.s.photoObj,
         img = photo ? self.ready(self.imgs[photo.img]) : null
@@ -8110,10 +8133,34 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                       'display: block; width: 100%; height: auto; border-radius: 6px; cursor: crosshair; touch-action: none; background: #f2ebe8'
                     )}
                   />
+                  <div
+                    role="radiogroup"
+                    aria-label="Was ein aufgezogenes Rechteck wird"
+                    style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
+                  >
+                    {[
+                      ['lupe', 'Ausschnitt gerastert (Lupe)'],
+                      ['klar', 'Ausschnitt ungerastert']
+                    ].map(([id, name]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={this.state.drawKind === id}
+                        className="btn"
+                        onClick={() => this.setState({ drawKind: id })}
+                        style={smallBtn(this.state.drawKind === id)}
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
                   <div style={css('font-size: 13px; line-height: 1.4; color: #3d3d3d')}>
-                    Rechteck aufziehen: neuer Ausschnitt, der gerastert wird. Liegt er ausserhalb des
-                    gestrichelten Rahmens, rückt der Bildausschnitt der Slide mit. Kurz klicken: Die Slide
-                    zeigt diese Stelle.
+                    {this.state.drawKind === 'klar'
+                      ? 'Rechteck aufziehen: Dort zeigt die Slide das Foto ohne Raster (schwarzer Rahmen). '
+                      : 'Rechteck aufziehen: neuer Ausschnitt, der gerastert wird. '}
+                    Liegt er ausserhalb des gestrichelten Rahmens, rückt der Bildausschnitt der Slide mit.
+                    Kurz klicken: Die Slide zeigt diese Stelle.
                   </div>
                 </div>
                 <div
@@ -8268,12 +8315,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                     </div>
                   </div>
                   <div style={css('display: flex; flex-direction: column; gap: 6px')}>
-                    <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>
-                      Ausschnitte, die gerastert werden
-                    </div>
+                    <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Ausschnitte</div>
                     <div style={css(HINT)}>
-                      Antippen schaltet sie für diese Slide an oder aus. Der erste aktive Ausschnitt kommt in
-                      die Lupe.
+                      Antippen schaltet sie für diese Slide an oder aus. Der erste aktive gerasterte
+                      Ausschnitt kommt in die Lupe, «Ungerastert» zeigt das Foto ohne Raster.
                     </div>
                     {v.editChips.map((ec, k) => (
                       <div key={k} style={css('display: flex; gap: 6px')}>
@@ -8913,15 +8958,16 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         pick: () => self.updSlide({ mode: m[0] })
       })),
       editChips: (spec ? spec.regions : []).map((r, k) => {
-        const col = r.kind === 'gesicht' ? '#FF0D63' : '#770A6A',
+        const col = r.kind === 'klar' ? '#1a1a1a' : r.kind === 'gesicht' ? '#FF0D63' : '#770A6A',
           regs = spec.regions
-        const firstOn = regs.findIndex((q) => q.on)
+        // The lupe takes the first active rastered area; unrastered ones never go into it.
+        const firstOn = regs.findIndex((q) => q.on && q.kind !== 'klar')
         return {
           text:
             k +
             1 +
             ' · ' +
-            (r.label || (r.kind === 'gesicht' ? 'Gesicht' : 'Motiv')) +
+            (r.label || (r.kind === 'klar' ? 'Ungerastert' : r.kind === 'gesicht' ? 'Gesicht' : 'Motiv')) +
             (spec.mode === 'lupe' && k === firstOn ? ' (Lupe)' : ''),
           color: col,
           bg: r.on ? col : 'transparent',

@@ -339,8 +339,8 @@ const HINT = 'font-size: 12px; line-height: 1.4; color: #3d3d3d'
 // Coats of arms built in (public domain, public/wappen): offered for vote and election slides and
 // the story overlay, so nobody has to look for the files.
 const WAPPEN = [
-  { key: 'bs', name: 'Basel-Stadt', src: '/wappen/bs.svg' },
-  { key: 'bl', name: 'Basel-Landschaft', src: '/wappen/bl.svg' },
+  { key: 'bs', name: 'Basel-Stadt', src: '/wappen/bs-stab.svg' },
+  { key: 'bl', name: 'Basel-Landschaft', src: '/wappen/bl-stab.svg' },
   { key: 'ch', name: 'Schweiz', src: '/wappen/ch.svg' }
 ]
 const STATUS = 'font-size: 13px; line-height: 1.4; color: #3d3d3d'

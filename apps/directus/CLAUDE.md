@@ -157,7 +157,8 @@ export default defineEndpoint((router, { services, getSchema, logger }) => {
   (image sent as base64 via `ClaudeRequest.images`), and `POST /carousel/chart`
   (`chart.ts`: the numbers of a chart or table in a picture ≤ 3 MB or a PDF ≤ 8 MB, the PDF sent
   via `ClaudeRequest.documents`). No collection, nothing stored.
-  `GET /carousel/fdt` lists «Frage des Tages» posts by tag; for an article with a
+  `GET /carousel/fdt` lists «Frage des Tages» posts by tag, `GET /carousel/news` the «Kurz-News»
+  (`normalizeNews`); for an article with a
   PollBlock, `/article` adds `poll` and `comments` (public `commentsForItem`). The
   comment fixture has the readers' names replaced — keep it that way.
 

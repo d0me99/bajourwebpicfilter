@@ -154,6 +154,10 @@ posts that were made in Adobe Express — «Abstimmungssonntag» (yes/no bars, v
 hand with uploaded photos, 1080 × 1350, PNG or ZIP, with a caption (`seriesCaption`). «Absender: Sales»
 draws the same formats in the partner green (`SALES_COLORS`, measured on the sales team's posts) with
 «präsentiert von …» on every slide.
+«Social» → «Kurz-News» (`renderNewsTool`, `lib/carousel/news.ts`): the short news of bajour.ch (WePublish
+tag «Kurz-News», `GET /carousel/news`, text and first picture, no AI) as a weekly carousel (cover with the
+dates, one slide per item oldest first, «Link in Bio» end; the last seven days preselected, at most
+`NEWS_WEEK_MAX`) or one item as a card with an optional text slide; ZIP, caption, alt texts.
 «Grafik & Statistik» (`renderChartTool`, `lib/carousel/chart.ts`), in «Web» and «Social» with the same
 chart: bars, columns, line, ring, 100-dot grid, big number; bars are
 dots growing to solid towards their end, the highlighted value solid pink. Data sits in input fields, one label

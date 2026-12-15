@@ -97,6 +97,19 @@ import {
   seriesSlides
 } from '@/lib/carousel/series'
 import {
+  NEWS_H,
+  NEWS_W,
+  NEWS_WEEK_MAX,
+  dayLabel,
+  drawNewsSlide,
+  lastWeek,
+  newsAlt,
+  newsCaption,
+  newsFileName,
+  newsSlides,
+  pickedNews
+} from '@/lib/carousel/news'
+import {
   CHART_BGS,
   CHART_EXAMPLES,
   CHART_FORMATS,
@@ -440,6 +453,15 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       // «Grafik & Statistik»: the form, the data as text, the uploaded picture or PDF.
       chart: newChart(),
       chartRaw: rawFromTable(newChart()),
+      // «Kurz-News»: the list from bajour.ch, the week's pick, the single item.
+      newsList: [],
+      newsLoaded: false,
+      newsLoading: false,
+      newsStatus: '',
+      newsMode: 'woche',
+      newsPick: [],
+      newsOne: '',
+      newsWithText: true,
       chartFormat: 'web',
       chartBg: 'papier',
       chartLogo: true,
@@ -553,6 +575,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
           },
           () => {
             if (this.props.portfolio && this.state.sel < 0) this.portfolioPick(0)
+            if (this.props.portfolio && !this.state.newsLoaded) this.loadNews()
           }
         )
       })
@@ -819,6 +842,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       if (this.deck()) this.draw()
       this.drawSeriesAll()
       this.drawChartAll()
+      this.drawNewsAll()
     })
   }
   art() {
@@ -3710,25 +3734,29 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                 ['reel', 'Reel-Titelbild 9:16'],
                 ['bauchbinde', 'Bauchbinde (animiert)'],
                 ['blenden', 'Blenden & Glitches'],
+                ['kurznews', 'Kurz-News'],
                 ['serien', 'Serien-Posts'],
                 ['grafik', 'Grafik & Statistik']
               ],
               (id) => {
                 // The same chart: social opens it in 4:5, web in 16:10.
                 if (id === 'grafik' && /^web/.test(st.chartFormat)) this.setState({ chartFormat: 'social' })
+                if (id === 'kurznews' && !st.newsLoaded) this.loadNews()
               }
             )}
-            {st.socialTool === 'serien'
-              ? this.renderSeriesTool()
-              : st.socialTool === 'grafik'
-                ? this.renderChartTool()
-                : st.socialTool === 'reel'
-                  ? this.renderReelTool()
-                  : st.socialTool === 'bauchbinde'
-                    ? this.renderLowerThirdTool()
-                    : st.socialTool === 'blenden'
-                      ? this.renderTransitionTool()
-                      : this.renderSocialSteps(step, d)}
+            {st.socialTool === 'kurznews'
+              ? this.renderNewsTool()
+              : st.socialTool === 'serien'
+                ? this.renderSeriesTool()
+                : st.socialTool === 'grafik'
+                  ? this.renderChartTool()
+                  : st.socialTool === 'reel'
+                    ? this.renderReelTool()
+                    : st.socialTool === 'bauchbinde'
+                      ? this.renderLowerThirdTool()
+                      : st.socialTool === 'blenden'
+                        ? this.renderTransitionTool()
+                        : this.renderSocialSteps(step, d)}
           </>
         )}
       </div>
@@ -4960,6 +4988,333 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     return this.columns(left, right)
   }
 
+  // --- Kurz-News (lib/carousel/news.ts) ------------------------------------------------
+  // The short news of bajour.ch as slides: one item as a card, or the week as a carousel.
+
+  loadNews() {
+    if (this.state.newsLoading) return
+    this.setState({ newsLoading: true, newsStatus: 'Kurz-News werden geladen …' })
+    api('news')
+      .then((list) => {
+        const items = list || []
+        this.setState((s) => ({
+          newsList: items,
+          newsLoading: false,
+          newsLoaded: true,
+          newsStatus: items.length ? '' : 'Keine Kurz-News gefunden.',
+          newsPick: s.newsPick.length ? s.newsPick : lastWeek(items, new Date()),
+          newsOne: s.newsOne || (items[0] ? items[0].slug : '')
+        }))
+      })
+      .catch((e) => this.setState({ newsLoading: false, newsStatus: e.message }))
+  }
+  newsItems() {
+    const st = this.state
+    return st.newsMode === 'einzel'
+      ? st.newsList.filter((n) => n.slug === st.newsOne)
+      : pickedNews(st.newsList, st.newsPick)
+  }
+  newsRef(key, slide) {
+    this.newsEls = this.newsEls || {}
+    this.newsSpecs = this.newsSpecs || {}
+    this.newsRefs = this.newsRefs || {}
+    this.newsSpecs[key] = slide
+    if ((slide.type === 'news' || slide.type === 'text') && slide.item.photo)
+      this.loadImg(slide.item.photo.img)
+    if (!this.newsRefs[key])
+      this.newsRefs[key] = (el) => {
+        if (el) {
+          this.newsEls[key] = el
+          el.dataset.key = ''
+          this.schedule()
+        } else delete this.newsEls[key]
+      }
+    return this.newsRefs[key]
+  }
+  drawNewsAll() {
+    for (const k in this.newsEls || {}) {
+      const el = this.newsEls[k],
+        slide = this.newsSpecs[k]
+      if (el && slide) this.drawNewsEl(el, slide)
+    }
+  }
+  drawNewsEl(el, slide, force) {
+    const st = this.state
+    const ph = slide.item && slide.item.photo
+    const key = JSON.stringify([
+      slide,
+      ph ? !!this.ready(this.imgs[ph.img]) : false,
+      st.cell,
+      st.autoCell,
+      st.bright,
+      st.ink1,
+      st.ink2,
+      st.paper,
+      st.seed,
+      st.colorMode,
+      st.ocol,
+      st.oalpha,
+      st.winColor,
+      this.fontKey
+    ])
+    if (!force && el.dataset.key === key) return
+    el.dataset.key = key
+    el.width = NEWS_W
+    el.height = NEWS_H
+    const ctx = el.getContext('2d')
+    drawNewsSlide(ctx, slide, {
+      pal: { bg: st.paper, dark: st.ink1, accent: st.ink2 },
+      photo: (item, x, y, w, h) => {
+        const img = item.photo ? this.ready(this.imgs[item.photo.img]) : null
+        if (!img) return false
+        const p = { img: item.photo.img, full: true, regions: [] }
+        const fr = this.frame(img, true),
+          rect = this.cropRect(fr, 0.5, 0.45, 1, w / h)
+        ctx.putImageData(
+          this.rasterLayer(p, rect, Math.round(w), Math.round(h), 'weingart', [], 'collage', true, 'news', {
+            noCut: true
+          }),
+          Math.round(x),
+          Math.round(y)
+        )
+        return true
+      }
+    })
+  }
+  async saveNews(only) {
+    const st = this.state,
+      slides = newsSlides(st.newsMode, this.newsItems(), st.newsWithText)
+    const pngOf = (slide) =>
+      new Promise((res, rej) => {
+        const cv = document.createElement('canvas')
+        this.drawNewsEl(cv, slide, true)
+        cv.toBlob(
+          (b) => (b ? b.arrayBuffer().then((a) => res(new Uint8Array(a))) : rej(new Error('png'))),
+          'image/png'
+        )
+      })
+    const download = (blob, name) => {
+      const u = URL.createObjectURL(blob),
+        link = document.createElement('a')
+      link.href = u
+      link.download = name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 4000)
+    }
+    try {
+      if (only != null) {
+        download(
+          new Blob([await pngOf(slides[only])], { type: 'image/png' }),
+          newsFileName(st.newsMode, only)
+        )
+        return
+      }
+      const files = []
+      for (let i = 0; i < slides.length; i++)
+        files.push({ name: newsFileName(st.newsMode, i), data: await pngOf(slides[i]) })
+      download(new Blob([zipStore(files)], { type: 'application/zip' }), 'kurz-news-' + st.newsMode + '.zip')
+      this.setState({ newsStatus: slides.length + ' Slides als ZIP geladen.' })
+    } catch {
+      this.setState({ newsStatus: 'Export fehlgeschlagen. Bitte nochmals versuchen.' })
+    }
+  }
+
+  renderNewsTool(): ReactNode {
+    const st = this.state
+    const items = this.newsItems(),
+      slides = newsSlides(st.newsMode, items, st.newsWithText)
+    const LBL = 'font-size: 14px; font-weight: 500'
+    const btn = (on) =>
+      css(
+        `min-height: 40px; padding: 0 10px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`
+      )
+    const week = st.newsMode === 'woche'
+    const full = week && st.newsPick.length >= NEWS_WEEK_MAX
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Kurz-News</div>
+        <div
+          role="radiogroup"
+          aria-label="Art des Posts"
+          style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
+        >
+          {[
+            ['woche', 'Wochenrückblick'],
+            ['einzel', 'Einzelne News']
+          ].map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={st.newsMode === id}
+              className="btn"
+              onClick={() => this.setState({ newsMode: id })}
+              style={btn(st.newsMode === id)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <div style={css(HINT)}>
+          {week
+            ? 'Titelslide mit dem Datum, eine Slide pro Meldung, Schluss mit «Link in Bio». Vorausgewählt sind die letzten sieben Tage, höchstens ' +
+              NEWS_WEEK_MAX +
+              '.'
+            : 'Eine Meldung als Karte: Dachzeile, Titel und Lead, auf Wunsch eine zweite Slide mit dem Text.'}
+        </div>
+        {!week ? (
+          <label style={css('display: flex; gap: 8px; align-items: center; font-size: 14px')}>
+            <input
+              type="checkbox"
+              checked={st.newsWithText}
+              onChange={(e) => this.setState({ newsWithText: e.target.checked })}
+            />
+            Zweite Slide mit dem Text
+          </label>
+        ) : null}
+        <div style={css('display: flex; justify-content: space-between; align-items: center; gap: 8px')}>
+          <span style={css(LBL + '; font-weight: 700')}>
+            {week ? 'Meldungen (' + st.newsPick.length + ' gewählt)' : 'Meldung'}
+          </span>
+          <button
+            type="button"
+            className="btn"
+            disabled={st.newsLoading}
+            onClick={() => this.loadNews()}
+            style={css(BTN_OUTLINE + '; min-height: 32px; padding: 0 10px')}
+          >
+            Neu laden
+          </button>
+        </div>
+        <div
+          role={week ? 'group' : 'radiogroup'}
+          aria-label="Kurz-News"
+          style={css('display: flex; flex-direction: column; gap: 4px; max-height: 620px; overflow-y: auto')}
+        >
+          {st.newsList.map((n) => {
+            const on = week ? st.newsPick.includes(n.slug) : st.newsOne === n.slug
+            return (
+              <label
+                key={n.slug}
+                style={css(
+                  `display: flex; gap: 8px; align-items: flex-start; padding: 8px; border-radius: 8px; cursor: pointer; background: ${on ? '#f7e9ef' : '#ffffff'}; border: 1px solid ${on ? '#770A6A' : '#e6d8d2'}`
+                )}
+              >
+                <input
+                  type={week ? 'checkbox' : 'radio'}
+                  name="news-one"
+                  checked={on}
+                  disabled={week && !on && full}
+                  onChange={() =>
+                    week
+                      ? this.setState((s) => ({
+                          newsPick: on ? s.newsPick.filter((x) => x !== n.slug) : s.newsPick.concat([n.slug])
+                        }))
+                      : this.setState({ newsOne: n.slug })
+                  }
+                  style={css('margin-top: 3px')}
+                />
+                <span style={css('display: flex; flex-direction: column; gap: 2px')}>
+                  <span style={css('font-size: 12px; color: #3d3d3d')}>
+                    {dayLabel(n.publishedAt)}
+                    {n.pre ? ' · ' + n.pre : ''}
+                    {n.photo ? ' · mit Foto' : ''}
+                  </span>
+                  <span style={css('font-size: 14px; font-weight: 700; line-height: 1.3')}>{n.title}</span>
+                </span>
+              </label>
+            )
+          })}
+        </div>
+        <div role="status" style={css(STATUS)}>
+          {st.newsStatus}
+        </div>
+      </>
+    )
+    const caption = newsCaption(st.newsMode, items)
+    const alts = slides.map((sl, i) => 'Slide ' + (i + 1) + ': ' + newsAlt(sl)).join('\n')
+    const area =
+      "width: 100%; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 8px; font: 400 15px 'Roboto', sans-serif; background: #ffffff; resize: vertical; line-height: 1.4"
+    const right = slides.length ? (
+      <>
+        <div style={css('display: flex; flex-wrap: wrap; gap: 16px')}>
+          {slides.map((sl, i) => (
+            <figure
+              key={i + '-' + (sl.item ? sl.item.slug : sl.type)}
+              style={css('margin: 0; display: flex; flex-direction: column; gap: 6px; width: 240px')}
+            >
+              <canvas
+                ref={this.newsRef('tool-' + i, sl)}
+                role="img"
+                aria-label={newsAlt(sl)}
+                style={css(
+                  'display: block; width: 240px; aspect-ratio: 4 / 5; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)'
+                )}
+              />
+              <button
+                type="button"
+                className="btn"
+                onClick={() => this.saveNews(i)}
+                style={css(BTN_OUTLINE + '; min-height: 34px')}
+              >
+                {'Slide ' + (i + 1) + ' als PNG'}
+              </button>
+            </figure>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => this.saveNews()}
+          style={css(BTN_MAIN + '; padding: 0 18px; align-self: flex-start')}
+        >
+          Alle Slides (ZIP)
+        </button>
+        <label htmlFor="news-caption" style={css(LBL)}>
+          Caption
+        </label>
+        <textarea
+          id="news-caption"
+          readOnly
+          value={caption}
+          style={css(area + '; min-height: 180px; max-width: 640px')}
+        />
+        <button
+          type="button"
+          className="btn"
+          onClick={() => navigator.clipboard && navigator.clipboard.writeText(caption)}
+          style={css(BTN_OUTLINE + '; align-self: flex-start; padding: 0 14px')}
+        >
+          Caption kopieren
+        </button>
+        <label htmlFor="news-alt" style={css(LBL)}>
+          Alt-Texte
+        </label>
+        <textarea
+          id="news-alt"
+          readOnly
+          value={alts}
+          style={css(area + '; min-height: 120px; max-width: 640px')}
+        />
+        <button
+          type="button"
+          className="btn"
+          onClick={() => navigator.clipboard && navigator.clipboard.writeText(alts)}
+          style={css(BTN_OUTLINE + '; align-self: flex-start; padding: 0 14px')}
+        >
+          Alt-Texte kopieren
+        </button>
+      </>
+    ) : (
+      <div style={css('font-size: 16px; line-height: 1.5; color: #3d3d3d; max-width: 640px')}>
+        {st.newsLoading ? 'Kurz-News werden geladen …' : 'Wähle links mindestens eine Meldung.'}
+      </div>
+    )
+    return this.columns(left, right)
+  }
+
   /** Reel cover, 9:16: title, roof line, picture, layout, Redzone, export. */
   renderReelTool(): ReactNode {
     const st = this.state,
@@ -5755,6 +6110,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                   'Social',
                   'Serien-Posts',
                   'Sales',
+                  'Kurz-News',
                   'Web',
                   'Grafik & Statistik'
                 ].map((t) => (
@@ -5767,6 +6123,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                 {box(
                   'Neu',
                   list([
+                    <>
+                      {go('Kurz-News')}: Wochenrückblick als Carousel oder eine Meldung als Karte, Texte
+                      direkt aus bajour.ch. Im Generator unter Social › Kurz-News.
+                    </>,
                     <>
                       {go('Grafik & Statistik')}: Diagramme im Raster-Look (Balken, Säulen, Linie, Ring,
                       Punkteraster, grosse Zahl), fürs Web und dieselben Daten für Social. Zahlen eintippen,
@@ -5815,7 +6175,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                     'Sales: eigene Formate (z. B. Event-Ankündigung, Jubiläum) oder reichen die drei Serien? Neben Grün eine zweite Farbe?',
                     'Bauchbinde als .mogrt mit anpassbarem Text: Gibt es After Effects im Team?',
                     'Soll das Portfolio auch ohne Login sichtbar sein?',
-                    'Neue Vorlagen nach Artikelarten (Auswertung der letzten 600 Artikel): Kurz-News als Textkarte und Wochenrückblick (rund 4 pro Tag, meist ohne Bild), «Basler*in des Tages» als Porträt (täglich), «Das Nützliche zum Schluss» als Tipp-Karte, «Fan der Woche», Listen und Tipps (eine Slide pro Ort mit Adresse), Gastro-Eröffnungen, Kolumnen, «Stelle frei». Welche zuerst?'
+                    'Weitere Vorlagen nach Artikelarten (Auswertung der letzten 600 Artikel; Kurz-News ist gebaut): «Basler*in des Tages» als Porträt (täglich), «Das Nützliche zum Schluss» als Tipp-Karte, «Fan der Woche», Listen und Tipps (eine Slide pro Ort mit Adresse), Gastro-Eröffnungen, Kolumnen, «Stelle frei». Welche zuerst?'
                   ])
                 )}
               </div>
@@ -6271,6 +6631,23 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
               )}
             </>
           ) : null
+        )}
+        {section(
+          'Kurz-News',
+          'Die Kurz-News von bajour.ch (rund vier am Tag, meist ohne Bild) als Wochenrückblick: Titelslide mit dem Datum, eine Slide pro Meldung, Schluss mit «Link in Bio». Oder eine einzelne Meldung als Karte. Texte direkt aus dem Artikel, ohne KI. Im Generator unter Social › Kurz-News. Hier die aktuelle Woche.',
+          st.newsList.length ? (
+            <div style={css('display: flex; flex-wrap: wrap; gap: 16px')}>
+              {newsSlides('woche', pickedNews(st.newsList, lastWeek(st.newsList, new Date())))
+                .slice(0, 5)
+                .map((sl, k) => (
+                  <Fragment key={k}>
+                    {cv(this.newsRef('pf-' + k, sl), '4 / 5', '220px', newsAlt(sl))}
+                  </Fragment>
+                ))}
+            </div>
+          ) : (
+            <p style={css(TXT)}>{st.newsStatus || 'Kurz-News werden geladen …'}</p>
+          )
         )}
         {section(
           'Grafik & Statistik',

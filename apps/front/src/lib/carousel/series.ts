@@ -283,7 +283,7 @@ export interface SeriesDraw {
 type Ctx = CanvasRenderingContext2D
 
 /** Text on a box, one box per line (the bajour «Balken»). Returns the height used. */
-function boxLines(
+export function boxLines(
   ctx: Ctx,
   lines: string[],
   x: number,
@@ -336,7 +336,7 @@ export function dotField(
 }
 
 /** Dots that grow from nothing at the top of the area to full size at its bottom. */
-function dotRows(ctx: Ctx, x: number, y: number, w: number, h: number, color: string, cell: number) {
+export function dotRows(ctx: Ctx, x: number, y: number, w: number, h: number, color: string, cell: number) {
   ctx.fillStyle = color
   const cols = Math.floor(w / cell),
     rows = Math.max(1, Math.floor(h / cell))
@@ -383,7 +383,7 @@ function presented(ctx: Ctx, d: SeriesDraw, W: number, H: number) {
   ctx.textBaseline = 'alphabetic'
 }
 
-function creditTag(ctx: Ctx, text: string, x: number, y: number) {
+export function creditTag(ctx: Ctx, text: string, x: number, y: number) {
   if (!text) return
   ctx.font = '500 20px Roboto, sans-serif'
   const w = ctx.measureText(text).width + 16

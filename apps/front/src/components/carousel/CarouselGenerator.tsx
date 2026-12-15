@@ -508,7 +508,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       seriesPosts: {
         abstimmung: newSeriesPost('abstimmung'),
         kulturtipp: newSeriesPost('kulturtipp'),
-        waslauft: newSeriesPost('waslauft')
+        waslauft: newSeriesPost('waslauft'),
+        wahl: newSeriesPost('wahl')
       },
       seriesSender: 'redaktion',
       seriesPartner: '',
@@ -4236,7 +4237,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
   }
   /** The chosen groups replace the levels of the post; the line under the label gets the date. */
   applyVotes(day, keys) {
-    const { groups, notes } = voteDayGroups(day, keys)
+    const { groups: fresh, notes } = voteDayGroups(day, keys)
+    // A coat of arms chosen for a level stays when the numbers are refreshed.
+    const old = this.state.seriesPosts.abstimmung.votes
+    const groups = fresh.map((g) => {
+      const was = old.find((o) => o.heading.trim() === g.heading)
+      return was && was.emblem != null ? { ...g, emblem: was.emblem } : g
+    })
     const stamp = String(day.updated || '').match(/T(\d{2}):(\d{2})/)
     this.setSeries({ votes: groups, sub: voteDayLabel(day.date) })
     this.setState({
@@ -4331,7 +4338,22 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           )
           return true
         },
-        credit: (j) => (spec.photos[j] && spec.photos[j].credit ? creditText(spec.photos[j].credit) : '')
+        credit: (j) => (spec.photos[j] && spec.photos[j].credit ? creditText(spec.photos[j].credit) : ''),
+        // A coat of arms: the uploaded picture itself, whole, faint and slightly soft.
+        emblem: (j, x, y, w, h) => {
+          const ph = spec.photos[j],
+            img = ph ? this.ready(this.imgs[ph.img]) : null
+          if (!img) return false
+          const k = Math.min(w / img.naturalWidth, h / img.naturalHeight),
+            iw = img.naturalWidth * k,
+            ih = img.naturalHeight * k
+          ctx.save()
+          ctx.globalAlpha = 0.2
+          ctx.filter = 'blur(2px)'
+          ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
+          ctx.restore()
+          return true
+        }
       },
       fmt.w,
       fmt.h
@@ -4880,6 +4902,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     'Basel-Stadt'
                   )}
                   {this.renderVoteRows(g, j)}
+                  {photoSelect('se-ve' + j, 'Wappen (gross und blass unten links)', g.emblem ?? -1, (v) =>
+                    this.setSeriesItem('votes', j, { emblem: v })
+                  )}
                   <button
                     type="button"
                     className="btn"
@@ -4892,74 +4917,227 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 'v' + j
               )
             )
-          : raw.events.map((ev, j) =>
-              group(
-                <>
-                  <div style={css(LBL + '; font-weight: 700')}>
-                    {k === 'kulturtipp' ? 'Anlass' : 'Anlass ' + (j + 1)}
+          : k === 'wahl'
+            ? (raw.races || []).map((r, j) => {
+                const setRace = (patch) =>
+                  this.setSeries({ races: raw.races.map((x, q) => (q === j ? { ...x, ...patch } : x)) })
+                const setCand = (i, patch) =>
+                  setRace({ candidates: r.candidates.map((c, q) => (q === i ? { ...c, ...patch } : c)) })
+                const pills = (label, items, value, pick) => (
+                  <div
+                    role="radiogroup"
+                    aria-label={label}
+                    style={css('display: flex; gap: 6px; flex-wrap: wrap')}
+                  >
+                    {items.map(([id, name]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={value === id}
+                        className="btn"
+                        onClick={() => pick(id)}
+                        style={btn(value === id)}
+                      >
+                        {name}
+                      </button>
+                    ))}
                   </div>
-                  {input(
-                    'se-et' + j,
-                    'Name',
-                    ev.title,
-                    (v) => this.setSeriesItem('events', j, { title: v }),
-                    'Filmfestival Frauenstark'
-                  )}
-                  {k === 'waslauft'
-                    ? input(
-                        'se-ed' + j,
-                        'Tag',
-                        ev.day,
-                        (v) => this.setSeriesItem('events', j, { day: v }),
-                        'Freitag & Samstag'
-                      )
-                    : null}
-                  {input(
-                    'se-ex' + j,
-                    'Text',
-                    ev.text,
-                    (v) => this.setSeriesItem('events', j, { text: v }),
-                    'Zwei, drei Sätze zum Anlass',
-                    true
-                  )}
-                  {input(
-                    'se-ew' + j,
-                    'Wann?',
-                    ev.when,
-                    (v) => this.setSeriesItem('events', j, { when: v }),
-                    '27. November, 19 Uhr'
-                  )}
-                  {input(
-                    'se-eo' + j,
-                    'Wo?',
-                    ev.where,
-                    (v) => this.setSeriesItem('events', j, { where: v }),
-                    'Neues Kino Basel'
-                  )}
-                  {input(
-                    'se-ep' + j,
-                    'Wieviel?',
-                    ev.price,
-                    (v) => this.setSeriesItem('events', j, { price: v }),
-                    'Eintritt frei'
-                  )}
-                  {photoSelect('se-ef' + j, 'Foto', ev.photo, (v) =>
-                    this.setSeriesItem('events', j, { photo: v })
-                  )}
-                  {k === 'waslauft' ? (
+                )
+                return group(
+                  <>
+                    {input(
+                      'se-rh' + j,
+                      'Wahl ' + (j + 1),
+                      r.heading,
+                      (v) => setRace({ heading: v }),
+                      'Regierungsrat Basel-Landschaft, 2. Wahlgang'
+                    )}
+                    {pills(
+                      'Darstellung',
+                      [
+                        ['duell', 'Duell (2–3 nebeneinander)'],
+                        ['gewaehlt', 'Gewählt ist …']
+                      ],
+                      r.mode,
+                      (v) => setRace({ mode: v })
+                    )}
+                    {pills(
+                      'Werte',
+                      [
+                        ['prozent', 'in Prozent'],
+                        ['stimmen', 'in Stimmen']
+                      ],
+                      r.unit,
+                      (v) => setRace({ unit: v })
+                    )}
+                    <div style={css('font-size: 14px; font-weight: 500')}>
+                      {r.mode === 'gewaehlt' ? 'Gewählt (zuerst), dann die anderen' : 'Kandidierende'}
+                    </div>
+                    {r.candidates.map((c, i) => (
+                      <div
+                        key={i}
+                        style={css(
+                          'display: grid; grid-template-columns: 1fr 1fr 30px; gap: 6px; padding-bottom: 8px; border-bottom: 1px dashed #e6c7bb'
+                        )}
+                      >
+                        <input
+                          type="text"
+                          aria-label={'Name ' + (i + 1)}
+                          placeholder="Vorname Name"
+                          value={c.name}
+                          onChange={(e) => setCand(i, { name: e.target.value })}
+                          style={css(field + '; grid-column: 1 / 3')}
+                        />
+                        <button
+                          type="button"
+                          className="btn"
+                          aria-label={'Kandidat*in ' + (i + 1) + ' entfernen'}
+                          onClick={() => setRace({ candidates: r.candidates.filter((_, q) => q !== i) })}
+                          style={css(
+                            'border: none; background: transparent; color: #770A6A; font-size: 20px; cursor: pointer; padding: 0'
+                          )}
+                        >
+                          ×
+                        </button>
+                        <input
+                          type="text"
+                          aria-label={'Partei ' + (i + 1)}
+                          placeholder="Partei"
+                          value={c.party}
+                          onChange={(e) => setCand(i, { party: e.target.value })}
+                          style={css(field)}
+                        />
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={(r.unit === 'stimmen' ? 'Stimmen ' : 'Prozent ') + (i + 1)}
+                          placeholder={r.unit === 'stimmen' ? 'Stimmen' : '% '}
+                          value={c.value}
+                          onChange={(e) => setCand(i, { value: e.target.value })}
+                          style={css(
+                            field +
+                              '; text-align: right' +
+                              (String(c.value).trim() && parseNumber(c.value) === null
+                                ? '; border-color: #FF0D63; background: #FFE3EC'
+                                : '')
+                          )}
+                        />
+                        <div style={css('grid-column: 1 / 3')}>
+                          {photoSelect('se-rp' + j + '-' + i, 'Porträt', c.photo, (v) =>
+                            setCand(i, { photo: v })
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                    {r.candidates.length < (r.mode === 'duell' ? 3 : 6) ? (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() =>
+                          setRace({
+                            candidates: r.candidates.concat([{ name: '', party: '', value: '', photo: -1 }])
+                          })
+                        }
+                        style={css(BTN_OUTLINE + '; min-height: 34px')}
+                      >
+                        + Kandidat*in
+                      </button>
+                    ) : null}
+                    {input(
+                      'se-rn' + j,
+                      'Zeile unten (optional)',
+                      r.note,
+                      (v) => setRace({ note: v }),
+                      'Absolutes Mehr: 21’345 · Stimmbeteiligung 41 %'
+                    )}
+                    {photoSelect('se-re' + j, 'Wappen (gross und blass unten links)', r.emblem ?? -1, (v) =>
+                      setRace({ emblem: v })
+                    )}
+                    <div style={css(HINT)}>
+                      Porträts und Wappen zuerst oben unter «Fotos» hochladen, dann hier wählen. Freigestellte
+                      Porträts (PNG) wirken am besten.
+                    </div>
                     <button
                       type="button"
                       className="btn"
-                      onClick={() => this.setSeries({ events: raw.events.filter((_, i) => i !== j) })}
+                      onClick={() => this.setSeries({ races: raw.races.filter((_, q) => q !== j) })}
                       style={css(BTN_OUTLINE + '; min-height: 34px')}
                     >
-                      Anlass entfernen
+                      Wahl entfernen
                     </button>
-                  ) : null}
-                </>,
-                'e' + j
-              )
-            )}
+                  </>,
+                  'r' + j
+                )
+              })
+            : raw.events.map((ev, j) =>
+                group(
+                  <>
+                    <div style={css(LBL + '; font-weight: 700')}>
+                      {k === 'kulturtipp' ? 'Anlass' : 'Anlass ' + (j + 1)}
+                    </div>
+                    {input(
+                      'se-et' + j,
+                      'Name',
+                      ev.title,
+                      (v) => this.setSeriesItem('events', j, { title: v }),
+                      'Filmfestival Frauenstark'
+                    )}
+                    {k === 'waslauft'
+                      ? input(
+                          'se-ed' + j,
+                          'Tag',
+                          ev.day,
+                          (v) => this.setSeriesItem('events', j, { day: v }),
+                          'Freitag & Samstag'
+                        )
+                      : null}
+                    {input(
+                      'se-ex' + j,
+                      'Text',
+                      ev.text,
+                      (v) => this.setSeriesItem('events', j, { text: v }),
+                      'Zwei, drei Sätze zum Anlass',
+                      true
+                    )}
+                    {input(
+                      'se-ew' + j,
+                      'Wann?',
+                      ev.when,
+                      (v) => this.setSeriesItem('events', j, { when: v }),
+                      '27. November, 19 Uhr'
+                    )}
+                    {input(
+                      'se-eo' + j,
+                      'Wo?',
+                      ev.where,
+                      (v) => this.setSeriesItem('events', j, { where: v }),
+                      'Neues Kino Basel'
+                    )}
+                    {input(
+                      'se-ep' + j,
+                      'Wieviel?',
+                      ev.price,
+                      (v) => this.setSeriesItem('events', j, { price: v }),
+                      'Eintritt frei'
+                    )}
+                    {photoSelect('se-ef' + j, 'Foto', ev.photo, (v) =>
+                      this.setSeriesItem('events', j, { photo: v })
+                    )}
+                    {k === 'waslauft' ? (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => this.setSeries({ events: raw.events.filter((_, i) => i !== j) })}
+                        style={css(BTN_OUTLINE + '; min-height: 34px')}
+                      >
+                        Anlass entfernen
+                      </button>
+                    ) : null}
+                  </>,
+                  'e' + j
+                )
+              )}
         {k !== 'kulturtipp' ? (
           <button
             type="button"
@@ -4969,15 +5147,30 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 ? this.setSeries({
                     votes: raw.votes.concat([{ heading: '', rows: [{ title: '', yes: '' }] }])
                   })
-                : this.setSeries({
-                    events: raw.events.concat([
-                      { title: '', text: '', when: '', where: '', price: '', day: '', photo: -1 }
-                    ])
-                  })
+                : k === 'wahl'
+                  ? this.setSeries({
+                      races: (raw.races || []).concat([
+                        {
+                          heading: '',
+                          mode: 'duell',
+                          unit: 'prozent',
+                          note: '',
+                          candidates: [
+                            { name: '', party: '', value: '', photo: -1 },
+                            { name: '', party: '', value: '', photo: -1 }
+                          ]
+                        }
+                      ])
+                    })
+                  : this.setSeries({
+                      events: raw.events.concat([
+                        { title: '', text: '', when: '', where: '', price: '', day: '', photo: -1 }
+                      ])
+                    })
             }
             style={css(BTN_OUTLINE)}
           >
-            {k === 'abstimmung' ? '+ Ebene' : '+ Anlass'}
+            {k === 'abstimmung' ? '+ Ebene' : k === 'wahl' ? '+ Wahl' : '+ Anlass'}
           </button>
         ) : null}
         {group(
@@ -7688,6 +7881,34 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     }
                   ]
                 },
+                // Placeholder names: no real candidates in an example.
+                wahl: {
+                  ...newSeriesPost('wahl'),
+                  sub: 'Beispielwerte',
+                  photo: jWide,
+                  races: [
+                    {
+                      heading: 'Regierungsrat, 2. Wahlgang',
+                      mode: 'duell',
+                      unit: 'prozent',
+                      note: 'Stimmbeteiligung 41 %',
+                      candidates: [
+                        { name: 'Kandidatin A', party: 'Partei X', value: '51,3', photo: -1 },
+                        { name: 'Kandidat B', party: 'Partei Y', value: '48,7', photo: -1 }
+                      ]
+                    },
+                    {
+                      heading: 'Ersatzwahl Gemeinderat',
+                      mode: 'gewaehlt',
+                      unit: 'stimmen',
+                      note: 'Absolutes Mehr: 4’210',
+                      candidates: [
+                        { name: 'Kandidatin C', party: 'Partei Z', value: '5’128', photo: -1 },
+                        { name: 'Kandidat D', party: 'Partei X', value: '3’311', photo: -1 }
+                      ]
+                    }
+                  ]
+                },
                 kulturtipp: {
                   ...newSeriesPost('kulturtipp'),
                   title: '«Name des Anlasses»',
@@ -7746,7 +7967,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 <>
                   {section(
                     'Wiederkehrende Posts',
-                    'Wiederkehrende Grafik-Posts, bisher in Adobe Express: Abstimmungssonntag, Kulturtipp und «Bajour, was lauft?». Im Generator unter Social › Wiederkehrende Posts, Inhalte von Hand (beim Abstimmungssonntag vom BFS), Fotos zum Hochladen. Texte hier sind Platzhalter.',
+                    'Wiederkehrende Grafik-Posts, bisher in Adobe Express: Abstimmungssonntag, Wahlsonntag, Kulturtipp und «Bajour, was lauft?». Im Generator unter Social › Wiederkehrende Posts, Inhalte von Hand (beim Abstimmungssonntag vom BFS), Fotos zum Hochladen. Texte hier sind Platzhalter.',
                     SERIES.map((x) => (
                       <div key={x.id} style={css('display: flex; flex-direction: column; gap: 12px')}>
                         <h3 style={css(H3 + '; font-size: 18px')}>{x.name}</h3>

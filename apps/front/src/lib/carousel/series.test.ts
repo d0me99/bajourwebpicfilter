@@ -2,6 +2,9 @@ import {
   eventInfo,
   newSeriesPost,
   parseVotes,
+  raceCandidates,
+  candidateLine,
+  type Race,
   groupVotes,
   voteDecimals,
   formatShare,
@@ -233,5 +236,71 @@ describe('live state of a voting Sunday', () => {
     expect(voteDayHeadline(day, new Date('2026-12-08T10:00:00Z'))).toBe(
       'Neueste Resultate beim BFS: 29. November 2026.'
     )
+  })
+})
+
+describe('Wahlsonntag', () => {
+  const race = (patch: Partial<Race> = {}): Race => ({
+    heading: 'Regierungsrat',
+    mode: 'duell',
+    unit: 'prozent',
+    note: '',
+    candidates: [
+      { name: 'Anna A', party: 'SP', value: '51,3', photo: -1 },
+      { name: 'Ben B', party: 'FDP', value: '48,7', photo: 2 },
+      { name: '', party: '', value: '10', photo: -1 }
+    ],
+    ...patch
+  })
+
+  it('reads percent, picks the leader and skips empty rows', () => {
+    const { list, winner } = raceCandidates(race())
+    expect(list.map((c) => [c.name, c.label, c.photo])).toEqual([
+      ['Anna A', '51,3 %', -1],
+      ['Ben B', '48,7 %', 2]
+    ])
+    expect(winner).toBe(0)
+  })
+
+  it('turns votes into shares and labels with thousands', () => {
+    const { list, winner } = raceCandidates(
+      race({
+        unit: 'stimmen',
+        candidates: [
+          { name: 'C', party: '', value: '3’311', photo: -1 },
+          { name: 'D', party: 'GLP', value: '5128', photo: -1 }
+        ]
+      })
+    )
+    expect(list.map((c) => c.label)).toEqual(['3311 Stimmen', '5128 Stimmen'])
+    expect(Math.round(list[1]!.share)).toBe(61)
+    expect(winner).toBe(1)
+  })
+
+  it('«Gewählt ist» takes the first; a tie has no leader', () => {
+    expect(raceCandidates(race({ mode: 'gewaehlt' })).winner).toBe(0)
+    const tie = race({
+      candidates: [
+        { name: 'A', party: '', value: '50', photo: -1 },
+        { name: 'B', party: '', value: '50', photo: -1 }
+      ]
+    })
+    expect(raceCandidates(tie).winner).toBe(-1)
+  })
+
+  it('makes a cover, one slide per race and a caption', () => {
+    const p = newSeriesPost('wahl')
+    p.races = [race(), race({ heading: 'Leer', candidates: [] })]
+    expect(seriesSlides(p).map((x) => x.type)).toEqual(['cover', 'race', 'cta'])
+    expect(seriesSlides(p)[0]).toMatchObject({ label: 'Wahlsonntag', title: 'Die Resultate' })
+    expect(seriesCaption(p)).toContain('Gewählt ist Anna A, SP.')
+    expect(seriesCaption(p)).toContain('Ben B, FDP: 48,7 %')
+    expect(candidateLine({ name: 'X', party: '' })).toBe('X')
+  })
+
+  it('carries the coat of arms to the vote slide', () => {
+    const p = newSeriesPost('abstimmung')
+    p.votes[0] = { heading: 'Basel-Stadt', rows: [{ title: 'A', yes: '40' }], emblem: 3 }
+    expect(seriesSlides(p)[1]).toMatchObject({ type: 'vote', emblem: 3 })
   })
 })

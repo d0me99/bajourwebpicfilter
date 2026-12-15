@@ -21,6 +21,11 @@ export const SERIES = [
     id: 'waslauft',
     name: '«Bajour, was lauft?»',
     hint: 'Freitag: die Anlässe des Wochenendes, einer pro Slide'
+  },
+  {
+    id: 'wahl',
+    name: 'Wahlsonntag',
+    hint: 'Pro Wahl ein Duell mit Porträts oder «Gewählt ist …», in Prozent oder Stimmen'
   }
 ] as const
 export type SeriesKind = (typeof SERIES)[number]['id']
@@ -37,7 +42,8 @@ export const SALES_COLORS = { accent: '#A8EEA6', dark: '#1A1A1A', bg: '#ECFBEA' 
 export const SERIES_LABELS: Record<SeriesKind, string> = {
   abstimmung: 'Abstimmungssonntag',
   kulturtipp: 'Kulturtipp',
-  waslauft: '«Bajour, was lauft?»'
+  waslauft: '«Bajour, was lauft?»',
+  wahl: 'Wahlsonntag'
 }
 
 export interface SeriesEvent {
@@ -61,6 +67,77 @@ export interface VoteRow {
 export interface VoteGroup {
   heading: string
   rows: VoteRow[]
+  /** Coat of arms (index into the post's photos), drawn large and faint; -1 or missing for none. */
+  emblem?: number
+}
+
+// --- Elections («Wahlsonntag») ------------------------------------------------------------
+
+export interface Candidate {
+  name: string
+  party: string
+  /** Percent or votes as typed («49,2», «12’345»). */
+  value: string
+  /** Portrait (index into the post's photos), -1 for none. */
+  photo: number
+}
+
+/** «duell»: candidates side by side with a bar; «gewaehlt»: the first candidate is elected. */
+export type RaceMode = 'duell' | 'gewaehlt'
+export type RaceUnit = 'prozent' | 'stimmen'
+
+export interface Race {
+  /** «Regierungsrat Basel-Landschaft, 2. Wahlgang». */
+  heading: string
+  mode: RaceMode
+  unit: RaceUnit
+  candidates: Candidate[]
+  /** Small line at the foot: «Absolutes Mehr: 21’345», «Stimmbeteiligung 41 %». */
+  note: string
+  emblem?: number
+}
+
+export interface RaceCandidate {
+  name: string
+  party: string
+  value: number
+  /** Share of the shown candidates in percent (votes) or the typed percent. */
+  share: number
+  /** «51,2 %» or «12’345 Stimmen». */
+  label: string
+  photo: number
+}
+
+/** The filled candidates with their shares and labels, the winner first for «gewaehlt». */
+export function raceCandidates(r: Race): { list: RaceCandidate[]; winner: number } {
+  const filled = (r.candidates || [])
+    .map((c) => ({ c, n: parseNumber(String(c.value || '')) }))
+    .filter(({ c, n }) => String(c.name || '').trim() && n !== null) as { c: Candidate; n: number }[]
+  const votes = r.unit === 'stimmen'
+  const total = filled.reduce((sum, x) => sum + x.n, 0)
+  const dec = votes ? 0 : filled.some(({ n }) => Math.round(n * 10) % 10 !== 0) ? 1 : 0
+  const list = filled.map(({ c, n }) => ({
+    name: c.name.trim(),
+    party: String(c.party || '').trim(),
+    value: n,
+    share: votes ? (total > 0 ? (n / total) * 100 : 0) : Math.max(0, Math.min(100, n)),
+    label: votes ? `${formatNumber(Math.round(n), 0)} Stimmen` : formatShare(n, dec),
+    photo: c.photo ?? -1
+  }))
+  if (!list.length) return { list, winner: -1 }
+  if (r.mode === 'gewaehlt') return { list, winner: 0 }
+  let winner = 0
+  list.forEach((x, i) => {
+    if (x.value > (list[winner] as RaceCandidate).value) winner = i
+  })
+  // A tie has no winner.
+  const top = list.filter((x) => x.value === (list[winner] as RaceCandidate).value).length
+  return { list, winner: top > 1 ? -1 : winner }
+}
+
+/** «Name, Partei». */
+export function candidateLine(c: Pick<RaceCandidate, 'name' | 'party'>): string {
+  return c.party ? `${c.name}, ${c.party}` : c.name
 }
 
 export interface SeriesPost {
@@ -75,6 +152,8 @@ export interface SeriesPost {
   /** Cover photo, -1 for none. */
   photo: number
   votes: VoteGroup[]
+  /** Elections («wahl»). */
+  races?: Race[]
   events: SeriesEvent[]
   /** Question on the last slide; empty leaves the slide out. */
   cta: string
@@ -283,7 +362,16 @@ export function eventInfo(ev: Pick<SeriesEvent, 'when' | 'where' | 'price'>): [s
 
 export type SeriesSlide =
   | { type: 'cover'; label: string; title: string; sub: string; list: string[]; photo: number }
-  | { type: 'vote'; heading: string; votes: Vote[]; decimals: number }
+  | { type: 'vote'; heading: string; votes: Vote[]; decimals: number; emblem: number }
+  | {
+      type: 'race'
+      heading: string
+      mode: RaceMode
+      list: RaceCandidate[]
+      winner: number
+      note: string
+      emblem: number
+    }
   | { type: 'event'; event: SeriesEvent }
   | { type: 'cta'; text: string }
 
@@ -304,7 +392,35 @@ export function seriesSlides(post: SeriesPost): SeriesSlide[] {
     for (const g of post.votes) {
       const votes = groupVotes(g)
       if (votes.length)
-        out.push({ type: 'vote', heading: g.heading.trim(), votes, decimals: voteDecimals(votes) })
+        out.push({
+          type: 'vote',
+          heading: g.heading.trim(),
+          votes,
+          decimals: voteDecimals(votes),
+          emblem: g.emblem ?? -1
+        })
+    }
+  } else if (post.kind === 'wahl') {
+    out.push({
+      type: 'cover',
+      label,
+      title: post.title.trim(),
+      sub: post.sub.trim(),
+      list: [],
+      photo: post.photo
+    })
+    for (const r of post.races || []) {
+      const { list, winner } = raceCandidates(r)
+      if (!list.length) continue
+      out.push({
+        type: 'race',
+        heading: r.heading.trim(),
+        mode: r.mode,
+        list: r.mode === 'duell' ? list.slice(0, 3) : list.slice(0, 6),
+        winner,
+        note: String(r.note || '').trim(),
+        emblem: r.emblem ?? -1
+      })
     }
   } else if (post.kind === 'kulturtipp') {
     const ev = events[0]
@@ -352,6 +468,23 @@ export function seriesCaption(post: SeriesPost): string {
       )
     }
     parts.push('#abstimmungen #basel #bajour')
+  } else if (post.kind === 'wahl') {
+    parts.push(post.title.trim() || 'Das sind die Resultate vom Wahlsonntag.')
+    for (const r of post.races || []) {
+      const { list, winner } = raceCandidates(r)
+      if (!list.length) continue
+      const head = r.heading.trim()
+      const lead =
+        winner >= 0 && (r.mode === 'gewaehlt' || list.length > 1)
+          ? `Gewählt ist ${candidateLine(list[winner] as RaceCandidate)}.`
+          : ''
+      parts.push(
+        [head, lead, ...list.map((c) => `${candidateLine(c)}: ${c.label}`), String(r.note || '').trim()]
+          .filter(Boolean)
+          .join('\n')
+      )
+    }
+    parts.push('#wahlen #basel #bajour')
   } else if (post.kind === 'kulturtipp') {
     const ev = events[0]
     if (ev) {
@@ -395,7 +528,7 @@ export function newSeriesPost(kind: SeriesKind, sender: Sender = 'redaktion'): S
     sender,
     partner: '',
     label: '',
-    title: kind === 'abstimmung' ? 'Die Resultate' : '',
+    title: kind === 'abstimmung' || kind === 'wahl' ? 'Die Resultate' : '',
     sub: kind === 'waslauft' ? 'dieses Wochenende in Basel' : kind === 'abstimmung' ? '' : '',
     photo: -1,
     votes:
@@ -403,6 +536,21 @@ export function newSeriesPost(kind: SeriesKind, sender: Sender = 'redaktion'): S
         ? [
             { heading: 'Basel-Stadt', rows: [{ title: '', yes: '' }] },
             { heading: 'Schweiz', rows: [{ title: '', yes: '' }] }
+          ]
+        : [],
+    races:
+      kind === 'wahl'
+        ? [
+            {
+              heading: '',
+              mode: 'duell',
+              unit: 'prozent',
+              candidates: [
+                { name: '', party: '', value: '', photo: -1 },
+                { name: '', party: '', value: '', photo: -1 }
+              ],
+              note: ''
+            }
           ]
         : [],
     events:
@@ -414,9 +562,11 @@ export function newSeriesPost(kind: SeriesKind, sender: Sender = 'redaktion'): S
     cta:
       kind === 'abstimmung'
         ? 'Hast du so abgestimmt? Schreib es in die Kommentare!'
-        : kind === 'kulturtipp'
-          ? "Und wo zieht es dich heute hin? Schreib's in die Kommentare!"
-          : 'Was hast du für Pläne? Lass es uns wissen!'
+        : kind === 'wahl'
+          ? 'Hättest du so gewählt? Schreib es in die Kommentare!'
+          : kind === 'kulturtipp'
+            ? "Und wo zieht es dich heute hin? Schreib's in die Kommentare!"
+            : 'Was hast du für Pläne? Lass es uns wissen!'
   }
 }
 
@@ -458,6 +608,8 @@ export interface SeriesDraw {
   credit: (index: number) => string
   /** Story: room kept free at the top and bottom (formats.ts `formatInset`). */
   inset?: Inset
+  /** Paints photo `index` unrastered, whole and faint (a coat of arms); false when there is none. */
+  emblem?: (index: number, x: number, y: number, w: number, h: number) => boolean
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -571,6 +723,132 @@ export function creditTag(ctx: Ctx, text: string, x: number, y: number) {
   ctx.fillRect(x, y - 30, w, 30)
   ctx.fillStyle = '#FFFFFF'
   ctx.fillText(text, x + 8, y - 9)
+}
+
+/** Initials in a dotted square: the placeholder when a candidate has no portrait. */
+function monogram(ctx: Ctx, name: string, x: number, y: number, w: number, h: number, P: SeriesPalette) {
+  ctx.fillStyle = P.dark
+  ctx.fillRect(x, y, w, h)
+  dotField(ctx, x, y + h * 0.45, w, h * 0.55, P.accent, 30, 0.1, 0.9)
+  const ini = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
+  ctx.fillStyle = P.onDark
+  ctx.font = `900 ${Math.round(Math.min(w, h) * 0.34)}px Roboto, sans-serif`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(ini, x + w / 2, y + h * 0.42)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+}
+
+/**
+ * An election: «duell» puts the candidates side by side, portrait, «Name, Partei», value and one
+ * bar split between them (the leader solid, the others the raster gradient); «gewaehlt» shows the
+ * elected candidate large under a «Gewählt ist» banner, the others listed below.
+ */
+function drawRace(
+  ctx: Ctx,
+  s: Extract<SeriesSlide, { type: 'race' }>,
+  d: SeriesDraw,
+  W: number,
+  H: number,
+  T: number,
+  B: number,
+  pad: number,
+  emblem: (i: number) => void
+) {
+  const P = d.pal
+  const noCol = P.accent === '#FFFFFF' || P.accent === P.bg ? P.dark : P.accent
+  emblem(s.emblem)
+  const band = Math.min(200, Math.round((B - T) * 0.14))
+  dotRows(ctx, 0, B - band, W, H - B + band, P.accent, 30)
+  logo(ctx, W - pad - 96, T + pad - 10, 96)
+  ctx.fillStyle = P.dark
+  const fh = wrapFit(ctx, s.heading || 'Wahl', '900', W - pad * 2 - 120, 170, 72, 40, 1.08)
+  drawLines(ctx, fh, pad, T + pad + fh.size, 1.08)
+  let y = T + pad + fh.lines.length * fh.size * 1.08 + 36
+  const bw = W - pad * 2
+  const bottom = B - band - (s.note ? 70 : 30)
+
+  if (s.mode === 'gewaehlt') {
+    const el = s.list[0] as RaceCandidate
+    y += boxLines(ctx, ['Gewählt ist'], pad - 12, y, 54, '900', P.accent, P.onAccent) + 18
+    const rest = s.list.slice(1)
+    const listH = rest.length ? 40 + (rest.length + 1) * 62 : 0
+    const ph = Math.max(220, Math.min(Math.round((B - T) * 0.42), bottom - y - listH - 150))
+    if (!(el.photo >= 0 && d.photo(el.photo, pad, y, bw, ph))) monogram(ctx, el.name, pad, y, bw, ph, P)
+    else creditTag(ctx, d.credit(el.photo), pad, y + ph)
+    y += ph - 30
+    const nf = wrapFit(ctx, el.name, '900', bw - 40, 150, 76, 44, 1.1)
+    y += boxLines(ctx, nf.lines, pad - 12, y, nf.size, '900', P.dark, P.onDark, 1.1)
+    const sub = [el.party, el.label].filter(Boolean).join(' · ')
+    if (sub) y += boxLines(ctx, [sub], pad - 12, y, 40, '700', P.bg, P.dark, 1.3)
+    if (rest.length) {
+      y += 30
+      const max = Math.max(...s.list.map((c) => c.value), 1)
+      s.list.forEach((c, i) => {
+        const ry = y + i * 62
+        ctx.fillStyle = P.dark
+        ctx.font = `${i === 0 ? 900 : 500} 32px Roboto, sans-serif`
+        ctx.fillText(candidateLine(c), pad, ry + 32)
+        ctx.textAlign = 'right'
+        ctx.fillText(c.label, pad + bw, ry + 32)
+        ctx.textAlign = 'left'
+        rasterBar(ctx, pad, ry + 42, (bw * c.value) / max, 12, 6, i === 0 ? P.dark : noCol, 'right', i === 0)
+      })
+    }
+  } else {
+    const n = s.list.length,
+      gap = 28,
+      colW = (bw - gap * (n - 1)) / n
+    const barH = 72,
+      valSize = n > 2 ? 52 : 64
+    const ph = Math.max(200, Math.min(colW * 1.45, bottom - y - barH - valSize - 230))
+    s.list.forEach((c, i) => {
+      const x = pad + i * (colW + gap)
+      if (!(c.photo >= 0 && d.photo(c.photo, x, y, colW, ph))) monogram(ctx, c.name, x, y, colW, ph, P)
+      else creditTag(ctx, d.credit(c.photo), x, y + ph)
+      let ty = y + ph - 24
+      const nf = wrapFit(ctx, c.name, '900', colW - 30, 110, n > 2 ? 40 : 50, 26, 1.1)
+      ty += boxLines(ctx, nf.lines, x - 8, ty, nf.size, '900', P.dark, P.onDark, 1.1)
+      if (c.party) boxLines(ctx, [c.party], x - 8, ty, n > 2 ? 26 : 30, '700', P.bg, P.dark, 1.3)
+      ctx.fillStyle = P.dark
+      // The value fits its column («12’345 Stimmen» in three columns).
+      let vs = valSize
+      ctx.font = `${i === s.winner ? 900 : 500} ${vs}px Roboto, sans-serif`
+      while (vs > 24 && ctx.measureText(c.label).width > colW - 8) {
+        vs -= 2
+        ctx.font = `${i === s.winner ? 900 : 500} ${vs}px Roboto, sans-serif`
+      }
+      ctx.textAlign = n === 2 && i === 1 ? 'right' : 'left'
+      ctx.fillText(c.label, n === 2 && i === 1 ? x + colW : x, y + ph + 150)
+      ctx.textAlign = 'left'
+    })
+    // One bar split between the candidates in proportion to their values.
+    const by = y + ph + 180
+    const sum = s.list.reduce((a, c) => a + c.share, 0) || 1
+    let x = pad
+    s.list.forEach((c, i) => {
+      const w = i === n - 1 ? pad + bw - x : Math.round((bw * c.share) / sum)
+      const col = i % 2 === 0 ? P.dark : noCol
+      rasterBar(ctx, x, by, w, barH, barH / 3, col, i === 0 ? 'right' : 'left', i === s.winner)
+      x += w
+    })
+    if (n === 2) {
+      ctx.fillStyle = P.dark
+      ctx.fillRect(pad + bw / 2 - 2, by - 10, 4, barH + 20)
+    }
+  }
+  if (s.note) {
+    ctx.fillStyle = P.dark
+    ctx.font = '500 30px Roboto, sans-serif'
+    ctx.fillText(s.note, pad, B - band - 30)
+  }
 }
 
 /** Draws one slide of a series post at W × H (1080 × 1350). */
@@ -691,7 +969,19 @@ export function drawSeriesSlide(ctx: Ctx, s: SeriesSlide, d: SeriesDraw, W = SER
     presented(ctx, d, W, B)
     return
   }
+  // A coat of arms, large and faint at the bottom left, under everything else.
+  const emblem = (i: number) => {
+    if (i < 0 || !d.emblem) return
+    const sz = Math.round((B - T) * 0.5)
+    d.emblem(i, -Math.round(sz * 0.12), B - Math.round(sz * 0.9), sz, sz)
+  }
+  if (s.type === 'race') {
+    drawRace(ctx, s, d, W, H, T, B, pad, emblem)
+    presented(ctx, d, W, B)
+    return
+  }
   if (s.type === 'vote') {
+    emblem(s.emblem)
     const band = Math.min(260, Math.round((B - T) * 0.19))
     dotRows(ctx, 0, B - band, W, H - B + band, P.accent, 30)
     logo(ctx, W - pad - 96, T + pad - 10, 96)

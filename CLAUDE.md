@@ -172,7 +172,11 @@ bundle reads the federal and cantonal BFS files, groups Schweiz / Basel-Stadt / 
 cantons' federal results, shortens the official titles (`shortTitle`), no date = latest Sunday; tie-break
 questions and uncounted votes become notes, `voteDayGroups` in `series.ts`; opening the tool shows the newest
 state with «ausgezählt / Zwischenstand / noch offen» per vote, `voteDayHeadline`, and «Jede Minute automatisch
-aktualisieren» refills the levels when the BFS publishes new numbers), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by
+aktualisieren» refills the levels when the BFS publishes new numbers; a level may carry a coat of arms, `emblem`,
+an uploaded picture drawn large and faint at the bottom left, kept when numbers refresh), «Wahlsonntag» (`races`:
+per election «Duell» — 2–3 candidates side by side, portrait or dotted monogram, «Name, Partei», value, one raster bar
+split between them, the leader solid — or «Gewählt ist …» — banner, large portrait, the others listed; values in
+percent or votes, `raceCandidates`, `drawRace`; no data source, typed by hand), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by
 hand with uploaded photos, PNG or ZIP, with a caption (`seriesCaption`). «Absender: Sales»
 draws the same formats in the partner green (`SALES_COLORS`, measured on the sales team's posts) with
 «präsentiert von …» on every slide.

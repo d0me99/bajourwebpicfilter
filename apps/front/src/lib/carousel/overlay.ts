@@ -19,6 +19,7 @@ export const OV_STYLES: { id: OverlayStyle; name: string; hint: string }[] = [
 
 export type OverlaySender = 'redaktion' | 'sales'
 export type OverlaySide = 'links' | 'rechts'
+export type OverlayPlace = 'oben' | 'unten'
 
 export interface OverlaySpec {
   style: OverlayStyle
@@ -31,6 +32,8 @@ export interface OverlaySpec {
   foot: string
   partner: string
   side: OverlaySide
+  /** Text block under the profile line («oben») or in the lower third («unten»). */
+  place: OverlayPlace
   logo: boolean
 }
 
@@ -43,6 +46,7 @@ export function newOverlay(): OverlaySpec {
     foot: 'Mehr auf bajour.ch',
     partner: '',
     side: 'links',
+    place: 'oben',
     logo: true
   }
 }
@@ -183,43 +187,60 @@ export function drawOverlay(ctx: Ctx, o: OverlaySpec, d: OverlayDraw, W = OV_W, 
 
   // Top block: emblem badge, then roof line and place stacked beside it.
   const y0 = safe.y + Math.round(12 * k)
-  // The Bajour logo (newsroom) keeps its corner opposite the emblem; the text runs between them.
+  const low = o.place === 'unten'
   const showLogo = o.logo && o.sender === 'redaktion' && o.style !== 'ecke'
   const logoS = Math.round(108 * k)
   const emblemSpace = hasEmblem ? badgeS + gap : 0,
     logoSpace = showLogo ? logoS + gap : 0
-  const textX0 = left ? safe.x + emblemSpace : safe.x + logoSpace
-  const textW = safe.w - emblemSpace - logoSpace
+  // At the bottom the text block has the whole width; emblem and logo stay up top.
+  const textX0 = low ? safe.x : left ? safe.x + emblemSpace : safe.x + logoSpace
+  const textW = low ? safe.w : safe.w - emblemSpace - logoSpace
+  const flush = left || (!low && !hasEmblem)
   if (hasEmblem) badge(ctx, d, left ? safe.x : safe.x + safe.w - badgeS, y0, badgeS)
-  let y = y0
+  if (showLogo) drawLogo(ctx, left ? safe.x + safe.w - logoS : safe.x, y0, logoS, '#000000', '#FFFFFF')
+
+  // Measure first, so a block in the lower third can end just above the reply field.
   const roofSize = Math.round((o.style === 'ecke' ? 34 : 38) * k)
-  if (roof) {
-    ctx.font = `800 ${roofSize}px Roboto, sans-serif`
-    const t = roof.toUpperCase()
-    const w = ctx.measureText(t).width + roofSize * 0.56 * 2
-    const x = left || !hasEmblem ? textX0 : textX0 + textW - w
-    y += boxLines(ctx, [t], x, y, roofSize, '800', C.accent, C.onAccent, 1.5)
-  }
+  const roofH = roof ? Math.round(roofSize * 1.5) : 0
+  let size = Math.round(66 * k)
+  let lines: string[] = []
   if (title && o.style !== 'ecke') {
-    let size = Math.round(66 * k)
     ctx.font = `900 ${size}px Roboto, sans-serif`
-    let lines = wrap(ctx, title, textW - size * 0.6)
+    lines = wrap(ctx, title, textW - size * 1.4)
     while (lines.length > 2 && size > 40 * k) {
       size -= 4
       ctx.font = `900 ${size}px Roboto, sans-serif`
-      lines = wrap(ctx, title, textW - size * 0.6)
+      lines = wrap(ctx, title, textW - size * 1.4)
     }
     lines = lines.slice(0, 2)
+  }
+  const titleH = lines.length * Math.round(size * 1.22)
+  const foot = overlayFoot(o)
+  const footSize = Math.round(36 * k),
+    footLines = o.style === 'rahmen' && foot ? 1 : 0
+  ctx.font = `700 ${footSize}px Roboto, sans-serif`
+  const footRows = footLines ? wrap(ctx, foot, safe.w - footSize).slice(0, 2) : []
+  const footH = footRows.length * Math.round(footSize * 1.4)
+  const bottom = safe.y + safe.h - Math.round(12 * k)
+
+  let y = low ? bottom - (footH ? footH + gap : 0) - titleH - roofH : y0
+  if (roof) {
+    ctx.font = `800 ${roofSize}px Roboto, sans-serif`
+    const t = roof.toUpperCase()
+    const w = ctx.measureText(t).width + roofSize * 0.56
+    const x = flush ? textX0 : textX0 + textW - w
+    y += boxLines(ctx, [t], x, y, roofSize, '800', C.accent, C.onAccent, 1.5)
+  }
+  if (lines.length) {
     ctx.font = `900 ${size}px Roboto, sans-serif`
     const widest = Math.max(...lines.map((l) => ctx.measureText(l).width)) + size * 0.56
-    const x = left || !hasEmblem ? textX0 : textX0 + textW - widest
+    const x = flush ? textX0 : textX0 + textW - widest
     const h = boxLines(ctx, lines, x, y, size, '900', C.main, C.onMain, 1.22)
-    // The raster tail after the widest line, as on the lower thirds.
+    // The raster tail on the open side of the title box.
     const tail = Math.round(18 * k)
-    const tx = left || !hasEmblem ? x + widest : x - tail * 4
     ctx.save()
-    ctx.translate(tx + (left || !hasEmblem ? 0 : tail * 4), y)
-    if (!(left || !hasEmblem)) ctx.scale(-1, 1)
+    ctx.translate(flush ? x + widest : x, y)
+    if (!flush) ctx.scale(-1, 1)
     for (let i = 0; i < 4; i++) {
       const r = (tail / 2) * (0.9 - i * 0.22)
       ctx.fillStyle = C.main
@@ -233,43 +254,33 @@ export function drawOverlay(ctx: Ctx, o: OverlaySpec, d: OverlayDraw, W = OV_W, 
     y += h
   }
 
-  if (showLogo) drawLogo(ctx, left ? safe.x + safe.w - logoS : safe.x, y0, logoS, '#000000', '#FFFFFF')
-
-  // Foot line.
-  const foot = overlayFoot(o)
-  if (o.style === 'rahmen' && foot) {
-    const size = Math.round(36 * k)
-    ctx.font = `700 ${size}px Roboto, sans-serif`
-    const lines = wrap(ctx, foot, safe.w - size).slice(0, 2)
-    const lh = Math.round(size * 1.4)
-    const yb = safe.y + safe.h - lh * lines.length - Math.round(12 * k)
-    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width)) + size * 0.56
+  if (footRows.length) {
+    ctx.font = `700 ${footSize}px Roboto, sans-serif`
+    const widest = Math.max(...footRows.map((l) => ctx.measureText(l).width)) + footSize * 0.56
     boxLines(
       ctx,
-      lines,
+      footRows,
       (W - widest) / 2,
-      yb,
-      size,
+      bottom - footH,
+      footSize,
       '700',
       o.sender === 'sales' ? C.accent : C.light,
       o.sender === 'sales' ? C.onAccent : C.onLight,
       1.4
     )
   } else if (o.sender === 'sales' && foot) {
-    // Sales always says who presents, also without the frame.
-    const size = Math.round(30 * k)
-    ctx.font = `700 ${size}px Roboto, sans-serif`
-    const w = ctx.measureText(foot).width + size * 0.56
-    boxLines(
-      ctx,
-      [foot],
-      left ? safe.x : safe.x + safe.w - w,
-      Math.max(y, y0 + (hasEmblem ? badgeS : 0)) + Math.round(16 * k),
-      size,
-      '700',
-      C.accent,
-      C.onAccent,
-      1.4
-    )
+    // «präsentiert von …» under the profile line, beside the emblem when the text sits below.
+    const fs = Math.round(30 * k)
+    ctx.font = `700 ${fs}px Roboto, sans-serif`
+    const w = ctx.measureText(foot).width + fs * 0.56
+    const fx = low
+      ? left
+        ? safe.x + emblemSpace
+        : safe.x + safe.w - emblemSpace - w
+      : left
+        ? safe.x
+        : safe.x + safe.w - w
+    const fy = low ? y0 : Math.max(y, y0 + (hasEmblem ? badgeS : 0)) + Math.round(16 * k)
+    boxLines(ctx, [foot], fx, fy, fs, '700', C.accent, C.onAccent, 1.4)
   }
 }

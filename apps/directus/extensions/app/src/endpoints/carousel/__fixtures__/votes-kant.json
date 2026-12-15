@@ -1,0 +1,459 @@
+{
+ "abstimmtag": "20260614",
+ "timestamp": "2026-08-12T16:22:57",
+ "kantone": [
+  {
+   "geoLevelnummer": 1,
+   "geoLevelname": "ZH",
+   "nochKeineInformation": false,
+   "vorlagen": [
+    {
+     "vorlagenId": 548599,
+     "reihenfolgeAnzeige": 1,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Verfassung des Kantons Zürich (Änderung vom 15. September 2025; Vertretung von Kantonsratsmitgliedern)"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": true,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 64.092897719,
+      "jaStimmenAbsolut": 322004,
+      "neinStimmenAbsolut": 180398,
+      "stimmbeteiligungInProzent": 56.116402989,
+      "eingelegteStimmzettel": 530566,
+      "anzahlStimmberechtigte": 945474,
+      "gueltigeStimmen": 502402
+     }
+    },
+    {
+     "vorlagenId": 548600,
+     "reihenfolgeAnzeige": 2,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Kantonale Volksinitiative «Wohneigentum wieder ermöglichen (Wohneigentums-Initiative)»"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": false,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 25.143590406,
+      "jaStimmenAbsolut": 130498,
+      "neinStimmenAbsolut": 388513,
+      "stimmbeteiligungInProzent": 56.701083266,
+      "eingelegteStimmzettel": 536094,
+      "anzahlStimmberechtigte": 945474,
+      "gueltigeStimmen": 519011
+     }
+    },
+    {
+     "vorlagenId": 548601,
+     "reihenfolgeAnzeige": 3,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "A. Kantonale Volksinitiative für mehr günstige und gemeinnützige Wohnungen («Wohnungsinitiative»)"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": false,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 40.333695561,
+      "jaStimmenAbsolut": 210821,
+      "neinStimmenAbsolut": 311871,
+      "stimmbeteiligungInProzent": 56.979039085,
+      "eingelegteStimmzettel": 538722,
+      "anzahlStimmberechtigte": 945474,
+      "gueltigeStimmen": 522692
+     }
+    },
+    {
+     "vorlagenId": 548602,
+     "reihenfolgeAnzeige": 4,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "B. Gegenvorschlag des Kantonsrates vom 17. November 2025"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": true,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 57.850773448,
+      "jaStimmenAbsolut": 292265,
+      "neinStimmenAbsolut": 212940,
+      "stimmbeteiligungInProzent": 56.388118552,
+      "eingelegteStimmzettel": 533135,
+      "anzahlStimmberechtigte": 945474,
+      "gueltigeStimmen": 505205
+     }
+    },
+    {
+     "vorlagenId": 548603,
+     "reihenfolgeAnzeige": 5,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "C. Stichfrage: Welche der beiden Vorlagen soll in Kraft treten, falls sowohl die kantonale Volksinitiative als auch der Gegenvorschlag des Kantonsrates angenommen werden?"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": false,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 39.251667088,
+      "jaStimmenAbsolut": 192363,
+      "neinStimmenAbsolut": 297713,
+      "stimmbeteiligungInProzent": 56.09376884,
+      "eingelegteStimmzettel": 530352,
+      "anzahlStimmberechtigte": 945474,
+      "gueltigeStimmen": 490076
+     }
+    },
+    {
+     "vorlagenId": 548604,
+     "reihenfolgeAnzeige": 6,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "A. Kantonale Volksinitiative «Bezahlbare Wohnungen schützen. Leerkündigungen stoppen (Wohnschutz-Initiative)»"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": false,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 42.717213162,
+      "jaStimmenAbsolut": 222590,
+      "neinStimmenAbsolut": 298488,
+      "stimmbeteiligungInProzent": 57.073277531,
+      "eingelegteStimmzettel": 539613,
+      "anzahlStimmberechtigte": 945474,
+      "gueltigeStimmen": 521078
+     }
+    },
+    {
+     "vorlagenId": 548605,
+     "reihenfolgeAnzeige": 7,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "B. Gegenvorschlag des Kantonsrates"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": true,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 54.323111339,
+      "jaStimmenAbsolut": 272218,
+      "neinStimmenAbsolut": 228891,
+      "stimmbeteiligungInProzent": 56.427146595,
+      "eingelegteStimmzettel": 533504,
+      "anzahlStimmberechtigte": 945474,
+      "gueltigeStimmen": 501109
+     }
+    },
+    {
+     "vorlagenId": 548606,
+     "reihenfolgeAnzeige": 8,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "C. Stichfrage: Welche der beiden Vorlagen soll in Kraft treten, falls sowohl die kantonale Volksinitiative als auch der Gegenvorschlag des Kantonsrates angenommen werden?"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": false,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 41.117035113,
+      "jaStimmenAbsolut": 200742,
+      "neinStimmenAbsolut": 287479,
+      "stimmbeteiligungInProzent": 56.152892623,
+      "eingelegteStimmzettel": 530911,
+      "anzahlStimmberechtigte": 945474,
+      "gueltigeStimmen": 488221
+     }
+    },
+    {
+     "vorlagenId": 548607,
+     "reihenfolgeAnzeige": 9,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Kantonale Volksinitiative «Stopp Prämien-Schock: Für eine automatische Entlastung bei den Krankenkassenprämien»"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": true,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 53.14762864,
+      "jaStimmenAbsolut": 274136,
+      "neinStimmenAbsolut": 241665,
+      "stimmbeteiligungInProzent": 57.173544698,
+      "eingelegteStimmzettel": 540561,
+      "anzahlStimmberechtigte": 945474,
+      "gueltigeStimmen": 515801
+     }
+    }
+   ]
+  },
+  {
+   "geoLevelnummer": 12,
+   "geoLevelname": "BS",
+   "nochKeineInformation": false,
+   "vorlagen": [
+    {
+     "vorlagenId": 562134,
+     "reihenfolgeAnzeige": 1,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Grossratsbeschluss vom 22. Oktober 2025 betreffend Änderung des Gesetzes über die direkten Steuern (Steuergesetz, StG)"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": true,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 53.351577442,
+      "jaStimmenAbsolut": 34312,
+      "neinStimmenAbsolut": 30001,
+      "stimmbeteiligungInProzent": 64.97040628,
+      "eingelegteStimmzettel": 67948,
+      "anzahlStimmberechtigte": 104583,
+      "gueltigeStimmen": 64313
+     }
+    },
+    {
+     "vorlagenId": 562139,
+     "reihenfolgeAnzeige": 2,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Kantonale Initiative für ein «Neues Stadttaubenkonzept Kanton Basel-Stadt»"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": false,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 36.230655743,
+      "jaStimmenAbsolut": 23084,
+      "neinStimmenAbsolut": 40630,
+      "stimmbeteiligungInProzent": 64.97040628,
+      "eingelegteStimmzettel": 67948,
+      "anzahlStimmberechtigte": 104583,
+      "gueltigeStimmen": 63714
+     }
+    },
+    {
+     "vorlagenId": 562140,
+     "reihenfolgeAnzeige": 5,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Grossratsbeschluss vom 7. Januar 2026 betreffend Finanzierung der weiteren Arbeit im Zusammenhang mit dem Herzstück und dem Bahnknoten Basel"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": true,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 56.191681906,
+      "jaStimmenAbsolut": 35952,
+      "neinStimmenAbsolut": 28029,
+      "stimmbeteiligungInProzent": 64.97040628,
+      "eingelegteStimmzettel": 67948,
+      "anzahlStimmberechtigte": 104583,
+      "gueltigeStimmen": 63981
+     }
+    },
+    {
+     "vorlagenId": 562143,
+     "reihenfolgeAnzeige": 6,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Kantonale Initiative «Für die Wiederherstellung und Wiederaufforstung der ehemaligen Klybeckinsel (Klybeckinsel-Volksinitiative)»"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": false,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 38.200227101,
+      "jaStimmenAbsolut": 24222,
+      "neinStimmenAbsolut": 39186,
+      "stimmbeteiligungInProzent": 64.97040628,
+      "eingelegteStimmzettel": 67948,
+      "anzahlStimmberechtigte": 104583,
+      "gueltigeStimmen": 63408
+     }
+    },
+    {
+     "vorlagenId": 582013,
+     "reihenfolgeAnzeige": 3,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Gegenvorschlag des Grossen Rates vom 7. Januar 2026"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": true,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 67.758465932,
+      "jaStimmenAbsolut": 41519,
+      "neinStimmenAbsolut": 19756,
+      "stimmbeteiligungInProzent": 64.97040628,
+      "eingelegteStimmzettel": 67948,
+      "anzahlStimmberechtigte": 104583,
+      "gueltigeStimmen": 61275
+     }
+    },
+    {
+     "vorlagenId": 582014,
+     "reihenfolgeAnzeige": 4,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Stichfrage zu Initiative und Gegenvorschlag"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": false,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 28.93693044,
+      "jaStimmenAbsolut": 17655,
+      "neinStimmenAbsolut": 43357,
+      "stimmbeteiligungInProzent": 64.97040628,
+      "eingelegteStimmzettel": 67948,
+      "anzahlStimmberechtigte": 104583,
+      "gueltigeStimmen": 61012
+     }
+    }
+   ]
+  },
+  {
+   "geoLevelnummer": 13,
+   "geoLevelname": "BL",
+   "nochKeineInformation": false,
+   "vorlagen": [
+    {
+     "vorlagenId": 578370,
+     "reihenfolgeAnzeige": 1,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Verfassungsinitiative Zämme in Europa"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": true,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 53.734990436,
+      "jaStimmenAbsolut": 53656,
+      "neinStimmenAbsolut": 46197,
+      "stimmbeteiligungInProzent": 54.170533793,
+      "eingelegteStimmzettel": 104476,
+      "anzahlStimmberechtigte": 192865,
+      "gueltigeStimmen": 99853
+     }
+    },
+    {
+     "vorlagenId": 578375,
+     "reihenfolgeAnzeige": 2,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Gesetzesinitiative Energiepolitik nur mit der Bevölkerung"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": false,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 44.404602569,
+      "jaStimmenAbsolut": 44457,
+      "neinStimmenAbsolut": 55661,
+      "stimmbeteiligungInProzent": 54.126980012,
+      "eingelegteStimmzettel": 104392,
+      "anzahlStimmberechtigte": 192865,
+      "gueltigeStimmen": 100118
+     }
+    },
+    {
+     "vorlagenId": 578380,
+     "reihenfolgeAnzeige": 3,
+     "vorlagenTitel": [
+      {
+       "langKey": "de",
+       "text": "Neue Ortsdurchfahrt Birsfelden"
+      }
+     ],
+     "vorlageBeendet": true,
+     "vorlageAngenommen": true,
+     "vorlagenArtId": 0,
+     "hauptvorlagenId": null,
+     "resultat": {
+      "gebietAusgezaehlt": true,
+      "jaStimmenInProzent": 56.19556443,
+      "jaStimmenAbsolut": 52907,
+      "neinStimmenAbsolut": 41241,
+      "stimmbeteiligungInProzent": 53.211313613,
+      "eingelegteStimmzettel": 102626,
+      "anzahlStimmberechtigte": 192865,
+      "gueltigeStimmen": 94148
+     }
+    }
+   ]
+  }
+ ]
+}

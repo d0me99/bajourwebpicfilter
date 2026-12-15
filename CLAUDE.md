@@ -64,8 +64,9 @@ them is wrong even if it works.
    Redis, no queue broker, no external cron host, no side-car. Outbound dependencies
    are the Claude API and — a deliberate decision for this project — the public,
    read-only WePublish API of bajour.ch (`WEPUBLISH_API_URL`), which the carousel
-   reads articles, photos and credits from. A further one needs a deliberate
-   decision, not a commit.
+   reads articles, photos and credits from. A second one, decided by the owner: the BFS open
+   data of voting Sundays («VoteInfo», `VOTEINFO_URL`, ogd-static.voteinfo-app.ch, read-only,
+   no key) for «Abstimmungssonntag». A further one needs a deliberate decision, not a commit.
 5. **No persistent file storage outside Directus.** Application code never writes to
    the filesystem — no temp caches, no JSON state files, no log files, no
    `./data`. State goes into a Directus collection; binaries go through Directus
@@ -155,12 +156,16 @@ uncovers), «Raster-Maske» (black/white luma matte for Premiere's Track Matte K
 export is identical); also exported as .mov or PNG sequence.
 «Social» → «Story-Overlay» (`renderOverlayTool`, `lib/carousel/overlay.ts`): a transparent 9:16 PNG (1080 × 1920)
 for story reportages — roof line, place or theme, an uploaded coat of arms or logo in a badge (kept in the page only),
-three layouts (`OV_STYLES`: Kopfzeile, Rahmen with raster edges and a foot line, Ecke), newsroom in the look's
+three layouts (`OV_STYLES`: Kopfzeile, Rahmen with raster edges and a foot line, Ecke), text at the top or in
+the lower third (`place`; sales starts in the lower third with «präsentiert von …» up top, as the sales team does), newsroom in the look's
 colours with the Bajour logo, sales in the partner green with «präsentiert von …» (`overlayFoot`); everything inside
-`storySafe` (Instagram's top 250 and bottom 340 px, shown in the preview only).
+`storySafe` (Instagram's top 250 and bottom 340 px, the preview's «Redzone», drawn like the reel cover's).
 «Social» → «Serien-Posts» (`renderSeriesTool`, `lib/carousel/series.ts`): the recurring graphic
 posts that were made in Adobe Express — «Abstimmungssonntag» (yes/no bars, votes typed one per line,
-`parseVotes`), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by
+`parseVotes`; «Resultate vom BFS laden» fills them from `GET /carousel/votes?date=` — `votes.ts` in the
+bundle reads the federal and cantonal BFS files, groups Schweiz / Basel-Stadt / Basel-Landschaft / the
+cantons' federal results, shortens the official titles (`shortTitle`), no date = latest Sunday; tie-break
+questions and uncounted votes become notes, `voteDayGroups` in `series.ts`), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by
 hand with uploaded photos, 1080 × 1350, PNG or ZIP, with a caption (`seriesCaption`). «Absender: Sales»
 draws the same formats in the partner green (`SALES_COLORS`, measured on the sales team's posts) with
 «präsentiert von …» on every slide.

@@ -42,6 +42,13 @@ import {
   slugFromLink,
   wepublishClient
 } from './wepublish'
+import {
+  DEFAULT_VOTEINFO_URL,
+  loadVoteDay,
+  voteDate,
+  voteinfoClient,
+  type VoteDay
+} from './votes'
 
 // /carousel/* — backend of the Social-Media carousel generator.
 //
@@ -49,6 +56,8 @@ import {
 //   GET  /carousel/articles        → latest bajour.ch articles that have photos
 //   GET  /carousel/fdt             → latest «Frage des Tages» posts
 //   GET  /carousel/news            → latest «Kurz-News» with text and picture
+//   GET  /carousel/votes?date=…    → results of a voting Sunday (BFS open data, «VoteInfo»);
+//                                    without a date the latest Sunday of the last 20 weeks
 //   GET  /carousel/article?link=…  → one article: text, photos with credits, quotes;
 //                                    for a «Frage des Tages» also poll and answers
 //   POST /carousel/slides          → slide texts and caption, written by Claude
@@ -96,6 +105,21 @@ const BadUploadError = createError(
   'INVALID_UPLOAD',
   'Die Datei fehlt oder ist zu gross. Erlaubt sind Bilder bis 3 MB und PDFs bis 8 MB.',
   400
+)
+const BadDateError = createError(
+  'INVALID_DATE',
+  'Das Datum ist ungültig. Erwartet wird z. B. 2026-11-29.',
+  400
+)
+const NoVotesError = createError(
+  'VOTES_NOT_FOUND',
+  'Für dieses Datum hat das BFS keine Abstimmungsresultate veröffentlicht.',
+  404
+)
+const VotesSourceError = createError(
+  'VOTES_SOURCE_FAILED',
+  'Die Abstimmungsdaten des BFS konnten gerade nicht gelesen werden. Versuche es noch einmal.',
+  502
 )
 const NoAiError = createError(
   'AI_UNAVAILABLE',
@@ -227,6 +251,36 @@ export default defineEndpoint((router, { logger }) => {
         logger.error(error, 'carousel: news list failed')
         return next(new SourceError())
       }
+    }
+  )
+
+  // Results change every few minutes while votes are counted: keep each answer one minute.
+  const voteinfoUrl = optionalEnv('VOTEINFO_URL', DEFAULT_VOTEINFO_URL)
+  const getVoteFile = voteinfoClient()
+  const voteCache = new Map<string, { at: number; day: VoteDay | null }>()
+  router.get(
+    '/votes',
+    async (req: ApiRequest, res: Response, next: NextFunction) => {
+      const raw = String(req.query['date'] ?? '').trim()
+      const date = raw === '' ? null : voteDate(raw)
+      if (raw !== '' && date === null) return next(new BadDateError())
+      const key = date ?? 'latest'
+      let cached = voteCache.get(key)
+      if (!cached || Date.now() - cached.at > 60_000) {
+        try {
+          cached = {
+            at: Date.now(),
+            day: await loadVoteDay(getVoteFile, voteinfoUrl, date)
+          }
+        } catch (error) {
+          logger.error(error, `carousel: votes ${key} failed`)
+          return next(new VotesSourceError())
+        }
+        if (voteCache.size > 50) voteCache.clear()
+        voteCache.set(key, cached)
+      }
+      if (cached.day === null) return next(new NoVotesError())
+      return res.json({ data: cached.day })
     }
   )
 

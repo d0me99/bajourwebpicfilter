@@ -105,7 +105,10 @@ import {
   seriesCaption,
   seriesFileName,
   seriesPalette,
-  seriesSlides
+  seriesSlides,
+  defaultVoteKeys,
+  voteDayGroups,
+  voteDayLabel
 } from '@/lib/carousel/series'
 import {
   NEWS_H,
@@ -500,6 +503,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       },
       seriesSender: 'redaktion',
       seriesPartner: '',
+      // «Abstimmungssonntag» filled from the BFS open data (GET /carousel/votes)
+      voteDate: '',
+      voteDay: null,
+      voteKeys: [],
+      voteNotes: [],
+      voteStatus: '',
+      voteLoading: false,
       seriesPhotos: [],
       seriesStatus: '',
       // «Grafik & Statistik»: the form, the data as text, the uploaded picture or PDF.
@@ -3190,16 +3200,24 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       H
     )
     if (preview && st.ovSafe) {
-      // Where Instagram puts its own bars: shown, never exported.
-      const z = storySafe(W, H)
-      ctx.fillStyle = 'rgba(255,13,99,0.16)'
+      // Redzone, drawn like the reel cover's: where Instagram puts its bars (top: progress bar
+      // and profile; bottom: reply field). Shown, never exported.
+      const z = storySafe(W, H),
+        f = W / 1080
+      ctx.fillStyle = 'rgba(255, 0, 0, 0.32)'
       ctx.fillRect(0, 0, W, z.y)
       ctx.fillRect(0, z.y + z.h, W, H - z.y - z.h)
-      ctx.setLineDash([6, 5])
-      ctx.strokeStyle = 'rgba(255,13,99,0.8)'
-      ctx.lineWidth = 1.5
-      ctx.strokeRect(z.x + 0.5, z.y + 0.5, z.w - 1, z.h - 1)
+      ctx.setLineDash([18 * f, 12 * f])
+      ctx.lineWidth = Math.max(1, 4 * f)
+      ctx.strokeStyle = '#ffffff'
+      ctx.strokeRect(z.x, z.y, z.w, z.h)
       ctx.setLineDash([])
+      if (W >= 300) {
+        ctx.font = `700 ${Math.round(30 * f)}px Roboto, sans-serif`
+        ctx.fillStyle = '#ffffff'
+        ctx.fillText('Profil und Fortschrittsbalken', 24 * f, z.y - 24 * f)
+        ctx.fillText('Antwortfeld', 24 * f, z.y + z.h + 48 * f)
+      }
     }
   }
   /** The coat of arms or logo: any picture, PNG with transparency looks best. Kept only in the page. */
@@ -4072,6 +4090,36 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     const post = this.state.seriesPosts[this.state.seriesKind]
     this.setSeries({ [field]: post[field].map((x, j) => (j === k ? { ...x, ...patch } : x)) })
   }
+  /** Results of a voting Sunday from the BFS; no date: the latest Sunday with results. */
+  loadVotes() {
+    if (this.state.voteLoading) return
+    const date = this.state.voteDate
+    this.setState({ voteLoading: true, voteStatus: 'Resultate werden beim BFS geholt …' })
+    this.api('votes', date ? { query: { date } } : {})
+      .then((day) => {
+        const keys = defaultVoteKeys(day)
+        this.setState({
+          voteDay: day,
+          voteLoading: false,
+          voteDate: day.date.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')
+        })
+        this.applyVotes(day, keys)
+      })
+      .catch((e) => this.setState({ voteLoading: false, voteStatus: e.message }))
+  }
+  /** The chosen groups replace the levels of the post; the line under the label gets the date. */
+  applyVotes(day, keys) {
+    const { groups, notes } = voteDayGroups(day, keys)
+    const stamp = String(day.updated || '').match(/T(\d{2}):(\d{2})/)
+    this.setSeries({ votes: groups, sub: voteDayLabel(day.date) })
+    this.setState({
+      voteKeys: keys,
+      voteNotes: notes,
+      voteStatus:
+        (groups.length ? 'Resultate vom ' + voteDayLabel(day.date) + ' übernommen' : 'Keine Ebene gewählt') +
+        (stamp ? ' (Stand BFS ' + stamp[1] + ':' + stamp[2] + ' Uhr).' : '.')
+    })
+  }
   /** Canvas ref for one series slide; `spec` = { post, photos, i, slide }. */
   seriesRef(key, spec) {
     this.seriesSpecs = this.seriesSpecs || {}
@@ -4384,6 +4432,84 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           </>,
           'titel'
         )}
+        {k === 'abstimmung'
+          ? group(
+              <>
+                <div style={css(LBL + '; font-weight: 700')}>Resultate vom BFS laden</div>
+                <div style={css(HINT)}>
+                  Offizielle Zahlen (opendata.swiss, «VoteInfo»): Schweiz, die kantonalen Vorlagen von
+                  Basel-Stadt und Basel-Landschaft und wie die beiden Kantone national gestimmt haben. Am
+                  Abstimmungssonntag laufend aktualisiert. Ohne Datum: der letzte Abstimmungssonntag.
+                </div>
+                <div style={css('display: flex; gap: 8px; flex-wrap: wrap; align-items: center')}>
+                  <input
+                    type="date"
+                    aria-label="Abstimmungsdatum"
+                    value={st.voteDate}
+                    onChange={(e) => this.setState({ voteDate: e.target.value })}
+                    style={css(field + '; width: auto; min-height: 40px')}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={st.voteLoading}
+                    onClick={() => this.loadVotes()}
+                    style={css(BTN_MAIN_SM)}
+                  >
+                    {st.voteLoading ? 'Lädt …' : st.voteDay ? 'Neu laden' : 'Resultate laden'}
+                  </button>
+                </div>
+                {st.voteDay ? (
+                  <div
+                    role="group"
+                    aria-label="Ebenen aus den BFS-Daten"
+                    style={css('display: grid; gap: 4px')}
+                  >
+                    {st.voteDay.groups.map((g) => (
+                      <label
+                        key={g.key}
+                        style={css(
+                          'display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer'
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={st.voteKeys.includes(g.key)}
+                          onChange={(e) =>
+                            this.applyVotes(
+                              st.voteDay,
+                              e.target.checked
+                                ? st.voteDay.groups
+                                    .map((x) => x.key)
+                                    .filter((x) => x === g.key || st.voteKeys.includes(x))
+                                : st.voteKeys.filter((x) => x !== g.key)
+                            )
+                          }
+                        />
+                        {g.heading +
+                          ' (' +
+                          g.votes.length +
+                          (g.votes.length === 1 ? ' Vorlage)' : ' Vorlagen)')}
+                      </label>
+                    ))}
+                    <div style={css(HINT)}>
+                      Ein Häkchen setzt die Ebenen neu zusammen und überschreibt Änderungen in den Feldern
+                      unten. Kurztitel kommen aus dem offiziellen Titel: bitte prüfen.
+                    </div>
+                  </div>
+                ) : null}
+                {st.voteStatus ? <div style={css(HINT)}>{st.voteStatus}</div> : null}
+                {st.voteNotes.length ? (
+                  <ul style={css(HINT + '; margin: 0; padding-left: 18px')}>
+                    {st.voteNotes.map((n, i) => (
+                      <li key={i}>{n}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>,
+              'bfs'
+            )
+          : null}
         {k === 'abstimmung'
           ? raw.votes.map((g, j) =>
               group(
@@ -6189,11 +6315,21 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             { id: 'sales', name: 'Sales (Partner)' }
           ],
           o.sender,
-          (id) => this.setOv({ sender: id })
+          // Sales stories carry the title in the lower third (as the sales team does it).
+          (id) => this.setOv({ sender: id, place: id === 'sales' ? 'unten' : 'oben' })
         )}
         {sales ? text('ov-partner', 'Partner', o.partner, 'partner', 'z. B. Kaserne Basel') : null}
         {radios('Aufbau', OV_STYLES, o.style, (id) => this.setOv({ style: id }), 3)}
         <div style={css(HINT)}>{(OV_STYLES.find((x) => x.id === o.style) || OV_STYLES[0]).hint}</div>
+        {radios(
+          'Lage der Schrift',
+          [
+            { id: 'oben', name: 'Oben' },
+            { id: 'unten', name: 'Unteres Drittel' }
+          ],
+          o.place || 'oben',
+          (id) => this.setOv({ place: id })
+        )}
         {text('ov-roof', 'Dachzeile', o.roof, 'roof', 'z. B. Live, Wahlsonntag, Story-Reportage')}
         {o.style !== 'ecke'
           ? text('ov-title', 'Ort oder Thema', o.title, 'title', 'z. B. Rathaus Basel')
@@ -6347,11 +6483,12 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             checked={st.ovSafe}
             onChange={(e) => this.setState({ ovSafe: e.target.checked })}
           />
-          Instagram-Leisten zeigen (nur Vorschau, nicht im Export)
+          Redzone zeigen (nur Vorschau, nicht im Export)
         </label>
         <div style={css(HINT + '; max-width: 400px')}>
-          Rosa: dort liegen Fortschrittsbalken, Profil und Antwortfeld. Das Overlay bleibt innerhalb der
-          gestrichelten Linie. Hintergrund nur für die Vorschau, exportiert wird das Overlay allein.
+          Rot: dort legt Instagram Fortschrittsbalken, Profil und Antwortfeld über die Story. Das Overlay
+          bleibt innerhalb der gestrichelten Linie. Hintergrund nur für die Vorschau, exportiert wird das
+          Overlay allein.
         </div>
       </div>
     )
@@ -7090,7 +7227,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                       ...newOverlay(),
                       style: os.id,
                       ...(os.id === 'rahmen'
-                        ? { sender: 'sales', partner: 'Partner', title: 'Festival' }
+                        ? { sender: 'sales', partner: 'Partner', title: 'Festival', place: 'unten' }
                         : {})
                     }),
                     '9 / 16',

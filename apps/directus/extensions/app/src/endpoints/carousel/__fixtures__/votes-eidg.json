@@ -1,0 +1,434 @@
+{
+ "abstimmtag": "20260308",
+ "timestamp": "2026-03-25T16:53:24",
+ "schweiz": {
+  "vorlagen": [
+   {
+    "vorlagenId": 6821,
+    "reihenfolgeAnzeige": 6821,
+    "vorlagenTitel": [
+     {
+      "langKey": "de",
+      "text": "Volksinitiative «Ja zu einer unabhängigen, freien Schweizer Währung mit Münzen oder Banknoten (Bargeld ist Freiheit)»"
+     },
+     {
+      "langKey": "fr",
+      "text": "Initiative populaire « Oui à une monnaie suisse libre et indépendante sous forme de pièces ou de billets (l'argent liquide, c'est la liberté) »"
+     }
+    ],
+    "vorlageBeendet": true,
+    "provisorisch": true,
+    "vorlageAngenommen": false,
+    "vorlagenArtId": 4,
+    "hauptvorlagenId": null,
+    "reserveInfoText": null,
+    "doppeltesMehr": true,
+    "staende": {
+     "jaStaendeGanz": 9,
+     "neinStaendeGanz": 11,
+     "anzahlStaendeGanz": 20,
+     "jaStaendeHalb": 0,
+     "neinStaendeHalb": 6,
+     "anzahlStaendeHalb": 6
+    },
+    "resultat": {
+     "gebietAusgezaehlt": true,
+     "jaStimmenInProzent": 45.613427317,
+     "jaStimmenAbsolut": 1381191,
+     "neinStimmenAbsolut": 1646845,
+     "stimmbeteiligungInProzent": 55.396472811,
+     "eingelegteStimmzettel": 3133322,
+     "anzahlStimmberechtigte": 5656176,
+     "gueltigeStimmen": 3081025
+    },
+    "kantone": [
+     {
+      "geoLevelnummer": "12",
+      "geoLevelname": "Basel-Stadt",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 37.651525243,
+       "jaStimmenAbsolut": 22612,
+       "neinStimmenAbsolut": 37444,
+       "stimmbeteiligungInProzent": 56.646707632,
+       "eingelegteStimmzettel": 64899,
+       "anzahlStimmberechtigte": 114568,
+       "gueltigeStimmen": 61852
+      }
+     },
+     {
+      "geoLevelnummer": "13",
+      "geoLevelname": "Basel-Landschaft",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 43.343391672,
+       "jaStimmenAbsolut": 43092,
+       "neinStimmenAbsolut": 56328,
+       "stimmbeteiligungInProzent": 53.291568564,
+       "eingelegteStimmzettel": 102760,
+       "anzahlStimmberechtigte": 192826,
+       "gueltigeStimmen": 100568
+      }
+     }
+    ]
+   },
+   {
+    "vorlagenId": 6822,
+    "reihenfolgeAnzeige": 6822,
+    "vorlagenTitel": [
+     {
+      "langKey": "de",
+      "text": "Bundesbeschluss über die schweizerische Währung und die Bargeldversorgung (Gegenvorschlag zur Bargeldinitiative)"
+     },
+     {
+      "langKey": "fr",
+      "text": "Arrêté fédéral sur la monnaie suisse et l’approvisionnement en numéraire (contre-projet à l'initiative pour l’argent liquide)"
+     }
+    ],
+    "vorlageBeendet": true,
+    "provisorisch": true,
+    "vorlageAngenommen": true,
+    "vorlagenArtId": 5,
+    "hauptvorlagenId": 6821,
+    "reserveInfoText": null,
+    "doppeltesMehr": true,
+    "staende": {
+     "jaStaendeGanz": 20,
+     "neinStaendeGanz": 0,
+     "anzahlStaendeGanz": 20,
+     "jaStaendeHalb": 6,
+     "neinStaendeHalb": 0,
+     "anzahlStaendeHalb": 6
+    },
+    "resultat": {
+     "gebietAusgezaehlt": true,
+     "jaStimmenInProzent": 73.409654272,
+     "jaStimmenAbsolut": 2169303,
+     "neinStimmenAbsolut": 785762,
+     "stimmbeteiligungInProzent": 55.396472811,
+     "eingelegteStimmzettel": 3133322,
+     "anzahlStimmberechtigte": 5656176,
+     "gueltigeStimmen": 3081025
+    },
+    "kantone": [
+     {
+      "geoLevelnummer": "12",
+      "geoLevelname": "Basel-Stadt",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 76.082404018,
+       "jaStimmenAbsolut": 44687,
+       "neinStimmenAbsolut": 14048,
+       "stimmbeteiligungInProzent": 56.646707632,
+       "eingelegteStimmzettel": 64899,
+       "anzahlStimmberechtigte": 114568,
+       "gueltigeStimmen": 61852
+      }
+     },
+     {
+      "geoLevelnummer": "13",
+      "geoLevelname": "Basel-Landschaft",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 72.788444746,
+       "jaStimmenAbsolut": 70853,
+       "neinStimmenAbsolut": 26488,
+       "stimmbeteiligungInProzent": 53.291568564,
+       "eingelegteStimmzettel": 102760,
+       "anzahlStimmberechtigte": 192826,
+       "gueltigeStimmen": 100568
+      }
+     }
+    ]
+   },
+   {
+    "vorlagenId": 6823,
+    "reihenfolgeAnzeige": 6823,
+    "vorlagenTitel": [
+     {
+      "langKey": "de",
+      "text": "Bargeldinitiative und Gegenvorschlag: Stichfrage"
+     },
+     {
+      "langKey": "fr",
+      "text": "Initiative pour l’argent liquide et contre-projet: question subsidiaire"
+     }
+    ],
+    "vorlageBeendet": true,
+    "provisorisch": true,
+    "vorlageAngenommen": false,
+    "vorlagenArtId": 6,
+    "hauptvorlagenId": 6821,
+    "reserveInfoText": null,
+    "doppeltesMehr": true,
+    "staende": {
+     "jaStaendeGanz": 2,
+     "neinStaendeGanz": 18,
+     "anzahlStaendeGanz": 20,
+     "jaStaendeHalb": 0,
+     "neinStaendeHalb": 6,
+     "anzahlStaendeHalb": 6
+    },
+    "resultat": {
+     "gebietAusgezaehlt": true,
+     "jaStimmenInProzent": 37.364269145,
+     "jaStimmenAbsolut": 1098341,
+     "neinStimmenAbsolut": 1841208,
+     "stimmbeteiligungInProzent": 55.396472811,
+     "eingelegteStimmzettel": 3133322,
+     "anzahlStimmberechtigte": 5656176,
+     "gueltigeStimmen": 3081025
+    },
+    "kantone": [
+     {
+      "geoLevelnummer": "12",
+      "geoLevelname": "Basel-Stadt",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 29.276880943,
+       "jaStimmenAbsolut": 17211,
+       "neinStimmenAbsolut": 41576,
+       "stimmbeteiligungInProzent": 56.646707632,
+       "eingelegteStimmzettel": 64899,
+       "anzahlStimmberechtigte": 114568,
+       "gueltigeStimmen": 61852
+      }
+     },
+     {
+      "geoLevelnummer": "13",
+      "geoLevelname": "Basel-Landschaft",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 36.714517178,
+       "jaStimmenAbsolut": 35576,
+       "neinStimmenAbsolut": 61323,
+       "stimmbeteiligungInProzent": 53.291568564,
+       "eingelegteStimmzettel": 102760,
+       "anzahlStimmberechtigte": 192826,
+       "gueltigeStimmen": 100568
+      }
+     }
+    ]
+   },
+   {
+    "vorlagenId": 6830,
+    "reihenfolgeAnzeige": 6830,
+    "vorlagenTitel": [
+     {
+      "langKey": "de",
+      "text": "Volksinitiative «200 Franken sind genug! (SRG-Initiative)»"
+     },
+     {
+      "langKey": "fr",
+      "text": "Initiative populaire « 200 francs, ça suffit ! (initiative SSR) »"
+     }
+    ],
+    "vorlageBeendet": true,
+    "provisorisch": true,
+    "vorlageAngenommen": false,
+    "vorlagenArtId": 3,
+    "hauptvorlagenId": null,
+    "reserveInfoText": null,
+    "doppeltesMehr": true,
+    "staende": {
+     "jaStaendeGanz": 0,
+     "neinStaendeGanz": 20,
+     "anzahlStaendeGanz": 20,
+     "jaStaendeHalb": 0,
+     "neinStaendeHalb": 6,
+     "anzahlStaendeHalb": 6
+    },
+    "resultat": {
+     "gebietAusgezaehlt": true,
+     "jaStimmenInProzent": 38.051655985,
+     "jaStimmenAbsolut": 1188459,
+     "neinStimmenAbsolut": 1934819,
+     "stimmbeteiligungInProzent": 55.823386684,
+     "eingelegteStimmzettel": 3157469,
+     "anzahlStimmberechtigte": 5656176,
+     "gueltigeStimmen": 3123278
+    },
+    "kantone": [
+     {
+      "geoLevelnummer": "12",
+      "geoLevelname": "Basel-Stadt",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 28.896234135,
+       "jaStimmenAbsolut": 18009,
+       "neinStimmenAbsolut": 44314,
+       "stimmbeteiligungInProzent": 56.646707632,
+       "eingelegteStimmzettel": 64899,
+       "anzahlStimmberechtigte": 114568,
+       "gueltigeStimmen": 62323
+      }
+     },
+     {
+      "geoLevelnummer": "13",
+      "geoLevelname": "Basel-Landschaft",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 35.801439865,
+       "jaStimmenAbsolut": 36501,
+       "neinStimmenAbsolut": 65453,
+       "stimmbeteiligungInProzent": 53.845954384,
+       "eingelegteStimmzettel": 103829,
+       "anzahlStimmberechtigte": 192826,
+       "gueltigeStimmen": 101954
+      }
+     }
+    ]
+   },
+   {
+    "vorlagenId": 6840,
+    "reihenfolgeAnzeige": 6840,
+    "vorlagenTitel": [
+     {
+      "langKey": "de",
+      "text": "Volksinitiative «Für eine gerechte Energie- und Klimapolitik: Investieren für Wohlstand, Arbeit und Umwelt (Klimafonds-Initiative)»"
+     },
+     {
+      "langKey": "fr",
+      "text": "Initiative populaire « Pour une politique énergétique et climatique équitable : investir pour la prospérité, le travail et l'environnement (initiative pour un fonds climat) »"
+     }
+    ],
+    "vorlageBeendet": true,
+    "provisorisch": true,
+    "vorlageAngenommen": false,
+    "vorlagenArtId": 3,
+    "hauptvorlagenId": null,
+    "reserveInfoText": null,
+    "doppeltesMehr": true,
+    "staende": {
+     "jaStaendeGanz": 0,
+     "neinStaendeGanz": 20,
+     "anzahlStaendeGanz": 20,
+     "jaStaendeHalb": 0,
+     "neinStaendeHalb": 6,
+     "anzahlStaendeHalb": 6
+    },
+    "resultat": {
+     "gebietAusgezaehlt": true,
+     "jaStimmenInProzent": 29.294471868,
+     "jaStimmenAbsolut": 897355,
+     "neinStimmenAbsolut": 2165868,
+     "stimmbeteiligungInProzent": 55.577195618,
+     "eingelegteStimmzettel": 3143544,
+     "anzahlStimmberechtigte": 5656176,
+     "gueltigeStimmen": 3063223
+    },
+    "kantone": [
+     {
+      "geoLevelnummer": "12",
+      "geoLevelname": "Basel-Stadt",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 44.562056911,
+       "jaStimmenAbsolut": 27280,
+       "neinStimmenAbsolut": 33938,
+       "stimmbeteiligungInProzent": 56.646707632,
+       "eingelegteStimmzettel": 64899,
+       "anzahlStimmberechtigte": 114568,
+       "gueltigeStimmen": 61218
+      }
+     },
+     {
+      "geoLevelnummer": "13",
+      "geoLevelname": "Basel-Landschaft",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 27.852620841,
+       "jaStimmenAbsolut": 27849,
+       "neinStimmenAbsolut": 72138,
+       "stimmbeteiligungInProzent": 53.445074834,
+       "eingelegteStimmzettel": 103056,
+       "anzahlStimmberechtigte": 192826,
+       "gueltigeStimmen": 99987
+      }
+     }
+    ]
+   },
+   {
+    "vorlagenId": 6850,
+    "reihenfolgeAnzeige": 6850,
+    "vorlagenTitel": [
+     {
+      "langKey": "de",
+      "text": "Bundesgesetz über die Individualbesteuerung"
+     },
+     {
+      "langKey": "fr",
+      "text": "Loi fédérale sur l’imposition individuelle"
+     }
+    ],
+    "vorlageBeendet": true,
+    "provisorisch": true,
+    "vorlageAngenommen": true,
+    "vorlagenArtId": 2,
+    "hauptvorlagenId": null,
+    "reserveInfoText": null,
+    "doppeltesMehr": false,
+    "staende": {
+     "jaStaendeGanz": 9,
+     "neinStaendeGanz": 11,
+     "anzahlStaendeGanz": 20,
+     "jaStaendeHalb": 2,
+     "neinStaendeHalb": 4,
+     "anzahlStaendeHalb": 6
+    },
+    "resultat": {
+     "gebietAusgezaehlt": true,
+     "jaStimmenInProzent": 54.261947341,
+     "jaStimmenAbsolut": 1662477,
+     "neinStimmenAbsolut": 1401322,
+     "stimmbeteiligungInProzent": 55.685537367,
+     "eingelegteStimmzettel": 3149672,
+     "anzahlStimmberechtigte": 5656176,
+     "gueltigeStimmen": 3063799
+    },
+    "kantone": [
+     {
+      "geoLevelnummer": "12",
+      "geoLevelname": "Basel-Stadt",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 66.943246479,
+       "jaStimmenAbsolut": 40824,
+       "neinStimmenAbsolut": 20159,
+       "stimmbeteiligungInProzent": 56.646707632,
+       "eingelegteStimmzettel": 64899,
+       "anzahlStimmberechtigte": 114568,
+       "gueltigeStimmen": 60983
+      }
+     },
+     {
+      "geoLevelnummer": "13",
+      "geoLevelname": "Basel-Landschaft",
+      "resultat": {
+       "vorlageBeendet": true,
+       "gebietAusgezaehlt": true,
+       "jaStimmenInProzent": 52.416275337,
+       "jaStimmenAbsolut": 52573,
+       "neinStimmenAbsolut": 47726,
+       "stimmbeteiligungInProzent": 53.650441331,
+       "eingelegteStimmzettel": 103452,
+       "anzahlStimmberechtigte": 192826,
+       "gueltigeStimmen": 100299
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

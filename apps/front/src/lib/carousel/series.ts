@@ -99,6 +99,88 @@ export function parseVotes(lines: string): Vote[] {
   return out
 }
 
+// --- Results from the BFS («VoteInfo», GET /carousel/votes) ------------------------------
+
+/** One vote as the backend sends it (`votes.ts` in the extension bundle). */
+export interface VoteDayVote {
+  title: string
+  fullTitle: string
+  yes: number | null
+  final: boolean
+  accepted: boolean | null
+  tieBreak: boolean
+}
+export interface VoteDayGroup {
+  key: string
+  heading: string
+  votes: VoteDayVote[]
+}
+export interface VoteDay {
+  date: string
+  updated: string
+  groups: VoteDayGroup[]
+}
+
+const MONTHS = [
+  'Januar',
+  'Februar',
+  'März',
+  'April',
+  'Mai',
+  'Juni',
+  'Juli',
+  'August',
+  'September',
+  'Oktober',
+  'November',
+  'Dezember'
+]
+
+/** «20261129» → «29. November 2026». */
+export function voteDayLabel(date: string): string {
+  const m = String(date || '').match(/^(\d{4})-?(\d{2})-?(\d{2})$/)
+  if (!m) return ''
+  return `${Number(m[3])}. ${MONTHS[Number(m[2]) - 1] ?? ''} ${m[1]}`
+}
+
+/** Groups switched on after loading: the cantonal votes of BS and BL, then Switzerland. */
+export function defaultVoteKeys(day: VoteDay): string[] {
+  const has = (k: string) => day.groups.some((g) => g.key === k)
+  return ['BS', 'BL', 'CH'].filter(has)
+}
+
+const pct = (n: number) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',')
+
+/**
+ * The chosen groups as levels of the post: «Titel 38,2» per line, in the order of `keys`.
+ * Tie-break questions do not fit a yes/no bar; they become a note. So do votes not yet counted.
+ */
+export function voteDayGroups(day: VoteDay, keys: string[]): { groups: VoteGroup[]; notes: string[] } {
+  const groups: VoteGroup[] = []
+  const notes: string[] = []
+  for (const key of keys) {
+    const g = day.groups.find((x) => x.key === key)
+    if (!g) continue
+    const lines: string[] = []
+    for (const v of g.votes) {
+      if (v.yes === null) {
+        notes.push(`${g.heading}: «${v.title}» ist noch nicht ausgezählt.`)
+        continue
+      }
+      if (v.tieBreak) {
+        notes.push(
+          `${g.heading}: ${v.title} – ${pct(v.yes)} % für die Initiative, ${pct(100 - v.yes)} % für den Gegenvorschlag (nicht als Ja/Nein-Balken übernommen).`
+        )
+        continue
+      }
+      if (!v.final) notes.push(`${g.heading}: «${v.title}» ist noch nicht fertig ausgezählt (Zwischenstand).`)
+      lines.push(`${v.title} ${pct(v.yes)}`)
+    }
+    if (lines.length) groups.push({ heading: g.heading, lines: lines.join('\n') })
+  }
+  return { groups, notes }
+}
+
 /** «Wann? …», «Wo? …», «Wieviel? …» for the lines that are filled in. */
 export function eventInfo(ev: Pick<SeriesEvent, 'when' | 'where' | 'price'>): [string, string][] {
   const rows: [string, string][] = [

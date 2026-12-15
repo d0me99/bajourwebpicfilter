@@ -165,9 +165,10 @@ dates, one slide per item oldest first, «Link in Bio» end; the last seven days
 `NEWS_WEEK_MAX`) or one item as a card with an optional text slide; ZIP, caption, alt texts.
 «Grafik & Statistik» (`renderChartTool`, `lib/carousel/chart.ts`), in «Web» and «Social» with the same
 chart: bars, columns, line, ring, 100-dot grid, big number; bars are
-dots growing to solid towards their end, the highlighted value solid pink. Data sits in input fields, one label
+dots growing to solid towards their end, marked values solid in their mark colour. Data sits in input fields, one label
 and one value per series in each row (`RawTable`: text per cell, read as numbers only for drawing,
-`notNumbers` marks the rest; ★ per row sets the highlight, `drawnIndex`/`followRow`); a table pasted
+`notNumbers` marks the rest; ★ per row marks it, several rows at once, each click cycling Pink → Schwarz → Hell → off:
+`marks`, `cycleMark`, `followMarks`, `drawnMarks`, `markColor`); a table pasted
 into any field replaces it (`parseTable`; `parseNumber` reads «1’234,5», «12 %», «CHF 12.50»). Swiss number format with decimal
 comma, francs with a point (`formatValue`). One chart in four formats (Web 16:10 and 3:2, Social 4:5,
 Story 9:16), PNG and alt text (`chartAlt`), hints where the form does not fit the data (`chartWarnings`).

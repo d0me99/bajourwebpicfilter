@@ -123,8 +123,11 @@ import {
   newChart,
   addRow,
   addSeries,
-  drawnIndex,
-  followRow,
+  cycleMark,
+  drawnMarks,
+  followMarks,
+  markOf,
+  MARK_COLORS,
   isTablePaste,
   moveRow,
   notNumbers,
@@ -4421,11 +4424,11 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
   /** The chart as drawn: the form fields plus the table parsed from the data field. */
   chartSpec() {
     const st = this.state
-    // chart.highlight counts input rows (it stays with its row); the drawing counts drawn rows.
+    // chart.marks count input rows (each stays with its row); the drawing counts drawn rows.
     return {
       ...st.chart,
       ...tableFromRaw(st.chartRaw),
-      highlight: drawnIndex(st.chartRaw, st.chart.highlight)
+      marks: drawnMarks(st.chartRaw, st.chart.marks || [])
     }
   }
   setChart(patch) {
@@ -4575,7 +4578,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             unit: r.unit,
             source: r.source,
             ...(r.type ? { type: r.type } : {}),
-            highlight: -1
+            marks: []
           },
           chartRaw: rawFromTable(r.table),
           chartEstimated: false,
@@ -4602,7 +4605,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         const { labels, series, estimated, ...form } = res
         this.setState((s) => ({
           chartBusy: false,
-          chart: { ...s.chart, ...form, highlight: -1 },
+          chart: { ...s.chart, ...form, marks: [] },
           chartRaw: rawFromTable({ labels, series }),
           chartEstimated: !!estimated,
           chartStatus:
@@ -4642,16 +4645,21 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       r = st.chartRaw,
       bad = notNumbers(r)
     const put = (next) => this.setState({ chartRaw: next, chartEstimated: false })
-    const hl = st.chart.highlight
-    // The highlight stays with its row when rows move or go.
+    const marks = st.chart.marks || []
+    // Marks stay with their rows when rows move or go.
     const move = (i, dir) => {
       if (i + dir < 0 || i + dir >= r.labels.length) return
       put(moveRow(r, i, dir))
-      this.setChart({ highlight: followRow(hl, i, i + dir) })
+      this.setChart({ marks: followMarks(marks, i, i + dir) })
     }
     const remove = (i) => {
       put(removeRow(r, i))
-      this.setChart({ highlight: followRow(hl, i, -1) })
+      this.setChart({ marks: followMarks(marks, i, -1) })
+    }
+    const STAR = {
+      akzent: ['#FF0D63', '#ffffff'],
+      dunkel: ['#1A1A1A', '#ffffff'],
+      hell: ['#C17EA3', '#ffffff']
     }
     // Pasting a table (Excel, CSV) into any field replaces the whole table.
     const onPaste = (e) => {
@@ -4659,7 +4667,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       if (!isTablePaste(text)) return
       e.preventDefault()
       put(rawFromTable(parseTable(text)))
-      this.setChart({ highlight: -1 })
+      this.setChart({ marks: [] })
       this.setState({ chartStatus: 'Tabelle eingefügt.' })
     }
     const cell = 'min-height: 36px; font-size: 15px; padding: 0 6px'
@@ -4761,19 +4769,31 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 )
               })}
               <div style={css('display: flex; gap: 3px; align-items: center')}>
-                <button
-                  type="button"
-                  className="btn"
-                  aria-pressed={hl === i}
-                  title={hl === i ? 'Hervorhebung entfernen' : 'Diese Zeile hervorheben'}
-                  aria-label={'Zeile ' + (i + 1) + ' hervorheben'}
-                  onClick={() => this.setChart({ highlight: hl === i ? -1 : i })}
-                  style={css(
-                    `min-width: 30px; min-height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid #FF0D63; background: ${hl === i ? '#FF0D63' : '#ffffff'}; color: ${hl === i ? '#ffffff' : '#FF0D63'}; font: 700 15px 'Roboto', sans-serif; cursor: pointer`
-                  )}
-                >
-                  ★
-                </button>
+                {(() => {
+                  const m = markOf({ marks }, i)
+                  const label = m ? (MARK_COLORS.find((x) => x.id === m) || MARK_COLORS[0]).label : ''
+                  const nextIdx = m ? MARK_COLORS.findIndex((x) => x.id === m) + 1 : 0
+                  const next = MARK_COLORS[nextIdx]
+                  const [bg, fg] = m ? STAR[m] : ['#ffffff', '#FF0D63']
+                  return (
+                    <button
+                      type="button"
+                      className="btn"
+                      aria-pressed={!!m}
+                      title={
+                        (m ? 'Hervorgehoben: ' + label + '. ' : '') +
+                        (next ? 'Klick: ' + next.label : 'Klick: Hervorhebung entfernen')
+                      }
+                      aria-label={'Zeile ' + (i + 1) + ' hervorheben' + (m ? ', jetzt ' + label : '')}
+                      onClick={() => this.setChart({ marks: cycleMark(marks, i) })}
+                      style={css(
+                        `min-width: 30px; min-height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid ${m ? bg : '#FF0D63'}; background: ${bg}; color: ${fg}; font: 700 15px 'Roboto', sans-serif; cursor: pointer`
+                      )}
+                    >
+                      ★
+                    </button>
+                  )
+                })()}
                 <div style={css('display: flex; flex-direction: column; gap: 2px')}>
                   {arrow('Zeile ' + (i + 1) + ' nach oben', () => move(i, -1), i === 0, '▲')}
                   {arrow(
@@ -4817,7 +4837,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             className="btn"
             onClick={() => {
               put({ labels: ['', '', ''], names: [''], cells: [[''], [''], ['']] })
-              this.setChart({ highlight: -1 })
+              this.setChart({ marks: [] })
             }}
             style={css(BTN_OUTLINE + '; padding: 0 12px')}
           >
@@ -4963,8 +4983,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           <div style={css(LBL + '; font-weight: 700')}>Daten</div>
           <div style={css(HINT)}>
             Pro Zeile eine Beschriftung und ein Wert. Mehrere Wertespalten ergeben mehrere Reihen, etwa Ja und
-            Nein. Eine Tabelle aus Excel lässt sich in ein beliebiges Feld einfügen. ★ hebt eine Zeile in Pink
-            hervor (bei einer Reihe), nochmals klicken nimmt es zurück.
+            Nein. Eine Tabelle aus Excel lässt sich in ein beliebiges Feld einfügen. ★ hebt eine Zeile hervor
+            (bei einer Reihe), auch mehrere: jeder Klick wechselt die Farbe, Pink, Schwarz, Hell, dann wieder
+            aus.
           </div>
         </div>
         {this.renderChartTable(field, LBL)}

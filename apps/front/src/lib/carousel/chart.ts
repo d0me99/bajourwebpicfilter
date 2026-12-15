@@ -49,8 +49,51 @@ export interface Chart extends ChartTable {
   subtitle: string
   unit: string
   source: string
-  /** Category shown in the accent colour, -1 for none. */
-  highlight: number
+  /** Highlighted categories (drawn rows) with their colour; the rest is drawn in the main colour. */
+  marks: ChartMark[]
+}
+
+/** Colours a category can be highlighted in, all from the CI: accent (pink), dark, light. */
+export type MarkColor = 'akzent' | 'dunkel' | 'hell'
+
+export interface ChartMark {
+  i: number
+  color: MarkColor
+}
+
+export const MARK_COLORS: { id: MarkColor; label: string }[] = [
+  { id: 'akzent', label: 'Pink' },
+  { id: 'dunkel', label: 'Schwarz' },
+  { id: 'hell', label: 'Hell' }
+]
+
+/** The mark of category i, or null. */
+export function markOf(c: Pick<Chart, 'marks'>, i: number): MarkColor | null {
+  const m = (c.marks || []).find((x) => x.i === i)
+  return m ? m.color : null
+}
+
+/** Next colour of a row's ★: off → Pink → Schwarz → Hell → off. */
+export function cycleMark(marks: ChartMark[], i: number): ChartMark[] {
+  const cur = marks.find((m) => m.i === i)
+  const rest = marks.filter((m) => m.i !== i)
+  if (!cur) return [...rest, { i, color: 'akzent' as MarkColor }].sort((a, b) => a.i - b.i)
+  const k = MARK_COLORS.findIndex((x) => x.id === cur.color)
+  const next = MARK_COLORS[k + 1]
+  return next ? [...rest, { i, color: next.id }].sort((a, b) => a.i - b.i) : rest
+}
+
+/** Marks after a row moved (from → to) or was removed (to = -1): each stays with its row. */
+export function followMarks(marks: ChartMark[], from: number, to: number): ChartMark[] {
+  return marks
+    .map((m) => ({ ...m, i: followRow(m.i, from, to) }))
+    .filter((m) => m.i >= 0)
+    .sort((a, b) => a.i - b.i)
+}
+
+/** Input-row marks mapped to drawn rows (empty rows are not drawn). */
+export function drawnMarks(r: RawTable, marks: ChartMark[]): ChartMark[] {
+  return marks.map((m) => ({ ...m, i: drawnIndex(r, m.i) })).filter((m) => m.i >= 0)
 }
 
 export function newChart(): Chart {
@@ -60,7 +103,7 @@ export function newChart(): Chart {
     subtitle: 'Anteil Velo an allen Wegen, in Prozent',
     unit: '%',
     source: 'Beispieldaten',
-    highlight: -1,
+    marks: [],
     ...parseTable('Kleinbasel\t24\nGrossbasel Ost\t19\nGrossbasel West\t17\nRiehen\t11\nBettingen\t4')
   }
 }
@@ -336,6 +379,11 @@ export function chartPalette(bg: ChartBg, ink1: string, ink2: string, paper: str
   }
 }
 
+/** The colour of a mark in a palette. */
+export function markColor(p: ChartPalette, m: MarkColor): string {
+  return m === 'akzent' ? p.accent : m === 'dunkel' ? (p.text === '#FFFFFF' ? '#FFFFFF' : '#1A1A1A') : p.soft
+}
+
 function mix(a: string, b: string, t: number): string {
   const p = (h: string) => {
     const x = h.replace('#', '')
@@ -558,8 +606,9 @@ function drawBars({ ctx, c, p, s, cell, box }: Parts) {
       const bh = barH / k,
         by = cy - barH / 2 + j * bh
       const xv = x0 + ((v - sc.lo) / (sc.hi - sc.lo)) * w
-      const hl = k === 1 && i === c.highlight
-      const col = k > 1 ? seriesColor(p, j) : hl ? p.accent : p.main
+      const mk = k === 1 ? markOf(c, i) : null
+      const hl = !!mk
+      const col = k > 1 ? seriesColor(p, j) : mk ? markColor(p, mk) : p.main
       rasterBar(
         ctx,
         Math.min(zero, xv),
@@ -572,7 +621,7 @@ function drawBars({ ctx, c, p, s, cell, box }: Parts) {
         hl
       )
       font(ctx, 800, k > 1 ? valSize * 0.8 : valSize)
-      ctx.fillStyle = hl ? p.accent : p.text
+      ctx.fillStyle = mk && mk !== 'hell' ? markColor(p, mk) : p.text
       const t = formatValue(v, c.unit, dec)
       if (v < 0) {
         ctx.textAlign = 'right'
@@ -616,8 +665,9 @@ function drawColumns({ ctx, c, p, s, cell, box }: Parts) {
       const bw = groupW / k,
         bx = cx - groupW / 2 + j * bw
       const yv = bottom - ((v - sc.lo) / (sc.hi - sc.lo)) * h
-      const hl = k === 1 && i === c.highlight
-      const col = k > 1 ? seriesColor(p, j) : hl ? p.accent : p.main
+      const mk = k === 1 ? markOf(c, i) : null
+      const hl = !!mk
+      const col = k > 1 ? seriesColor(p, j) : mk ? markColor(p, mk) : p.main
       rasterBar(
         ctx,
         bx + bw * 0.06,
@@ -630,7 +680,7 @@ function drawColumns({ ctx, c, p, s, cell, box }: Parts) {
         hl
       )
       font(ctx, 800, k > 1 ? valSize * 0.75 : valSize)
-      ctx.fillStyle = hl ? p.accent : p.text
+      ctx.fillStyle = mk && mk !== 'hell' ? markColor(p, mk) : p.text
       ctx.textAlign = 'center'
       ctx.fillText(formatValue(v, c.unit, dec), bx + bw / 2, v < 0 ? yv + valSize * 1.1 : yv - valSize * 0.45)
       ctx.textAlign = 'left'
@@ -740,16 +790,17 @@ function drawLine({ ctx, c, p, s, cell, box }: Parts) {
     }
     pts.forEach((pt, i) => {
       if (!pt) return
-      const hl = one && i === c.highlight
+      const mk = one ? markOf(c, i) : null
+      const hl = !!mk
       const last = i === n - 1
       if (hl || last || n <= 12) {
-        ctx.fillStyle = hl ? p.accent : col
+        ctx.fillStyle = mk ? markColor(p, mk) : col
         dot(ctx, pt[0], pt[1], r * (hl || last ? 2.2 : 1.5))
       }
       if (hl || last) {
         const v = se.values[i] as number
         font(ctx, 800, 28 * s)
-        ctx.fillStyle = hl ? p.accent : p.text
+        ctx.fillStyle = mk && mk !== 'hell' ? markColor(p, mk) : p.text
         if (last) {
           ctx.textBaseline = 'middle'
           ctx.fillText(formatValue(v, c.unit, dec), pt[0] + r * 3, pt[1])
@@ -764,13 +815,20 @@ function drawLine({ ctx, c, p, s, cell, box }: Parts) {
   })
 }
 
-function ringColors(p: ChartPalette, n: number, hl: number): string[] {
+function ringColors(p: ChartPalette, n: number, marks: ChartMark[]): string[] {
   const base = [p.main, p.accent, p.soft, mix(p.accent, p.bg, 0.5), mix(p.main, p.bg, 0.78), p.text]
-  if (hl >= 0 && hl < n) {
-    // The highlighted share alone is pink; the others take the remaining colours in turn.
-    const rest = base.filter((c) => c !== p.accent)
+  const marked = (marks || []).filter((m) => m.i >= 0 && m.i < n)
+  if (marked.length) {
+    // Marked shares take their colour; the others take the colours no mark uses, in turn.
+    const used = new Set(marked.map((m) => markColor(p, m.color)))
+    // A light pink next to a pink mark would read as marked too.
+    if (marked.some((m) => m.color === 'akzent')) used.add(mix(p.accent, p.bg, 0.5))
+    const rest = base.filter((c) => !used.has(c))
     let k = 0
-    return Array.from({ length: n }, (_, i) => (i === hl ? p.accent : (rest[k++ % rest.length] ?? p.main)))
+    return Array.from({ length: n }, (_, i) => {
+      const m = marked.find((x) => x.i === i)
+      return m ? markColor(p, m.color) : (rest[k++ % Math.max(1, rest.length)] ?? p.main)
+    })
   }
   return Array.from({ length: n }, (_, i) => base[i % base.length] ?? p.main)
 }
@@ -816,7 +874,7 @@ function drawRing({ ctx, c, p, s, cell, box }: Parts) {
   const sum = vals.reduce((a, b) => a + b, 0)
   if (sum <= 0) return
   const pct = shares(vals, 100)
-  const colors = ringColors(p, vals.length, c.highlight)
+  const colors = ringColors(p, vals.length, c.marks)
   const wide = box.w > box.h * 1.2
   const R = wide ? Math.min(box.h / 2, box.w * 0.27) : Math.min(box.w / 2, box.h * 0.32)
   const cx = wide ? box.x + R : box.x + box.w / 2,
@@ -837,8 +895,9 @@ function drawRing({ ctx, c, p, s, cell, box }: Parts) {
       dot(ctx, cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, g * 0.46)
     }
   }
-  // Centre: the highlighted or largest share
-  const main = c.highlight >= 0 && c.highlight < vals.length ? c.highlight : vals.indexOf(Math.max(...vals))
+  // Centre: the first marked or the largest share
+  const first = (c.marks || []).find((m) => m.i >= 0 && m.i < vals.length)
+  const main = first ? first.i : vals.indexOf(Math.max(...vals))
   font(ctx, 900, r0 * 0.62)
   ctx.fillStyle = p.text
   ctx.textAlign = 'center'
@@ -863,7 +922,7 @@ function drawDotGrid({ ctx, c, p, s, box }: Parts) {
   const se = c.series[0]
   if (!se) return
   const counts = shares(se.values, 100)
-  const colors = ringColors(p, counts.length, c.highlight)
+  const colors = ringColors(p, counts.length, c.marks)
   const wide = box.w > box.h * 1.2
   const side = wide ? Math.min(box.h, box.w * 0.52) : Math.min(box.w, box.h * 0.62)
   const gx = box.x + (wide ? 0 : (box.w - side) / 2),
@@ -912,10 +971,8 @@ function drawDotGrid({ ctx, c, p, s, box }: Parts) {
 function drawBigNumber({ ctx, c, p, s, cell, box }: Parts) {
   const se = c.series[0]
   if (!se) return
-  const i =
-    c.highlight >= 0 && c.highlight < c.labels.length && se.values[c.highlight] != null
-      ? c.highlight
-      : se.values.findIndex((v) => v != null)
+  const first = (c.marks || []).find((m) => se.values[m.i] != null)
+  const i = first ? first.i : se.values.findIndex((v) => v != null)
   const v = se.values[i]
   if (v == null) return
   const t = formatValue(v, c.unit, decimalsOf([v]))
@@ -972,7 +1029,7 @@ export const CHART_EXAMPLES: {
     title: 'Balken, Web 16:10',
     format: 'web',
     bg: 'papier',
-    chart: { ...newChart(), highlight: 0 }
+    chart: { ...newChart(), marks: [{ i: 0, color: 'akzent' }] }
   },
   {
     key: 'linie',
@@ -985,7 +1042,7 @@ export const CHART_EXAMPLES: {
       subtitle: 'Mittlere Miete einer 3-Zimmer-Wohnung, CHF pro Monat',
       unit: 'CHF',
       source: 'Beispieldaten',
-      highlight: -1,
+      marks: [],
       ...parseTable(
         '2016\t1390\n2017\t1405\n2018\t1420\n2019\t1446\n2020\t1462\n2021\t1480\n2022\t1512\n2023\t1561\n2024\t1604\n2025\t1638'
       )
@@ -1002,7 +1059,7 @@ export const CHART_EXAMPLES: {
       subtitle: 'Stimmen in Prozent, nach Wohnviertel',
       unit: '%',
       source: 'Beispieldaten',
-      highlight: -1,
+      marks: [],
       ...parseTable('\tJa\tNein\nKleinbasel\t58\t42\nGrossbasel\t47\t53\nRiehen\t39\t61')
     }
   },
@@ -1017,7 +1074,7 @@ export const CHART_EXAMPLES: {
       subtitle: 'Anteile der Wege in Prozent',
       unit: '%',
       source: 'Beispieldaten',
-      highlight: 0,
+      marks: [{ i: 0, color: 'akzent' }],
       ...parseTable('Velo\t31\nTram & Bus\t29\nZu Fuss\t22\nAuto\t18')
     }
   },
@@ -1032,7 +1089,7 @@ export const CHART_EXAMPLES: {
       subtitle: 'Von 100 Haushalten …',
       unit: '%',
       source: 'Beispieldaten',
-      highlight: 0,
+      marks: [{ i: 0, color: 'akzent' }],
       ...parseTable('Allein\t26\nZu zweit\t38\nFamilie\t29\nWG\t7')
     }
   },
@@ -1047,7 +1104,7 @@ export const CHART_EXAMPLES: {
       subtitle: 'Leerstand in Basel-Stadt',
       unit: '%',
       source: 'Beispieldaten',
-      highlight: 0,
+      marks: [{ i: 0, color: 'akzent' }],
       ...parseTable('so wenig wie seit zehn Jahren nicht mehr\t0,9')
     }
   }

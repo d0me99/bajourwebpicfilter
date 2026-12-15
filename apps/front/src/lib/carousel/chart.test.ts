@@ -1,4 +1,8 @@
 import {
+  cycleMark,
+  drawnMarks,
+  followMarks,
+  markOf,
   drawnIndex,
   followRow,
   addRow,
@@ -217,5 +221,36 @@ describe('highlight', () => {
     expect(followRow(2, 2, -1)).toBe(-1)
     expect(followRow(3, 1, -1)).toBe(2)
     expect(followRow(-1, 0, 1)).toBe(-1)
+  })
+})
+
+describe('marks', () => {
+  it('cycles a row through pink, black, light and off, several rows at once', () => {
+    let m = cycleMark([], 2)
+    expect(m).toEqual([{ i: 2, color: 'akzent' }])
+    m = cycleMark(m, 0)
+    expect(m.map((x) => x.i)).toEqual([0, 2])
+    m = cycleMark(cycleMark(m, 2), 2)
+    expect(markOf({ marks: m }, 2)).toBe('hell')
+    m = cycleMark(m, 2)
+    expect(markOf({ marks: m }, 2)).toBeNull()
+    expect(markOf({ marks: m }, 0)).toBe('akzent')
+  })
+
+  it('keeps marks with their rows and maps them to drawn rows', () => {
+    const m = [
+      { i: 0, color: 'akzent' as const },
+      { i: 2, color: 'dunkel' as const }
+    ]
+    expect(followMarks(m, 2, 1)).toEqual([
+      { i: 0, color: 'akzent' },
+      { i: 1, color: 'dunkel' }
+    ])
+    expect(followMarks(m, 0, -1)).toEqual([{ i: 1, color: 'dunkel' }])
+    const r = { labels: ['A', '', 'C'], names: [''], cells: [['1'], [''], ['3']] }
+    expect(drawnMarks(r, m)).toEqual([
+      { i: 0, color: 'akzent' },
+      { i: 1, color: 'dunkel' }
+    ])
   })
 })

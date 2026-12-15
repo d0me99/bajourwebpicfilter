@@ -2,6 +2,9 @@ import {
   eventInfo,
   newSeriesPost,
   parseVotes,
+  groupVotes,
+  voteDecimals,
+  formatShare,
   seriesCaption,
   seriesFileName,
   seriesPalette,
@@ -10,6 +13,10 @@ import {
   voteDayGroups,
   voteDayLabel,
   defaultVoteKeys,
+  voteDayHeadline,
+  voteProgress,
+  voteState,
+  swissDay,
   SALES_COLORS,
   type VoteDay,
   type VoteDayVote
@@ -17,8 +24,8 @@ import {
 
 describe('votePair', () => {
   it('rounds and always adds up to 100', () => {
-    expect(votePair(38.4)).toEqual({ yes: 38, no: 62 })
-    expect(votePair(55.5)).toEqual({ yes: 56, no: 44 })
+    expect(votePair(38.4)).toEqual({ yes: 38.4, no: 61.6 })
+    expect(votePair(55.55)).toEqual({ yes: 55.6, no: 44.4 })
     expect(votePair(120)).toEqual({ yes: 100, no: 0 })
     expect(votePair(-3)).toEqual({ yes: 0, no: 100 })
     expect(votePair(NaN)).toEqual({ yes: 0, no: 100 })
@@ -26,18 +33,41 @@ describe('votePair', () => {
 })
 
 describe('parseVotes', () => {
-  it('reads one vote per line in the usual spellings', () => {
+  it('turns pasted lines into rows, the share as typed', () => {
     expect(
-      parseVotes('«Fairer Arbeitsmarkt» 38\nEinschränkung von Feuerwerk: 60 %\nAHV; 44,6\n\nohne Zahl\n')
+      parseVotes('«Fairer Arbeitsmarkt» 38\nEinschränkung von Feuerwerk: 60 %\nAHV;\t44,6\n\nohne Zahl\n')
     ).toEqual([
-      { title: '«Fairer Arbeitsmarkt»', yes: 38, no: 62 },
-      { title: 'Einschränkung von Feuerwerk', yes: 60, no: 40 },
-      { title: 'AHV', yes: 45, no: 55 }
+      { title: '«Fairer Arbeitsmarkt»', yes: '38' },
+      { title: 'Einschränkung von Feuerwerk', yes: '60' },
+      { title: 'AHV', yes: '44,6' },
+      { title: 'ohne Zahl', yes: '' }
     ])
   })
 
   it('skips a bare number', () => {
     expect(parseVotes('45')).toEqual([])
+  })
+})
+
+describe('groupVotes / voteDecimals / formatShare', () => {
+  it('reads the shares like «Grafik & Statistik» and keeps one decimal', () => {
+    const votes = groupVotes({
+      heading: 'BS',
+      rows: [
+        { title: 'A', yes: '38,25 %' },
+        { title: 'B', yes: '55' },
+        { title: '', yes: '40' },
+        { title: 'C', yes: 'k. A.' }
+      ]
+    })
+    expect(votes).toEqual([
+      { title: 'A', yes: 38.3, no: 61.7 },
+      { title: 'B', yes: 55, no: 45 }
+    ])
+    expect(voteDecimals(votes)).toBe(1)
+    expect(voteDecimals(votes.slice(1))).toBe(0)
+    expect(formatShare(38.3, 1)).toBe('38,3 %')
+    expect(formatShare(55, 0)).toBe('55 %')
   })
 })
 
@@ -53,9 +83,11 @@ describe('eventInfo', () => {
 describe('seriesSlides', () => {
   it('abstimmung: cover, one slide per group with votes, question', () => {
     const p = newSeriesPost('abstimmung')
-    p.votes[0]!.lines = 'Vorlage A 40'
+    p.votes[0]!.rows = [{ title: 'Vorlage A', yes: '40' }]
     const s = seriesSlides(p)
     expect(s.map((x) => x.type)).toEqual(['cover', 'vote', 'cta'])
+    expect(s[0]).toMatchObject({ label: 'Abstimmungssonntag' })
+    expect(seriesSlides({ ...p, label: ' Wahlsonntag ' })[0]).toMatchObject({ label: 'Wahlsonntag' })
   })
 
   it('kulturtipp: the event name becomes the cover title when none is set', () => {
@@ -90,8 +122,12 @@ describe('seriesCaption', () => {
 
   it('writes the vote results out', () => {
     const p = newSeriesPost('abstimmung')
-    p.votes[0]!.lines = 'Vorlage A 40'
-    expect(seriesCaption(p)).toContain('Vorlage A: 40 % Ja, 60 % Nein')
+    p.votes[0]!.rows = [
+      { title: 'Vorlage A', yes: '40' },
+      { title: 'Vorlage B', yes: '52,4' }
+    ]
+    expect(seriesCaption(p)).toContain('Vorlage A: 40,0 % Ja, 60,0 % Nein')
+    expect(seriesCaption(p)).toContain('Vorlage B: 52,4 % Ja, 47,6 % Nein')
   })
 })
 
@@ -144,15 +180,58 @@ describe('BFS results for «Abstimmungssonntag»', () => {
     expect(defaultVoteKeys(day)).toEqual(['BL', 'CH'])
   })
 
-  it('writes lines parseVotes reads, and notes what does not fit', () => {
+  it('writes rows, and notes what does not fit', () => {
     const { groups, notes } = voteDayGroups(day, ['CH', 'BL', 'XX'])
     expect(groups).toEqual([
-      { heading: 'Schweiz', lines: 'SRG-Initiative 38,1' },
-      { heading: 'Basel-Landschaft', lines: 'Solar-Initiative 32,4' }
+      { heading: 'Schweiz', rows: [{ title: 'SRG-Initiative', yes: '38,1' }] },
+      { heading: 'Basel-Landschaft', rows: [{ title: 'Solar-Initiative', yes: '32,4' }] }
     ])
-    expect(parseVotes(groups[0]!.lines)).toEqual([{ title: 'SRG-Initiative', yes: 38, no: 62 }])
+    expect(groupVotes(groups[0]!)).toEqual([{ title: 'SRG-Initiative', yes: 38.1, no: 61.9 }])
     expect(notes.join(' ')).toMatch(/37,4 % für die Initiative, 62,6 % für den Gegenvorschlag/)
     expect(notes.join(' ')).toMatch(/Solar-Initiative.*Zwischenstand/)
     expect(notes.join(' ')).toMatch(/Kreislauf.*noch nicht ausgezählt/)
+  })
+})
+
+describe('live state of a voting Sunday', () => {
+  const vote = (yes: number | null, final: boolean): VoteDayVote => ({
+    title: 'X',
+    fullTitle: 'X',
+    yes,
+    final,
+    accepted: null,
+    tieBreak: false
+  })
+  const day: VoteDay = {
+    date: '20261129',
+    updated: '2026-11-29T14:05:00',
+    groups: [
+      { key: 'CH', heading: 'Schweiz', votes: [vote(44.8, true), vote(51.2, false)] },
+      { key: 'BS', heading: 'Basel-Stadt', votes: [vote(null, false)] }
+    ]
+  }
+
+  it('tells counted, partial and open votes apart', () => {
+    expect(day.groups.flatMap((g) => g.votes).map(voteState)).toEqual(['final', 'partial', 'open'])
+    expect(voteProgress(day)).toEqual({ final: 1, partial: 1, open: 1, total: 3 })
+    expect(voteProgress(day, ['BS'])).toEqual({ final: 0, partial: 0, open: 1, total: 1 })
+  })
+
+  it('takes the day in Swiss time', () => {
+    expect(swissDay(new Date('2026-11-28T23:30:00Z'))).toBe('20261129')
+  })
+
+  it('says how far today is, or that today has nothing yet', () => {
+    const sunday = new Date('2026-11-29T13:10:00Z')
+    expect(voteDayHeadline(day, sunday)).toBe(
+      'Heute, 29. November 2026: 1 von 3 Vorlagen ausgezählt, 1 mit Zwischenstand, 1 noch offen.'
+    )
+    const nextSunday = new Date('2026-12-06T10:00:00Z')
+    expect(voteDayHeadline(day, nextSunday)).toBe(
+      'Für heute hat das BFS noch keine Resultate veröffentlicht. Neueste Resultate beim BFS: 29. November 2026.'
+    )
+    expect(voteDayHeadline(day, new Date('2026-12-08T10:00:00Z'))).toBe(
+      'Neueste Resultate beim BFS: 29. November 2026.'
+    )
   })
 })

@@ -1372,6 +1372,7 @@ function renderColorLook(src, blurS, blurC, w, h, s, vary, ex) {
 
 var FORMATS = [
   { id: '45', name: 'Hochformat 4:5', w: 1080, h: 1350 },
+  { id: '34', name: 'Hochformat 3:4', w: 1080, h: 1440 },
   { id: '11', name: 'Quadrat 1:1', w: 1080, h: 1080 }
 ]
 

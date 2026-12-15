@@ -161,14 +161,22 @@ the lower third (`place`; sales starts in the lower third with «präsentiert vo
 colours with the Bajour logo, sales in the partner green with «präsentiert von …» (`overlayFoot`); everything inside
 `storySafe` (Instagram's top 250 and bottom 340 px, the preview's «Redzone», drawn like the reel cover's).
 «Social» → «Serien-Posts» (`renderSeriesTool`, `lib/carousel/series.ts`): the recurring graphic
-posts that were made in Adobe Express — «Abstimmungssonntag» (yes/no bars, votes typed one per line,
-`parseVotes`; «Resultate vom BFS laden» fills them from `GET /carousel/votes?date=` — `votes.ts` in the
+posts that were made in Adobe Express — «Abstimmungssonntag» (yes/no bars as the raster of «Grafik & Statistik»:
+majority solid, minority dots growing towards the split, a 50 % line; per level one row per vote, title and yes share
+read with `parseNumber` («38,2»), one decimal when typed (`groupVotes`, `voteDecimals`, `formatShare`), a pasted list
+splits into rows (`parseVotes`); the cover's label is editable (`label`: «Wahlsonntag» …); «Resultate vom BFS laden» fills them from `GET /carousel/votes?date=` — `votes.ts` in the
 bundle reads the federal and cantonal BFS files, groups Schweiz / Basel-Stadt / Basel-Landschaft / the
 cantons' federal results, shortens the official titles (`shortTitle`), no date = latest Sunday; tie-break
-questions and uncounted votes become notes, `voteDayGroups` in `series.ts`), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by
-hand with uploaded photos, 1080 × 1350, PNG or ZIP, with a caption (`seriesCaption`). «Absender: Sales»
+questions and uncounted votes become notes, `voteDayGroups` in `series.ts`; opening the tool shows the newest
+state with «ausgezählt / Zwischenstand / noch offen» per vote, `voteDayHeadline`, and «Jede Minute automatisch
+aktualisieren» refills the levels when the BFS publishes new numbers), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by
+hand with uploaded photos, PNG or ZIP, with a caption (`seriesCaption`). «Absender: Sales»
 draws the same formats in the partner green (`SALES_COLORS`, measured on the sales team's posts) with
 «präsentiert von …» on every slide.
+Serien-Posts and Kurz-News share one format list (`lib/carousel/formats.ts`: Post 4:5, Post 3:4, Quadrat 1:1,
+Story 9:16; `formatPicker` in the generator, also used by «Grafik & Statistik»); on a story the drawing keeps text
+and logo out of Instagram's bars (`formatInset`, `inset` in `SeriesDraw`/`NewsDraw`) while backgrounds fill the frame.
+Portfolio previews always draw 4:5. The carousel offers 4:5, 3:4 and 1:1 (`FORMATS` in `engine.ts`).
 «Social» → «Kurz-News» (`renderNewsTool`, `lib/carousel/news.ts`): the short news of bajour.ch (WePublish
 tag «Kurz-News», `GET /carousel/news`, text and first picture, no AI) as a weekly carousel (cover with the
 dates, one slide per item oldest first, «Link in Bio» end; the last seven days preselected, at most

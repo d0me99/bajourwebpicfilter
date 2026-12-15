@@ -106,6 +106,12 @@ import {
   seriesFileName,
   seriesPalette,
   seriesSlides,
+  formatShare,
+  parseVotes,
+  votePair,
+  voteDayHeadline,
+  voteState,
+  VOTE_STATE_LABEL,
   defaultVoteKeys,
   voteDayGroups,
   voteDayLabel
@@ -127,6 +133,7 @@ import {
   CHART_BGS,
   CHART_EXAMPLES,
   CHART_FORMATS,
+  parseNumber,
   CHART_TYPES,
   chartAlt,
   chartFileName,
@@ -157,6 +164,7 @@ import {
 } from '@/lib/carousel/chart'
 import { importKind, readChartFile } from '@/lib/carousel/chartimport'
 import { TR_COLORS, TR_KINDS, TR_ORDERS, drawTransition } from '@/lib/carousel/transitions'
+import { SOCIAL_FORMATS, formatInset, formatSuffix, socialFormat } from '@/lib/carousel/formats'
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -503,8 +511,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       },
       seriesSender: 'redaktion',
       seriesPartner: '',
+      seriesFormat: '45',
+      newsFormat: '45',
       // «Abstimmungssonntag» filled from the BFS open data (GET /carousel/votes)
       voteDate: '',
+      voteLatest: true,
+      voteAuto: false,
+      voteChecked: '',
       voteDay: null,
       voteKeys: [],
       voteNotes: [],
@@ -626,6 +639,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     if (this.ltRaf) cancelAnimationFrame(this.ltRaf)
     if (this.trRaf) cancelAnimationFrame(this.trRaf)
     if (this.loopRaf) cancelAnimationFrame(this.loopRaf)
+    if (this.voteTimer) clearInterval(this.voteTimer)
   }
 
   // --- Articles -------------------------------------------------------------------
@@ -4090,22 +4104,49 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     const post = this.state.seriesPosts[this.state.seriesKind]
     this.setSeries({ [field]: post[field].map((x, j) => (j === k ? { ...x, ...patch } : x)) })
   }
-  /** Results of a voting Sunday from the BFS; no date: the latest Sunday with results. */
-  loadVotes() {
+  /**
+   * Results of a voting Sunday from the BFS. `voteLatest`: the newest Sunday with results, else the
+   * date in the field. `mode`: 'click' fills the post; 'peek' (opening the tool) fills it only while
+   * it is empty; 'auto' (every minute) fills it again when the BFS has published something new.
+   */
+  loadVotes(mode = 'click') {
     if (this.state.voteLoading) return
-    const date = this.state.voteDate
-    this.setState({ voteLoading: true, voteStatus: 'Resultate werden beim BFS geholt …' })
+    this.voteTried = true
+    const st = this.state,
+      date = st.voteLatest ? '' : st.voteDate
+    this.setState({
+      voteLoading: true,
+      ...(mode === 'auto' ? {} : { voteStatus: 'Resultate werden beim BFS geholt …' })
+    })
     this.api('votes', date ? { query: { date } } : {})
       .then((day) => {
-        const keys = defaultVoteKeys(day)
+        const prev = this.state.voteDay
+        const same = prev && prev.date === day.date
+        const keys = same && this.state.voteKeys.length ? this.state.voteKeys : defaultVoteKeys(day)
+        const empty = !this.state.seriesPosts.abstimmung.votes.some((g) =>
+          (g.rows || []).some((r) => String(r.title).trim() || String(r.yes).trim())
+        )
+        const fresh = !same || prev.updated !== day.updated
         this.setState({
           voteDay: day,
           voteLoading: false,
+          voteChecked: new Date().toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }),
           voteDate: day.date.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')
         })
-        this.applyVotes(day, keys)
+        if (mode === 'click' || (mode === 'peek' && empty) || (mode === 'auto' && fresh))
+          this.applyVotes(day, keys)
+        else if (mode === 'peek') this.setState({ voteKeys: keys, voteStatus: '' })
       })
-      .catch((e) => this.setState({ voteLoading: false, voteStatus: e.message }))
+      .catch((e) =>
+        this.setState({ voteLoading: false, ...(mode === 'auto' ? {} : { voteStatus: e.message }) })
+      )
+  }
+  /** Checks the BFS every minute while switched on (on the day itself, while counting). */
+  setVoteAuto(on) {
+    if (this.voteTimer) clearInterval(this.voteTimer)
+    this.voteTimer = on ? setInterval(() => this.loadVotes('auto'), 60000) : null
+    this.setState({ voteAuto: on })
+    if (on) this.loadVotes('auto')
   }
   /** The chosen groups replace the levels of the post; the line under the label gets the date. */
   applyVotes(day, keys) {
@@ -4166,41 +4207,49 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       st.winColor,
       this.fontKey
     ])
-    if (!force && el.dataset.key === key) return
-    el.dataset.key = key
-    el.width = SERIES_W
-    el.height = SERIES_H
+    const fmt = socialFormat(spec.format || st.seriesFormat)
+    if (!force && el.dataset.key === key + fmt.id) return
+    el.dataset.key = key + fmt.id
+    el.width = fmt.w
+    el.height = fmt.h
     const ctx = el.getContext('2d')
-    drawSeriesSlide(ctx, spec.slide, {
-      pal: seriesPalette(spec.post.sender, st.ink1, st.ink2, st.paper),
-      sender: spec.post.sender,
-      partner: spec.post.partner,
-      photo: (j, x, y, w, h) => {
-        const ph = spec.photos[j],
-          img = ph ? this.ready(this.imgs[ph.img]) : null
-        if (!img) return false
-        const fr = this.frame(img, true),
-          rect = this.cropRect(fr, 0.5, 0.42, 1, w / h)
-        ctx.putImageData(
-          this.rasterLayer(
-            { ...ph, full: true },
-            rect,
-            Math.round(w),
-            Math.round(h),
-            'weingart',
-            [],
-            // Full-bleed covers get the whole film (coarse windows, moiré band), pictures in a slide the screen.
-            'collage',
-            w >= SERIES_W,
-            'serie'
-          ),
-          Math.round(x),
-          Math.round(y)
-        )
-        return true
+    drawSeriesSlide(
+      ctx,
+      spec.slide,
+      {
+        inset: formatInset(fmt.w, fmt.h),
+        pal: seriesPalette(spec.post.sender, st.ink1, st.ink2, st.paper),
+        sender: spec.post.sender,
+        partner: spec.post.partner,
+        photo: (j, x, y, w, h) => {
+          const ph = spec.photos[j],
+            img = ph ? this.ready(this.imgs[ph.img]) : null
+          if (!img) return false
+          const fr = this.frame(img, true),
+            rect = this.cropRect(fr, 0.5, 0.42, 1, w / h)
+          ctx.putImageData(
+            this.rasterLayer(
+              { ...ph, full: true },
+              rect,
+              Math.round(w),
+              Math.round(h),
+              'weingart',
+              [],
+              // Full-bleed covers get the whole film (coarse windows, moiré band), pictures in a slide the screen.
+              'collage',
+              w >= fmt.w,
+              'serie'
+            ),
+            Math.round(x),
+            Math.round(y)
+          )
+          return true
+        },
+        credit: (j) => (spec.photos[j] && spec.photos[j].credit ? creditText(spec.photos[j].credit) : '')
       },
-      credit: (j) => (spec.photos[j] && spec.photos[j].credit ? creditText(spec.photos[j].credit) : '')
-    })
+      fmt.w,
+      fmt.h
+    )
   }
   seriesUpload(e) {
     this.takeUpload(e, (ph) => this.setState((s) => ({ seriesPhotos: s.seriesPhotos.concat([ph]) })))
@@ -4232,13 +4281,19 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       if (only != null) {
         download(
           new Blob([await pngOf(slides[only])], { type: 'image/png' }),
-          seriesFileName(post.kind, only)
+          seriesFileName(post.kind, only).replace(/\.png$/, formatSuffix(this.state.seriesFormat) + '.png')
         )
         return
       }
       const files = []
       for (let i = 0; i < slides.length; i++)
-        files.push({ name: seriesFileName(post.kind, i), data: await pngOf(slides[i]) })
+        files.push({
+          name: seriesFileName(post.kind, i).replace(
+            /\.png$/,
+            formatSuffix(this.state.seriesFormat) + '.png'
+          ),
+          data: await pngOf(slides[i])
+        })
       download(
         new Blob([zipStore(files)], { type: 'application/zip' }),
         post.kind + (post.sender === 'sales' ? '-sales' : '') + '.zip'
@@ -4249,6 +4304,129 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     }
   }
 
+  /** The votes of one level: a title and the yes share per row, the no share computed beside it. */
+  setVoteRows(j, rows) {
+    this.setSeriesItem('votes', j, { rows: rows.length ? rows : [{ title: '', yes: '' }] })
+  }
+  renderVoteRows(g, j) {
+    const rows = g.rows || []
+    const cell =
+      "box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 6px 8px; font: 400 15px 'Roboto', sans-serif; background: #ffffff; min-height: 40px"
+    const pasteRows = (e, i) => {
+      const text = e.clipboardData.getData('text')
+      if (!/\n/.test(text.trim())) return
+      e.preventDefault()
+      const pasted = parseVotes(text)
+      if (pasted.length) this.setVoteRows(j, rows.slice(0, i).concat(pasted, rows.slice(i + 1)))
+    }
+    return (
+      <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+        <div style={css('font-size: 14px; font-weight: 500')}>Vorlagen und Ja-Anteil</div>
+        {rows.map((r, i) => {
+          const n = parseNumber(r.yes)
+          const no =
+            n === null
+              ? ''
+              : '= ' + formatShare(votePair(n).no, String(r.yes).match(/[.,]\d/) ? 1 : 0) + ' Nein'
+          return (
+            <div
+              key={i}
+              style={css(
+                'display: grid; grid-template-columns: 110px 1fr 30px; gap: 6px; align-items: center; padding-bottom: 6px; border-bottom: 1px dashed #e6c7bb'
+              )}
+            >
+              <textarea
+                aria-label={'Vorlage ' + (i + 1)}
+                value={r.title}
+                rows={2}
+                placeholder={i === 0 ? '«Fairer Arbeitsmarkt»' : 'Titel der Vorlage'}
+                onPaste={(e) => pasteRows(e, i)}
+                onChange={(e) =>
+                  this.setVoteRows(
+                    j,
+                    rows.map((x, q) => (q === i ? { ...x, title: e.target.value.replace(/\n/g, ' ') } : x))
+                  )
+                }
+                style={css(cell + '; grid-column: 1 / 4; width: 100%; resize: vertical; line-height: 1.3')}
+              />
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label={'Ja-Anteil in Prozent, Vorlage ' + (i + 1)}
+                value={r.yes}
+                placeholder="% Ja"
+                onPaste={(e) => pasteRows(e, i)}
+                onChange={(e) =>
+                  this.setVoteRows(
+                    j,
+                    rows.map((x, q) => (q === i ? { ...x, yes: e.target.value } : x))
+                  )
+                }
+                style={css(
+                  cell +
+                    '; width: 100%; text-align: right' +
+                    (String(r.yes).trim() && n === null ? '; border-color: #FF0D63; background: #FFE3EC' : '')
+                )}
+              />
+              <div style={css('font-size: 14px; color: #3d3d3d')}>
+                {n === null ? (String(r.yes).trim() ? 'keine Zahl' : '% Ja') : '% Ja ' + no}
+              </div>
+              <button
+                type="button"
+                className="btn"
+                aria-label={'Vorlage ' + (i + 1) + ' entfernen'}
+                onClick={() =>
+                  this.setVoteRows(
+                    j,
+                    rows.filter((_, q) => q !== i)
+                  )
+                }
+                style={css(
+                  'border: none; background: transparent; color: #770A6A; font-size: 20px; cursor: pointer; padding: 0'
+                )}
+              >
+                ×
+              </button>
+            </div>
+          )
+        })}
+        <button
+          type="button"
+          className="btn"
+          onClick={() => this.setVoteRows(j, rows.concat([{ title: '', yes: '' }]))}
+          style={css(BTN_OUTLINE + '; min-height: 34px')}
+        >
+          + Vorlage
+        </button>
+        <div style={css(HINT)}>
+          Ja-Anteil mit Komma, z. B. 38,2. Eine Liste oder Tabelle aus Excel (Titel und Zahl pro Zeile) lässt
+          sich direkt in ein Feld einfügen.
+        </div>
+      </div>
+    )
+  }
+  /** Format pills (as in «Grafik & Statistik»): `list` of { id, label, w, h }. */
+  formatPicker(list, current, onPick, label = 'Format') {
+    return (
+      <div role="radiogroup" aria-label={label} style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+        {list.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            role="radio"
+            aria-checked={current === x.id}
+            className="btn"
+            onClick={() => onPick(x.id)}
+            style={css(
+              `min-height: 40px; padding: 0 14px; border-radius: 20px; border: 2px solid #770A6A; background: ${current === x.id ? '#770A6A' : '#ffffff'}; color: ${current === x.id ? '#ffffff' : '#770A6A'}; font: 700 13px 'Roboto', sans-serif; cursor: pointer`
+            )}
+          >
+            {x.label + ' · ' + x.w + ' × ' + x.h}
+          </button>
+        ))}
+      </div>
+    )
+  }
   renderSeriesTool(): ReactNode {
     const st = this.state,
       post = this.seriesPost(),
@@ -4314,6 +4492,11 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       </div>
     )
     const k = st.seriesKind
+    // Opening «Abstimmungssonntag» shows the newest BFS results at once.
+    if (k === 'abstimmung' && !this.voteTried && !this.props.portfolio && !this.props.publicView) {
+      this.voteTried = true
+      setTimeout(() => this.loadVotes('peek'), 0)
+    }
     const left = (
       <>
         <div style={css(SECTION_HEAD)}>Wiederkehrende Posts</div>
@@ -4412,6 +4595,15 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             <div style={css(LBL + '; font-weight: 700')}>Titelbild</div>
             {photoSelect('se-cover', 'Foto', raw.photo, (v) => this.setSeries({ photo: v }))}
             {input(
+              'se-label',
+              'Label oben',
+              raw.label || '',
+              (v) => this.setSeries({ label: v }),
+              k === 'abstimmung'
+                ? 'Abstimmungssonntag (oder Wahlsonntag, Wahl- und Abstimmungssonntag …)'
+                : SERIES.find((x) => x.id === k).name
+            )}
+            {input(
               'se-title',
               k === 'abstimmung'
                 ? 'Titel'
@@ -4439,14 +4631,14 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 <div style={css(HINT)}>
                   Offizielle Zahlen (opendata.swiss, «VoteInfo»): Schweiz, die kantonalen Vorlagen von
                   Basel-Stadt und Basel-Landschaft und wie die beiden Kantone national gestimmt haben. Am
-                  Abstimmungssonntag laufend aktualisiert. Ohne Datum: der letzte Abstimmungssonntag.
+                  Abstimmungssonntag laufend aktualisiert. Ohne Datum: der neueste Stand.
                 </div>
                 <div style={css('display: flex; gap: 8px; flex-wrap: wrap; align-items: center')}>
                   <input
                     type="date"
                     aria-label="Abstimmungsdatum"
                     value={st.voteDate}
-                    onChange={(e) => this.setState({ voteDate: e.target.value })}
+                    onChange={(e) => this.setState({ voteDate: e.target.value, voteLatest: !e.target.value })}
                     style={css(field + '; width: auto; min-height: 40px')}
                   />
                   <button
@@ -4456,9 +4648,89 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     onClick={() => this.loadVotes()}
                     style={css(BTN_MAIN_SM)}
                   >
-                    {st.voteLoading ? 'Lädt …' : st.voteDay ? 'Neu laden' : 'Resultate laden'}
+                    {st.voteLoading ? 'Lädt …' : st.voteDay ? 'Übernehmen' : 'Resultate laden'}
                   </button>
+                  {!st.voteLatest ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => this.setState({ voteLatest: true }, () => this.loadVotes())}
+                      style={css(BTN_OUTLINE + '; min-height: 40px')}
+                    >
+                      Neueste
+                    </button>
+                  ) : null}
                 </div>
+                {st.voteDay ? (
+                  <div
+                    role="status"
+                    style={css(
+                      'border-radius: 8px; background: #ffffff; border: 1px solid #e6c7bb; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.35'
+                    )}
+                  >
+                    <div style={css('font-weight: 700')}>
+                      {voteDayHeadline(st.voteDay, new Date(), st.voteKeys)}
+                    </div>
+                    <div style={css(HINT)}>
+                      {'Stand BFS ' +
+                        (String(st.voteDay.updated).match(/T(\d{2}:\d{2})/) || ['', '–'])[1] +
+                        ' Uhr' +
+                        (st.voteChecked ? ' · zuletzt geprüft ' + st.voteChecked + ' Uhr' : '')}
+                    </div>
+                    {st.voteDay.groups
+                      .filter((g) => !st.voteKeys.length || st.voteKeys.includes(g.key))
+                      .map((g) => (
+                        <div key={g.key}>
+                          <div style={css('font-weight: 700; margin-top: 4px')}>{g.heading}</div>
+                          {g.votes.map((v, i) => {
+                            const state = voteState(v)
+                            return (
+                              <div
+                                key={i}
+                                style={css(
+                                  'display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: baseline; padding: 3px 0'
+                                )}
+                              >
+                                <span title={v.fullTitle} style={css('grid-column: 1 / 3')}>
+                                  {v.title}
+                                </span>
+                                <span style={css('font-variant-numeric: tabular-nums; font-weight: 700')}>
+                                  {v.yes === null
+                                    ? '–'
+                                    : formatShare(v.yes, 1) + (v.tieBreak ? ' Initiative' : ' Ja')}
+                                </span>
+                                <span
+                                  style={css(
+                                    `font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; color: #ffffff; background: ${state === 'final' ? '#1F7A3A' : state === 'partial' ? '#C77700' : '#8a8a8a'}`
+                                  )}
+                                >
+                                  {VOTE_STATE_LABEL[state]}
+                                </span>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      ))}
+                  </div>
+                ) : null}
+                <label
+                  style={css(
+                    'display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer'
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    checked={st.voteAuto}
+                    onChange={(e) => this.setVoteAuto(e.target.checked)}
+                  />
+                  Jede Minute automatisch aktualisieren (am Abstimmungstag)
+                </label>
+                {st.voteAuto ? (
+                  <div style={css(HINT)}>
+                    Sobald das BFS neue Zahlen veröffentlicht, werden die gewählten Ebenen unten neu
+                    ausgefüllt. Von Hand geänderte Felder werden dabei überschrieben.
+                  </div>
+                ) : null}
                 {st.voteDay ? (
                   <div
                     role="group"
@@ -4521,14 +4793,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     (v) => this.setSeriesItem('votes', j, { heading: v }),
                     'Basel-Stadt'
                   )}
-                  {input(
-                    'se-vl' + j,
-                    'Vorlagen, eine pro Zeile mit Ja-Anteil in %',
-                    g.lines,
-                    (v) => this.setSeriesItem('votes', j, { lines: v }),
-                    '«Fairer Arbeitsmarkt» 38\n«Bezahlbares U-Abo» 55',
-                    true
-                  )}
+                  {this.renderVoteRows(g, j)}
                   <button
                     type="button"
                     className="btn"
@@ -4615,7 +4880,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             className="btn"
             onClick={() =>
               k === 'abstimmung'
-                ? this.setSeries({ votes: raw.votes.concat([{ heading: '', lines: '' }]) })
+                ? this.setSeries({
+                    votes: raw.votes.concat([{ heading: '', rows: [{ title: '', yes: '' }] }])
+                  })
                 : this.setSeries({
                     events: raw.events.concat([
                       { title: '', text: '', when: '', where: '', price: '', day: '', photo: -1 }
@@ -4640,8 +4907,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       </>
     )
     const caption = seriesCaption(post)
+    const sfmt = socialFormat(st.seriesFormat)
     const right = (
       <>
+        {this.formatPicker(SOCIAL_FORMATS, sfmt.id, (id) => this.setState({ seriesFormat: id }))}
         <div style={css('display: flex; flex-wrap: wrap; gap: 16px')}>
           {slides.map((sl, i) => (
             <figure
@@ -4653,7 +4922,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 role="img"
                 aria-label={'Slide ' + (i + 1) + ' von ' + slides.length}
                 style={css(
-                  'display: block; width: 260px; aspect-ratio: 4 / 5; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)'
+                  `display: block; width: 260px; aspect-ratio: ${sfmt.w} / ${sfmt.h}; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
                 )}
               />
               <button
@@ -5379,23 +5648,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     const alt = chartAlt(c)
     const right = (
       <>
-        <div role="radiogroup" aria-label="Format" style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
-          {CHART_FORMATS.map((x) => (
-            <button
-              key={x.id}
-              type="button"
-              role="radio"
-              aria-checked={fmt.id === x.id}
-              className="btn"
-              onClick={() => this.setState({ chartFormat: x.id })}
-              style={css(
-                `min-height: 40px; padding: 0 14px; border-radius: 20px; border: 2px solid #770A6A; background: ${fmt.id === x.id ? '#770A6A' : '#ffffff'}; color: ${fmt.id === x.id ? '#ffffff' : '#770A6A'}; font: 700 13px 'Roboto', sans-serif; cursor: pointer`
-              )}
-            >
-              {x.label + ' · ' + x.w + ' × ' + x.h}
-            </button>
-          ))}
-        </div>
+        {this.formatPicker(CHART_FORMATS, fmt.id, (id) => this.setState({ chartFormat: id }))}
         {st.chartEstimated ? (
           <div
             role="note"
@@ -5519,10 +5772,11 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     for (const k in this.newsEls || {}) {
       const el = this.newsEls[k],
         slide = this.newsSpecs[k]
-      if (el && slide) this.drawNewsEl(el, slide)
+      // Portfolio previews stay 4:5 whatever the tool is set to.
+      if (el && slide) this.drawNewsEl(el, slide, false, k.startsWith('pf-') ? '45' : null)
     }
   }
-  drawNewsEl(el, slide, force) {
+  drawNewsEl(el, slide, force, format) {
     const st = this.state
     const ph = slide.item && slide.item.photo
     const key = JSON.stringify([
@@ -5541,29 +5795,37 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       st.winColor,
       this.fontKey
     ])
-    if (!force && el.dataset.key === key) return
-    el.dataset.key = key
-    el.width = NEWS_W
-    el.height = NEWS_H
+    const fmt = socialFormat(format || st.newsFormat)
+    if (!force && el.dataset.key === key + fmt.id) return
+    el.dataset.key = key + fmt.id
+    el.width = fmt.w
+    el.height = fmt.h
     const ctx = el.getContext('2d')
-    drawNewsSlide(ctx, slide, {
-      pal: { bg: st.paper, dark: st.ink1, accent: st.ink2 },
-      photo: (item, x, y, w, h) => {
-        const img = item.photo ? this.ready(this.imgs[item.photo.img]) : null
-        if (!img) return false
-        const p = { img: item.photo.img, full: true, regions: [] }
-        const fr = this.frame(img, true),
-          rect = this.cropRect(fr, 0.5, 0.45, 1, w / h)
-        ctx.putImageData(
-          this.rasterLayer(p, rect, Math.round(w), Math.round(h), 'weingart', [], 'collage', true, 'news', {
-            noCut: true
-          }),
-          Math.round(x),
-          Math.round(y)
-        )
-        return true
-      }
-    })
+    drawNewsSlide(
+      ctx,
+      slide,
+      {
+        inset: formatInset(fmt.w, fmt.h),
+        pal: { bg: st.paper, dark: st.ink1, accent: st.ink2 },
+        photo: (item, x, y, w, h) => {
+          const img = item.photo ? this.ready(this.imgs[item.photo.img]) : null
+          if (!img) return false
+          const p = { img: item.photo.img, full: true, regions: [] }
+          const fr = this.frame(img, true),
+            rect = this.cropRect(fr, 0.5, 0.45, 1, w / h)
+          ctx.putImageData(
+            this.rasterLayer(p, rect, Math.round(w), Math.round(h), 'weingart', [], 'collage', true, 'news', {
+              noCut: true
+            }),
+            Math.round(x),
+            Math.round(y)
+          )
+          return true
+        }
+      },
+      fmt.w,
+      fmt.h
+    )
   }
   async saveNews(only) {
     const st = this.state,
@@ -5591,13 +5853,16 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       if (only != null) {
         download(
           new Blob([await pngOf(slides[only])], { type: 'image/png' }),
-          newsFileName(st.newsMode, only)
+          newsFileName(st.newsMode, only).replace(/\.png$/, formatSuffix(st.newsFormat) + '.png')
         )
         return
       }
       const files = []
       for (let i = 0; i < slides.length; i++)
-        files.push({ name: newsFileName(st.newsMode, i), data: await pngOf(slides[i]) })
+        files.push({
+          name: newsFileName(st.newsMode, i).replace(/\.png$/, formatSuffix(st.newsFormat) + '.png'),
+          data: await pngOf(slides[i])
+        })
       download(new Blob([zipStore(files)], { type: 'application/zip' }), 'kurz-news-' + st.newsMode + '.zip')
       this.setState({ newsStatus: slides.length + ' Slides als ZIP geladen.' })
     } catch {
@@ -5721,8 +5986,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     const alts = slides.map((sl, i) => 'Slide ' + (i + 1) + ': ' + newsAlt(sl)).join('\n')
     const area =
       "width: 100%; box-sizing: border-box; border: 1px solid #770A6A; border-radius: 6px; padding: 8px; font: 400 15px 'Roboto', sans-serif; background: #ffffff; resize: vertical; line-height: 1.4"
+    const nfmt = socialFormat(st.newsFormat)
     const right = slides.length ? (
       <>
+        {this.formatPicker(SOCIAL_FORMATS, nfmt.id, (id) => this.setState({ newsFormat: id }))}
         <div style={css('display: flex; flex-wrap: wrap; gap: 16px')}>
           {slides.map((sl, i) => (
             <figure
@@ -5734,7 +6001,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 role="img"
                 aria-label={newsAlt(sl)}
                 style={css(
-                  'display: block; width: 240px; aspect-ratio: 4 / 5; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)'
+                  `display: block; width: 240px; aspect-ratio: ${nfmt.w} / ${nfmt.h}; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
                 )}
               />
               <button
@@ -7298,8 +7565,21 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   sub: 'Beispielwerte',
                   photo: jWide,
                   votes: [
-                    { heading: 'Basel-Stadt', lines: '«Vorlage A» 38\n«Vorlage B» 55\n«Vorlage C» 61' },
-                    { heading: 'Schweiz', lines: '«Vorlage D» 45\n«Vorlage E» 70' }
+                    {
+                      heading: 'Basel-Stadt',
+                      rows: [
+                        { title: '«Vorlage A»', yes: '38,4' },
+                        { title: '«Vorlage B»', yes: '55,1' },
+                        { title: '«Vorlage C»', yes: '61,7' }
+                      ]
+                    },
+                    {
+                      heading: 'Schweiz',
+                      rows: [
+                        { title: '«Vorlage D»', yes: '45,2' },
+                        { title: '«Vorlage E»', yes: '70,9' }
+                      ]
+                    }
                   ]
                 },
                 kulturtipp: {
@@ -7335,7 +7615,12 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                         i === 0 ? 'Titel' : sl.type === 'cta' ? 'Schluss' : 'Slide ' + (i + 1),
                         '',
                         cv(
-                          this.seriesRef('pf-' + key + '-' + i, { post, photos: ph, slide: sl }),
+                          this.seriesRef('pf-' + key + '-' + i, {
+                            post,
+                            photos: ph,
+                            slide: sl,
+                            format: '45'
+                          }),
                           '4 / 5',
                           '220px',
                           'Serien-Post ' + key + ', Slide ' + (i + 1)

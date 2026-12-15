@@ -3,6 +3,8 @@
 // from an article), drawn at 1080 × 1350 and exported as PNGs. The same formats serve the
 // sales team: «Sales» swaps the colours for the partner green and adds «präsentiert von …».
 
+import type { Inset } from './formats'
+import { formatNumber, parseNumber, rasterBar } from './chart'
 import { drawLines, drawLogo, fitText } from './engine'
 
 export const SERIES_W = 1080
@@ -50,16 +52,23 @@ export interface SeriesEvent {
   photo: number
 }
 
+/** One vote as typed: its title and the yes share in percent, as text («38,2», «38.2 %»). */
+export interface VoteRow {
+  title: string
+  yes: string
+}
+
 export interface VoteGroup {
   heading: string
-  /** One vote per line: «Fairer Arbeitsmarkt 38» (the number is the yes share in percent). */
-  lines: string
+  rows: VoteRow[]
 }
 
 export interface SeriesPost {
   kind: SeriesKind
   sender: Sender
   partner: string
+  /** Box on top of the cover; empty: the series' name («Abstimmungssonntag», «Wahlsonntag» …). */
+  label?: string
   /** Cover: title (Kulturtipp: the event's name is used when empty) and a line below it. */
   title: string
   sub: string
@@ -77,24 +86,47 @@ export interface Vote {
   no: number
 }
 
-/** Yes and no shares, rounded and clamped so they always add up to 100. */
+/** Yes and no shares to one decimal, clamped, always adding up to 100. */
 export function votePair(yes: number): { yes: number; no: number } {
-  const y = Math.max(0, Math.min(100, Math.round(Number.isFinite(yes) ? yes : 0)))
-  return { yes: y, no: 100 - y }
+  const y = Math.max(0, Math.min(100, Math.round((Number.isFinite(yes) ? yes : 0) * 10) / 10))
+  return { yes: y, no: Math.round((100 - y) * 10) / 10 }
+}
+
+/** The rows that have a title and a number, as votes («38,2», «38.2 %», «38» all read). */
+export function groupVotes(g: VoteGroup): Vote[] {
+  const out: Vote[] = []
+  for (const r of g.rows || []) {
+    const title = String(r.title || '').trim()
+    const n = parseNumber(String(r.yes || ''))
+    if (title && n !== null) out.push({ title, ...votePair(n) })
+  }
+  return out
+}
+
+/** One decimal when any share has one, else none: «38 %» or «38,2 %» throughout a slide. */
+export function voteDecimals(votes: Vote[]): number {
+  return votes.some((v) => Math.round(v.yes * 10) % 10 !== 0) ? 1 : 0
+}
+
+/** «38,2 %» (Swiss decimal comma, as in «Grafik & Statistik»). */
+export function formatShare(n: number, decimals: number): string {
+  return formatNumber(n, decimals) + ' %'
 }
 
 /**
- * Reads «Vorlage 38», «Vorlage: 38 %», «Vorlage; 38,4» … one per line. A line without a number
- * is skipped. The title keeps its quotation marks if typed; trailing colons go.
+ * Pasted text → rows: «Vorlage 38», «Vorlage: 38 %», «Vorlage; 38,4», «Vorlage⇥38,4» … one per
+ * line. The title keeps its quotation marks if typed; trailing colons go. A line without a number
+ * keeps its title with an empty share.
  */
-export function parseVotes(lines: string): Vote[] {
-  const out: Vote[] = []
-  for (const raw of String(lines || '').split(/\n/)) {
-    const m = raw.trim().match(/^(.*?)[\s:;,-]*(\d{1,3}(?:[.,]\d+)?)\s*%?\s*$/)
-    if (!m) continue
-    const title = (m[1] ?? '').trim().replace(/[\s:;,-]+$/, '')
+export function parseVotes(text: string): VoteRow[] {
+  const out: VoteRow[] = []
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) continue
+    const m = line.match(/^(.*?)[\s:;,\t-]*(\d{1,3}(?:[.,]\d+)?)\s*%?\s*$/)
+    const title = (m ? (m[1] ?? '') : line).trim().replace(/[\s:;,-]+$/, '')
     if (!title) continue
-    out.push({ title, ...votePair(parseFloat((m[2] ?? '0').replace(',', '.'))) })
+    out.push({ title, yes: m ? (m[2] ?? '') : '' })
   }
   return out
 }
@@ -143,6 +175,64 @@ export function voteDayLabel(date: string): string {
   return `${Number(m[3])}. ${MONTHS[Number(m[2]) - 1] ?? ''} ${m[1]}`
 }
 
+/** How far counting is: «ausgezählt», «Zwischenstand» or «offen» per vote. */
+export type VoteState = 'final' | 'partial' | 'open'
+export function voteState(v: VoteDayVote): VoteState {
+  return v.yes === null ? 'open' : v.final ? 'final' : 'partial'
+}
+export const VOTE_STATE_LABEL: Record<VoteState, string> = {
+  final: 'ausgezählt',
+  partial: 'Zwischenstand',
+  open: 'noch offen'
+}
+
+/** Counts over the groups shown in the post, or over all groups when none is chosen. */
+export function voteProgress(
+  day: VoteDay,
+  keys: string[] = []
+): Record<VoteState, number> & { total: number } {
+  const out = { final: 0, partial: 0, open: 0, total: 0 }
+  for (const g of day.groups) {
+    if (keys.length && !keys.includes(g.key)) continue
+    for (const v of g.votes) {
+      out[voteState(v)]++
+      out.total++
+    }
+  }
+  return out
+}
+
+/** «20261129» for a date in Swiss time. */
+export function swissDay(now: Date): string {
+  const parts = new Intl.DateTimeFormat('de-CH', {
+    timeZone: 'Europe/Zurich',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(now)
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
+  return get('year') + get('month') + get('day')
+}
+
+/**
+ * A line for the overview: whether the results shown are today's, and what is still missing.
+ * On a Sunday without today's files, says that the BFS has not published anything yet.
+ */
+export function voteDayHeadline(day: VoteDay, now: Date, keys: string[] = []): string {
+  const today = swissDay(now)
+  const sunday =
+    new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Zurich', weekday: 'short' }).format(now) === 'Sun'
+  const p = voteProgress(day, keys)
+  const label = voteDayLabel(day.date)
+  if (day.date === today) {
+    if (!p.total) return `Heute, ${label}: noch keine Vorlagen in den BFS-Daten.`
+    if (p.final === p.total) return `Heute, ${label}: alle ${p.total} Vorlagen ausgezählt.`
+    return `Heute, ${label}: ${p.final} von ${p.total} Vorlagen ausgezählt, ${p.partial} mit Zwischenstand, ${p.open} noch offen.`
+  }
+  const latest = `Neueste Resultate beim BFS: ${label}.`
+  return sunday ? `Für heute hat das BFS noch keine Resultate veröffentlicht. ${latest}` : latest
+}
+
 /** Groups switched on after loading: the cantonal votes of BS and BL, then Switzerland. */
 export function defaultVoteKeys(day: VoteDay): string[] {
   const has = (k: string) => day.groups.some((g) => g.key === k)
@@ -161,7 +251,7 @@ export function voteDayGroups(day: VoteDay, keys: string[]): { groups: VoteGroup
   for (const key of keys) {
     const g = day.groups.find((x) => x.key === key)
     if (!g) continue
-    const lines: string[] = []
+    const rows: VoteRow[] = []
     for (const v of g.votes) {
       if (v.yes === null) {
         notes.push(`${g.heading}: «${v.title}» ist noch nicht ausgezählt.`)
@@ -174,9 +264,9 @@ export function voteDayGroups(day: VoteDay, keys: string[]): { groups: VoteGroup
         continue
       }
       if (!v.final) notes.push(`${g.heading}: «${v.title}» ist noch nicht fertig ausgezählt (Zwischenstand).`)
-      lines.push(`${v.title} ${pct(v.yes)}`)
+      rows.push({ title: v.title, yes: pct(v.yes) })
     }
-    if (lines.length) groups.push({ heading: g.heading, lines: lines.join('\n') })
+    if (rows.length) groups.push({ heading: g.heading, rows })
   }
   return { groups, notes }
 }
@@ -193,13 +283,13 @@ export function eventInfo(ev: Pick<SeriesEvent, 'when' | 'where' | 'price'>): [s
 
 export type SeriesSlide =
   | { type: 'cover'; label: string; title: string; sub: string; list: string[]; photo: number }
-  | { type: 'vote'; heading: string; votes: Vote[] }
+  | { type: 'vote'; heading: string; votes: Vote[]; decimals: number }
   | { type: 'event'; event: SeriesEvent }
   | { type: 'cta'; text: string }
 
 /** The slides of a post, in order. Empty events and vote groups are left out. */
 export function seriesSlides(post: SeriesPost): SeriesSlide[] {
-  const label = SERIES_LABELS[post.kind]
+  const label = String(post.label || '').trim() || SERIES_LABELS[post.kind]
   const events = post.events.filter((e) => e.title.trim())
   const out: SeriesSlide[] = []
   if (post.kind === 'abstimmung') {
@@ -212,8 +302,9 @@ export function seriesSlides(post: SeriesPost): SeriesSlide[] {
       photo: post.photo
     })
     for (const g of post.votes) {
-      const votes = parseVotes(g.lines)
-      if (votes.length) out.push({ type: 'vote', heading: g.heading.trim(), votes })
+      const votes = groupVotes(g)
+      if (votes.length)
+        out.push({ type: 'vote', heading: g.heading.trim(), votes, decimals: voteDecimals(votes) })
     }
   } else if (post.kind === 'kulturtipp') {
     const ev = events[0]
@@ -248,10 +339,14 @@ export function seriesCaption(post: SeriesPost): string {
   if (post.kind === 'abstimmung') {
     parts.push(post.title.trim() || 'Das sind die Resultate vom Abstimmungssonntag.')
     for (const g of post.votes) {
-      const votes = parseVotes(g.lines)
+      const votes = groupVotes(g)
       if (!votes.length) continue
+      const dec = voteDecimals(votes)
       parts.push(
-        [g.heading.trim(), ...votes.map((v) => `${v.title}: ${v.yes} % Ja, ${v.no} % Nein`)]
+        [
+          g.heading.trim(),
+          ...votes.map((v) => `${v.title}: ${formatShare(v.yes, dec)} Ja, ${formatShare(v.no, dec)} Nein`)
+        ]
           .filter(Boolean)
           .join('\n')
       )
@@ -299,14 +394,15 @@ export function newSeriesPost(kind: SeriesKind, sender: Sender = 'redaktion'): S
     kind,
     sender,
     partner: '',
+    label: '',
     title: kind === 'abstimmung' ? 'Die Resultate' : '',
     sub: kind === 'waslauft' ? 'dieses Wochenende in Basel' : kind === 'abstimmung' ? '' : '',
     photo: -1,
     votes:
       kind === 'abstimmung'
         ? [
-            { heading: 'Basel-Stadt', lines: '' },
-            { heading: 'Schweiz', lines: '' }
+            { heading: 'Basel-Stadt', rows: [{ title: '', yes: '' }] },
+            { heading: 'Schweiz', rows: [{ title: '', yes: '' }] }
           ]
         : [],
     events:
@@ -360,6 +456,8 @@ export interface SeriesDraw {
   photo: (index: number, x: number, y: number, w: number, h: number) => boolean
   /** Credit line of photo `index` («Bild: …»), empty when unknown. */
   credit: (index: number) => string
+  /** Story: room kept free at the top and bottom (formats.ts `formatInset`). */
+  inset?: Inset
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -479,6 +577,9 @@ export function creditTag(ctx: Ctx, text: string, x: number, y: number) {
 export function drawSeriesSlide(ctx: Ctx, s: SeriesSlide, d: SeriesDraw, W = SERIES_W, H = SERIES_H) {
   const P = d.pal,
     pad = 64
+  // Story: text and logo keep out of Instagram's bars; backgrounds still fill the frame.
+  const T = d.inset?.top ?? 0,
+    B = H - (d.inset?.bottom ?? 0)
   ctx.clearRect(0, 0, W, H)
   ctx.fillStyle = P.bg
   ctx.fillRect(0, 0, W, H)
@@ -489,10 +590,16 @@ export function drawSeriesSlide(ctx: Ctx, s: SeriesSlide, d: SeriesDraw, W = SER
       ctx.fillRect(0, 0, W, H)
       dotField(ctx, 0, H * 0.45, W, H * 0.55, P.accent, 36, 0.15, 1.05)
     }
-    logo(ctx, pad, pad, 120)
-    let y = 300
-    ctx.font = '900 76px Roboto, sans-serif'
-    y += boxLines(ctx, [s.label], pad - 12, y, 76, '900', P.accent, P.onAccent) + 6
+    logo(ctx, pad, T + pad, 120)
+    let y = T + Math.min(300, Math.round((B - T) * 0.22))
+    // The label shrinks to fit: «Wahl- und Abstimmungssonntag» is longer than the series' names.
+    let ls = 76
+    ctx.font = `900 ${ls}px Roboto, sans-serif`
+    while (ls > 40 && ctx.measureText(s.label).width + ls * 0.56 > W - pad * 2 + 12) {
+      ls -= 2
+      ctx.font = `900 ${ls}px Roboto, sans-serif`
+    }
+    y += boxLines(ctx, [s.label], pad - 12, y, ls, '900', P.accent, P.onAccent) + 6
     if (s.sub) y += boxLines(ctx, [s.sub], pad - 12, y, 42, '700', P.dark, P.onDark) + 30
     else y += 30
     if (s.title) {
@@ -503,7 +610,7 @@ export function drawSeriesSlide(ctx: Ctx, s: SeriesSlide, d: SeriesDraw, W = SER
       const size = s.list.length > 4 ? 40 : 48,
         lh = Math.round(size * 1.5),
         boxH = s.list.length * lh + 40
-      const top = Math.min(y, H - 150 - boxH)
+      const top = Math.min(y, B - 150 - boxH)
       ctx.fillStyle = P.bg
       ctx.fillRect(pad - 12, top, W - pad * 2 + 24, boxH)
       ctx.font = `700 ${size}px Roboto, sans-serif`
@@ -521,18 +628,18 @@ export function drawSeriesSlide(ctx: Ctx, s: SeriesSlide, d: SeriesDraw, W = SER
         ctx.textBaseline = 'alphabetic'
       })
     }
-    if (has) creditTag(ctx, d.credit(s.photo), 0, H)
-    presented(ctx, d, W, H)
+    if (has) creditTag(ctx, d.credit(s.photo), 0, B)
+    presented(ctx, d, W, B)
     return
   }
   if (s.type === 'event') {
     const ev = s.event
-    logo(ctx, W - pad - 96, pad - 10, 96)
-    let y = pad
+    logo(ctx, W - pad - 96, T + pad - 10, 96)
+    let y = T + pad
     if (ev.day.trim()) y += boxLines(ctx, [ev.day.trim()], pad - 12, y, 54, '900', P.accent, P.onAccent) + 28
     else y += 110
     const ph = ev.photo >= 0
-    const phH = ph ? 520 : 0
+    const phH = ph ? Math.min(520, Math.round((B - T) * 0.4)) : 0
     if (ph && d.photo(ev.photo, pad, y, W - pad * 2, phH)) {
       creditTag(ctx, d.credit(ev.photo), pad, y + phH)
       y += phH + 36
@@ -540,7 +647,7 @@ export function drawSeriesSlide(ctx: Ctx, s: SeriesSlide, d: SeriesDraw, W = SER
     const info = eventInfo(ev),
       infoH = info.length ? info.length * 52 + 40 : 0,
       foot = d.sender === 'sales' && d.partner.trim() ? 110 : 40,
-      limit = H - foot - infoH - 40
+      limit = B - foot - infoH - 40
     ctx.fillStyle = P.dark
     const ft = wrapFit(
       ctx,
@@ -579,73 +686,65 @@ export function drawSeriesSlide(ctx: Ctx, s: SeriesSlide, d: SeriesDraw, W = SER
       y = top + infoH
     }
     // The space left below fills with the raster motif, its dots growing towards the bottom edge.
-    const rest = Math.min(420, H - y - 40)
-    if (rest > 120) dotRows(ctx, 0, H - rest, W, rest, P.accent, 30)
-    presented(ctx, d, W, H)
+    const rest = Math.min(420, B - y - 40)
+    if (rest > 120) dotRows(ctx, 0, B - rest, W, H - B + rest, P.accent, 30)
+    presented(ctx, d, W, B)
     return
   }
   if (s.type === 'vote') {
-    dotRows(ctx, 0, H - 260, W, 260, P.accent, 30)
-    logo(ctx, W - pad - 96, pad - 10, 96)
+    const band = Math.min(260, Math.round((B - T) * 0.19))
+    dotRows(ctx, 0, B - band, W, H - B + band, P.accent, 30)
+    logo(ctx, W - pad - 96, T + pad - 10, 96)
     ctx.fillStyle = P.dark
     const fh = wrapFit(ctx, s.heading || 'Resultate', '900', W - pad * 2 - 120, 190, 80, 48, 1.08)
-    drawLines(ctx, fh, pad, pad + fh.size, 1.08)
-    let y = pad + fh.lines.length * fh.size * 1.08 + 40
-    // Legend: yes is solid, no is the dot screen of the same colour.
-    const legend = (x: number, label: string, solid: boolean) => {
-      if (solid) {
-        ctx.fillStyle = P.dark
-        ctx.fillRect(x, y, 44, 44)
-      } else {
-        ctx.strokeStyle = P.dark
-        ctx.lineWidth = 2
-        ctx.strokeRect(x + 1, y + 1, 42, 42)
-        dotField(ctx, x, y, 44, 44, P.dark, 11, 0.7, 0.7)
-      }
+    drawLines(ctx, fh, pad, T + pad + fh.size, 1.08)
+    let y = T + pad + fh.lines.length * fh.size * 1.08 + 40
+    // Yes in the dark ink, no in the accent; the majority solid, the minority as the raster
+    // gradient of «Grafik & Statistik», its dots growing towards the split.
+    const noCol = P.accent === '#FFFFFF' || P.accent === P.bg ? P.dark : P.accent
+    const legend = (x: number, label: string, color: string) => {
+      ctx.fillStyle = color
+      ctx.fillRect(x, y, 44, 44)
       ctx.fillStyle = P.dark
       ctx.font = '700 36px Roboto, sans-serif'
       ctx.fillText(label, x + 60, y + 34)
     }
-    legend(pad, 'Ja', true)
-    legend(pad + 180, 'Nein', false)
+    legend(pad, 'Ja', P.dark)
+    legend(pad + 180, 'Nein', noCol)
     y += 100
     const n = Math.min(6, s.votes.length),
-      room = H - 300 - y,
-      step = Math.min(210, room / Math.max(1, n)),
-      barH = Math.min(96, step * 0.48),
-      bw = W - pad * 2
+      room = B - band - 40 - y,
+      step = Math.min(230 * Math.max(1, (B - T) / 1350), room / Math.max(1, n)),
+      barH = Math.round(Math.min(96, step * 0.36)),
+      valSize = Math.round(Math.min(44, barH * 0.62)),
+      bw = W - pad * 2,
+      cell = barH / 3
     s.votes.slice(0, n).forEach((v) => {
       ctx.fillStyle = P.dark
-      const ft = wrapFit(ctx, v.title, '700', bw, step - barH - 14, 46, 26, 1.15)
+      const ft = wrapFit(ctx, v.title, '700', bw, step - barH - valSize * 1.5 - 18, 42, 24, 1.15)
       drawLines(ctx, ft, pad, y + ft.size, 1.15)
-      const by = y + ft.lines.length * ft.size * 1.15 + 12,
+      const vy = y + ft.lines.length * ft.size * 1.15 + 8
+      const by = vy + valSize * 1.3,
         yw = Math.round((bw * v.yes) / 100)
-      ctx.fillStyle = P.dark
-      ctx.fillRect(pad, by, yw, barH)
-      ctx.strokeStyle = P.dark
-      ctx.lineWidth = 2
-      ctx.strokeRect(pad + 1, by + 1, bw - 2, barH - 2)
-      dotField(ctx, pad + yw, by, bw - yw, barH, P.dark, 14, 0.75, 0.75)
       const win = v.yes > 50 ? 'ja' : v.no > 50 ? 'nein' : ''
+      // Shares above the bar: yes at the left edge, no at the right, the winner bold.
       ctx.textBaseline = 'middle'
-      ctx.font = `${win === 'ja' ? 900 : 500} ${Math.round(barH * 0.5)}px Roboto, sans-serif`
-      if (yw > 120) {
-        ctx.fillStyle = P.onDark
-        ctx.fillText(`${v.yes} %`, pad + 18, by + barH / 2)
-      }
-      ctx.font = `${win === 'nein' ? 900 : 500} ${Math.round(barH * 0.5)}px Roboto, sans-serif`
-      const nt = `${v.no} %`,
-        nw = ctx.measureText(nt).width
-      if (bw - yw > nw + 50) {
-        ctx.fillStyle = P.bg
-        ctx.fillRect(pad + bw - nw - 30, by + barH * 0.18, nw + 20, barH * 0.64)
-        ctx.fillStyle = P.dark
-        ctx.fillText(nt, pad + bw - nw - 20, by + barH / 2)
-      }
+      ctx.fillStyle = P.dark
+      ctx.font = `${win === 'ja' ? 900 : 500} ${valSize}px Roboto, sans-serif`
+      ctx.fillText(formatShare(v.yes, s.decimals) + ' Ja', pad, vy + valSize * 0.6)
+      ctx.font = `${win === 'nein' ? 900 : 500} ${valSize}px Roboto, sans-serif`
+      ctx.textAlign = 'right'
+      ctx.fillText(formatShare(v.no, s.decimals) + ' Nein', pad + bw, vy + valSize * 0.6)
+      ctx.textAlign = 'left'
       ctx.textBaseline = 'alphabetic'
+      rasterBar(ctx, pad, by, yw, barH, cell, P.dark, 'right', win === 'ja')
+      rasterBar(ctx, pad + yw, by, bw - yw, barH, cell, noCol, 'left', win === 'nein')
+      // The majority line at 50 %.
+      ctx.fillStyle = P.dark
+      ctx.fillRect(pad + bw / 2 - 2, by - 10, 4, barH + 20)
       y += step
     })
-    presented(ctx, d, W, H)
+    presented(ctx, d, W, B)
     return
   }
   // cta
@@ -653,9 +752,9 @@ export function drawSeriesSlide(ctx: Ctx, s: SeriesSlide, d: SeriesDraw, W = SER
   ctx.fillRect(0, 0, W, H)
   dotField(ctx, 0, 0, W, H * 0.35, P.accent, 40, 0.9, 0.05)
   dotField(ctx, 0, H * 0.7, W, H * 0.3, P.accent, 40, 0.05, 0.9)
-  const f = wrapFit(ctx, s.text, '900', W - pad * 2 - 40, H * 0.32, 92, 44, 1.14)
-  const top = (H - f.lines.length * Math.round(f.size * 1.14)) / 2
+  const f = wrapFit(ctx, s.text, '900', W - pad * 2 - 40, (B - T) * 0.32, 92, 44, 1.14)
+  const top = T + (B - T - f.lines.length * Math.round(f.size * 1.14)) / 2
   boxLines(ctx, f.lines, pad - 12, top, f.size, '900', P.bg, P.dark, 1.14)
-  logo(ctx, (W - 120) / 2, H - (d.sender === 'sales' && d.partner.trim() ? 250 : 200), 120)
-  presented(ctx, d, W, H)
+  logo(ctx, (W - 120) / 2, B - (d.sender === 'sales' && d.partner.trim() ? 250 : 200), 120)
+  presented(ctx, d, W, B)
 }

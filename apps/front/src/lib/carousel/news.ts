@@ -4,6 +4,7 @@
 // nothing is written by AI. Pure functions here, plus `drawNewsSlide`, which only paints.
 
 import { drawLogo, fitText } from './engine'
+import type { Inset } from './formats'
 import { boxLines, creditTag, dotField, dotRows, SERIES_H, SERIES_W } from './series'
 
 export const NEWS_W = SERIES_W
@@ -173,6 +174,8 @@ export interface NewsDraw {
   pal: NewsPalette
   /** Paints the item's photo rastered into the rectangle; false when there is none or not loaded. */
   photo: (item: NewsItem, x: number, y: number, w: number, h: number) => boolean
+  /** Story: room kept free at the top and bottom (formats.ts `formatInset`). */
+  inset?: Inset
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -201,19 +204,22 @@ function lines(ctx: Ctx, f: { size: number; lines: string[] }, x: number, y: num
   return f.lines.length * f.size * lh
 }
 
-/** Draws one slide at 1080 × 1350. */
+/** Draws one slide, 1080 × 1350 by default (any social format; see formats.ts). */
 export function drawNewsSlide(ctx: Ctx, s: NewsSlide, d: NewsDraw, W = NEWS_W, H = NEWS_H) {
   const P = d.pal,
     pad = 72
+  // Story: text and logo keep out of Instagram's bars; backgrounds still fill the frame.
+  const T = d.inset?.top ?? 0,
+    B = H - (d.inset?.bottom ?? 0)
   ctx.clearRect(0, 0, W, H)
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
   if (s.type === 'cover' || s.type === 'end') {
     ctx.fillStyle = P.dark
     ctx.fillRect(0, 0, W, H)
-    dotField(ctx, 0, H * 0.64, W, H * 0.36, P.accent, 40, 0.1, 1.05)
-    drawLogo(ctx, pad, pad, 120, '#000000', '#FFFFFF')
-    let y = 330
+    dotField(ctx, 0, B - (B - T) * 0.36, W, H - B + (B - T) * 0.36, P.accent, 40, 0.1, 1.05)
+    drawLogo(ctx, pad, T + pad, 120, '#000000', '#FFFFFF')
+    let y = T + Math.min(330, Math.round((B - T) * 0.25))
     y += boxLines(ctx, ['Kurz-News'], pad - 14, y, 64, '900', P.accent, '#FFFFFF') + 40
     ctx.fillStyle = P.bg
     if (s.type === 'cover') {
@@ -234,47 +240,48 @@ export function drawNewsSlide(ctx: Ctx, s: NewsSlide, d: NewsDraw, W = NEWS_W, H
   ctx.fillStyle = P.bg
   ctx.fillRect(0, 0, W, H)
   if (s.type === 'text') {
-    drawLogo(ctx, W - pad - 96, pad, 96, '#000000', '#FFFFFF')
+    drawLogo(ctx, W - pad - 96, T + pad, 96, '#000000', '#FFFFFF')
     ctx.fillStyle = P.dark
     ctx.font = '700 30px Roboto, sans-serif'
-    ctx.fillText(it.pre.toUpperCase(), pad, pad + 60)
+    ctx.fillText(it.pre.toUpperCase(), pad, T + pad + 60)
     const t = fit(ctx, it.title, '900', W - pad * 2 - 120, 220, 64, 40, 1.1)
     ctx.fillStyle = '#1A1A1A'
-    let y = pad + 100
+    let y = T + pad + 100
     y += lines(ctx, t, pad, y, 1.1) + 40
     ctx.fillStyle = P.accent
     ctx.fillRect(pad, y, 120, 10)
     y += 50
-    const body = fit(ctx, it.text, '500', W - pad * 2, H - y - pad - 90, 44, 28, 1.42)
+    const body = fit(ctx, it.text, '500', W - pad * 2, B - y - pad - 90, 44, 28, 1.42)
     ctx.fillStyle = '#1A1A1A'
     lines(ctx, body, pad, y, 1.42)
     ctx.font = '700 30px Roboto, sans-serif'
     ctx.fillStyle = P.dark
-    ctx.fillText('Mehr auf bajour.ch', pad, H - pad)
+    ctx.fillText('Mehr auf bajour.ch', pad, B - pad)
     return
   }
   // A news item: picture strip on top when there is a photo, else the raster motif.
-  const photoH = 560
+  // On a story the picture also fills the strip behind the top bar.
+  const photoH = T + Math.min(560, Math.round((B - T) * 0.42))
   const has = !!it.photo && d.photo(it, 0, 0, W, photoH)
   let y: number
   if (has) {
     creditTag(ctx, it.photo && it.photo.credit ? 'Foto: ' + it.photo.credit : '', 0, photoH)
-    drawLogo(ctx, W - pad - 96, pad - 20, 96, '#000000', '#FFFFFF')
+    drawLogo(ctx, W - pad - 96, T + pad - 20, 96, '#000000', '#FFFFFF')
     y = photoH + 60
   } else {
-    drawLogo(ctx, W - pad - 96, pad, 96, '#000000', '#FFFFFF')
-    dotRows(ctx, 0, H - 300, W, 300, P.accent, 30)
-    y = pad + 150
+    drawLogo(ctx, W - pad - 96, T + pad, 96, '#000000', '#FFFFFF')
+    dotRows(ctx, 0, B - 300, W, H - B + 300, P.accent, 30)
+    y = T + pad + 150
   }
   const label = s.total > 1 ? `Kurz-News ${s.index + 1}/${s.total}` : 'Kurz-News'
-  boxLines(ctx, [label], pad - 14, pad - 20, 40, '900', P.accent, '#FFFFFF')
+  boxLines(ctx, [label], pad - 14, T + pad - 20, 40, '900', P.accent, '#FFFFFF')
   if (it.pre) {
     ctx.fillStyle = P.dark
     ctx.font = '700 32px Roboto, sans-serif'
     ctx.fillText(it.pre.toUpperCase(), pad, y)
     y += 30
   }
-  const bottom = has ? H - pad : H - 330
+  const bottom = has ? B - pad : B - 330
   const tf = fit(ctx, it.title, '900', W - pad * 2, (bottom - y) * 0.55, has ? 80 : 104, 46, 1.08)
   ctx.fillStyle = '#1A1A1A'
   y += lines(ctx, tf, pad, y, 1.08) + 34

@@ -425,7 +425,7 @@ function dot(ctx: Ctx, x: number, y: number, r: number) {
  * A bar as a raster: dots on a grid, small at the base and growing to touching at the end,
  * the Rasterfilm gradient. `dir` is the direction the bar grows in.
  */
-function rasterBar(
+export function rasterBar(
   ctx: Ctx,
   x: number,
   y: number,

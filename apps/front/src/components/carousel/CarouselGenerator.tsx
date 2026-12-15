@@ -4808,9 +4808,30 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           Studie).{' '}
           {st.canImages
             ? 'Claude liest die Zahlen, Beschriftungen, Einheit und Quelle aus und überträgt sie ins Formular. Die Grafik entsteht neu im Look.'
-            : 'Das Auslesen braucht Claude, das hier nicht eingerichtet ist: Tippe die Zahlen unten ab.'}
+            : ''}
         </div>
-        {st.canImages ? (
+        {!st.canImages ? (
+          <>
+            <button
+              type="button"
+              className="btn"
+              disabled
+              aria-describedby="ch-noai"
+              style={css(BTN_MAIN_SM + '; padding: 0 14px; opacity: 0.45; cursor: not-allowed')}
+            >
+              Bild oder PDF hochladen und auslesen …
+            </button>
+            <div
+              id="ch-noai"
+              style={css(
+                'font-size: 13px; line-height: 1.4; padding: 8px 10px; border-radius: 8px; background: #FFE3EC; color: #1a1a1a'
+              )}
+            >
+              Das Auslesen braucht Claude, und auf diesem Server ist dafür noch kein Schlüssel hinterlegt
+              (ANTHROPIC_API_KEY in Dokploy). Bis dahin: Zahlen unten eintippen oder aus Excel einfügen.
+            </div>
+          </>
+        ) : (
           <>
             {input(
               'ch-hint',
@@ -4847,7 +4868,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
               </button>
             ) : null}
           </>
-        ) : null}
+        )}
         <div role="status" style={css(STATUS)}>
           {st.chartStatus}
         </div>

@@ -179,9 +179,11 @@ takes the colour with the most contrast to the rastered pixels beneath it, read
 as blended blocks (pink left out)
 (`bestTextColor` in `text.ts`, «Auto», overridable). «+ Leerer Post»
 starts a post by hand: no article, uploaded photos, typed texts and Dachzeile.
-In the slide editor a rectangle drawn on the photo becomes a rastered window («Ausschnitt gerastert
-(Lupe)») or an unrastered area («Ausschnitt ungerastert», region `kind: 'klar'`, `drawKind`): the engine
-never sees it, the photo itself is drawn on top of the raster there (`clearPatch` in `text.ts`).
+In the slide editor the slide's coarse window («Fenster») is a dashed frame on the preview: drag it to
+move it, pull the corner to resize (`spec.win`, 0 … 1 of the picture; `windowGrip`/`dragWindow` in
+`text.ts`; the engines place it via `ex.win` in `applyWin` and report it back as `ex.winOut` →
+`layer.win`). «Ungerastert» (`spec.winKind: 'klar'`) replaces the coarse film there with the photo
+itself: the engine draws no window (`ex.winClear`), the caller paints the photo (`clearPatch`).
 The UI is a four-step flow (Artikel → Inhalt → Gestaltung → Vorschau & Export, with an
 Instagram feed preview); see apps/front/CLAUDE.md.
 «Frage des Tages» (WePublish tag `frage-des-tages`, a PollBlock plus reader

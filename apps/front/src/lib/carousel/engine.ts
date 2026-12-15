@@ -423,7 +423,7 @@ function renderLookReal(id, src, blur, w, h, s, focus, vary, ex) {
   var x2 = {}
   for (var k in ex || {}) x2[k] = ex[k]
   x2.real = true
-  return renderLook(
+  var res = renderLook(
     id,
     src,
     blur,
@@ -436,6 +436,8 @@ function renderLookReal(id, src, blur, w, h, s, focus, vary, ex) {
     vary,
     x2
   )
+  if (ex) ex.winOut = x2.winOut
+  return res
 }
 // Real-colour inks for ex.real, written into reused arrays (no allocation per pixel).
 function realInks(a, ia, ib, J1, J2, JP) {
@@ -448,6 +450,38 @@ function realInks(a, ia, ib, J1, J2, JP) {
     J2[c] = Math.max(0, Math.min(255, (Lb + (u - Lb) * 1.6) * 0.95))
     JP[c] = v + (255 - v) * 0.62
   }
+}
+
+// The slide editor can place the coarse window by hand (ex.win, 0 … 1 of the layer) and turn
+// it unrastered (ex.winClear): then the engine draws no window at all and the caller paints the
+// photo itself there. ex.winOut reports where the windows ended up, for the editor's frame.
+function applyWin(WIN, ex, w, h) {
+  if (!ex) return WIN
+  var W0 = WIN[0]
+  if (ex.win && W0 && WIN.length === 1) {
+    var nx0 = Math.max(0, ex.win.x) * w,
+      ny0 = Math.max(0, ex.win.y) * h
+    var nx1 = Math.min(1, ex.win.x + ex.win.w) * w,
+      ny1 = Math.min(1, ex.win.y + ex.win.h) * h
+    if (W0.z > 1.2) {
+      // Magnifier: keep the enlarged spot and the zoom, move and size the frame.
+      var scx = W0.sx0 + (W0.x1 - W0.x0) / (2 * W0.z),
+        scy = W0.sy0 + (W0.y1 - W0.y0) / (2 * W0.z)
+      W0.sx0 = scx - (nx1 - nx0) / (2 * W0.z)
+      W0.sy0 = scy - (ny1 - ny0) / (2 * W0.z)
+    } else {
+      W0.sx0 = nx0
+      W0.sy0 = ny0
+    }
+    W0.x0 = nx0
+    W0.y0 = ny0
+    W0.x1 = Math.max(nx0 + 2, nx1)
+    W0.y1 = Math.max(ny0 + 2, ny1)
+  }
+  ex.winOut = WIN.map(function (q) {
+    return { x: q.x0 / w, y: q.y0 / h, w: (q.x1 - q.x0) / w, h: (q.y1 - q.y0) / h }
+  })
+  return ex.winClear ? [] : WIN
 }
 
 function renderLook(id, src, blur, w, h, s, strength, pal, focus, vary, ex) {
@@ -695,6 +729,8 @@ function renderLook(id, src, blur, w, h, s, strength, pal, focus, vary, ex) {
     } else {
       WIN.push({ x0: wx0, y0: wy0, x1: wx1, y1: wy1, sx0: wx0 + wsx, sy0: wy0 + wsy, z: 1 })
     }
+    WIN = applyWin(WIN, ex, w, h)
+    if (ex && ex.winClear) MARK = null
     for (var wq0 = 0; wq0 < WIN.length; wq0++) {
       WIN[wq0].src =
         WIN[wq0].z > 1.2 ? boxBlur(L, w, h, Math.max(1, Math.round(coarse / (2 * WIN[wq0].z)))) : LB
@@ -1229,6 +1265,8 @@ function renderColorLook(src, blurS, blurC, w, h, s, vary, ex) {
         wsy = Math.round((vOn ? (rv(18) - 0.5) * 0.3 : 0.08) * h)
       WIN.push({ x0: wx0, y0: wy0, x1: wx1, y1: wy1, sx0: wx0 + wsx, sy0: wy0 + wsy, z: 1 })
     }
+    WIN = applyWin(WIN, ex, w, h)
+    if (ex.winClear) MARK = null
   }
   var same = ex.winColor !== 'overlay'
   var out = new ImageData(w, h),

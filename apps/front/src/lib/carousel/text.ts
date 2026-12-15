@@ -672,7 +672,7 @@ export interface FrameRect {
 }
 
 /**
- * Where an unrastered area («Ungerastert», region kind `klar`) goes: the part of the region
+ * Where an unrastered area goes (the slide's window set to «Ungerastert»): the part of the region
  * that lies inside the slide's crop, as source pixels of the photo and destination pixels of
  * the slide picture (w × h). `fr` is the photo frame in pixels; null when nothing is visible.
  */
@@ -698,4 +698,51 @@ export function clearPatch(
     dw: ((x1 - x0) / crop.w) * w,
     dh: ((y1 - y0) / crop.h) * h
   }
+}
+
+/** A window given in 0 … 1 of the slide picture, in frame units of the photo (for clearPatch). */
+export function windowToFrame(q: FrameRect, crop: FrameRect): FrameRect {
+  return { x: crop.x + q.x * crop.w, y: crop.y + q.y * crop.h, w: q.w * crop.w, h: q.h * crop.h }
+}
+
+/**
+ * The window after a drag in the slide editor's preview: `move` shifts it, `resize` pulls its
+ * lower right corner. dx, dy in 0 … 1 of the picture; the window stays inside and at least `min`.
+ */
+export function dragWindow(
+  q: FrameRect,
+  how: 'move' | 'resize',
+  dx: number,
+  dy: number,
+  min = 0.06
+): FrameRect {
+  if (how === 'move') {
+    const w = Math.min(1, q.w),
+      h = Math.min(1, q.h)
+    return {
+      x: Math.max(0, Math.min(1 - w, q.x + dx)),
+      y: Math.max(0, Math.min(1 - h, q.y + dy)),
+      w,
+      h
+    }
+  }
+  return {
+    x: q.x,
+    y: q.y,
+    w: Math.max(min, Math.min(1 - q.x, q.w + dx)),
+    h: Math.max(min, Math.min(1 - q.y, q.h + dy))
+  }
+}
+
+/** Which part of the window a pointer at p grabs: the corner handle, the inside, or nothing. */
+export function windowGrip(
+  q: FrameRect,
+  p: { x: number; y: number },
+  handle = 0.05
+): 'resize' | 'move' | null {
+  const cx = q.x + q.w,
+    cy = q.y + q.h
+  if (Math.abs(p.x - cx) <= handle && Math.abs(p.y - cy) <= handle) return 'resize'
+  if (p.x >= q.x && p.x <= cx && p.y >= q.y && p.y <= cy) return 'move'
+  return null
 }

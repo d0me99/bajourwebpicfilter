@@ -47,6 +47,9 @@ import {
   keyFact,
   creditText,
   clearPatch,
+  dragWindow,
+  windowGrip,
+  windowToFrame,
   fallbackCaption,
   findQuotes,
   normText,
@@ -377,8 +380,6 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       link: '',
       linkStatus: '',
       editKey: null,
-      // Slide editor: what a rectangle drawn on the photo becomes ('lupe': a rastered window, 'klar': unrastered).
-      drawKind: 'lupe',
       logoOn: true,
       logoPos: 'tr',
       logoColor: 'schwarz',
@@ -1087,6 +1088,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         bright,
         o.coarse,
         o.zoom,
+        o.win,
+        !!o.winClear,
         st.ink1,
         st.ink2,
         st.paper,
@@ -1134,6 +1137,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     const ex = { regions, mode, band, bright: (bright / 100) * 0.6 }
     if (o.coarse) ex.coarse = o.coarse
     if (o.zoom) ex.zoom = o.zoom
+    if (o.win) ex.win = o.win
+    if (o.winClear) ex.winClear = true
     let seed = 0
     for (let i = 0; i < photo.img.length; i++) seed = (seed * 31 + photo.img.charCodeAt(i)) % 9973
     let res
@@ -1177,7 +1182,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         gap: 0.3,
         paper: [255, 255, 255],
         sat: 0.1,
-        bright: (bright / 100) * 0.6
+        bright: (bright / 100) * 0.6,
+        win: o.win,
+        winClear: !!o.winClear
       }
       res = renderColorLook(
         data,
@@ -1189,6 +1196,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         rseed * 31 + seed,
         cex
       )
+      ex.winOut = cex.winOut
     } else {
       res = renderLook(
         look,
@@ -1212,6 +1220,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
           noCut: true
         })
       )
+    // Where the coarse windows ended up (0 … 1 of the layer), for the unrastered window and the editor.
+    res.win = ex.winOut || []
     if (Object.keys(this.layerCache).length > 80) this.layerCache = {}
     this.layerCache[cacheKey] = res
     return res
@@ -1438,6 +1448,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     el.dataset.key = key
     el.width = W
     el.height = H
+    el._win = null
     const ctx = el.getContext('2d'),
       fr = img ? this.frame(img, photo.full) : null,
       regs = this.onRegs(photo)
@@ -1473,12 +1484,14 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       )
     }
     const paint = (rect, w, h, look, rg, mode, band, k, x, y, o) => {
-      if (img)
-        ctx.putImageData(self.rasterLayer(photo, rect, w, h, look, rg, mode, band, k, o), x || 0, y || 0)
-      else {
-        ctx.fillStyle = I1
-        ctx.fillRect(x || 0, y || 0, w, h)
+      if (img) {
+        const layer = self.rasterLayer(photo, rect, w, h, look, rg, mode, band, k, o)
+        ctx.putImageData(layer, x || 0, y || 0)
+        return layer
       }
+      ctx.fillStyle = I1
+      ctx.fillRect(x || 0, y || 0, w, h)
+      return null
     }
     const rasterSpec = (sp, textZone, k, w, h) => {
       w = w || W
@@ -1486,7 +1499,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       const rect = fr ? self.cropRect(fr, sp.cx, sp.cy, sp.hN, w / h) : null
       const mapped = rect
         ? self.mapRegions(
-            sp.regions.filter((r) => r.on && r.kind !== 'klar'),
+            sp.regions.filter((r) => r.on),
             rect
           )
         : []
@@ -1506,20 +1519,25 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         band = false
       }
       if (sp.band === false) band = false
-      paint(rect, w, h, 'weingart', rg, mode, band, k, 0, 0, {
+      const clear = sp.winKind === 'klar'
+      const layer = paint(rect, w, h, 'weingart', rg, mode, band, k, 0, 0, {
         cell: sp.cell,
         bright: sp.bright,
         seedOff: sp.seedOff,
         coarse: sp.coarse,
-        zoom: sp.lzoom
+        zoom: sp.lzoom,
+        win: sp.win || null,
+        winClear: clear
       })
-      // «Ungerastert»: these areas show the photo itself, on top of the raster.
-      if (img && rect)
-        for (const r of sp.regions) {
-          if (!r.on || r.kind !== 'klar') continue
-          const pt = clearPatch(r, rect, fr, w, h)
+      const wins = layer && layer.win ? layer.win : []
+      // «Ungerastert»: the window shows the photo itself instead of the coarse film.
+      if (clear && img && rect)
+        for (const q of wins) {
+          const pt = clearPatch(windowToFrame(q, rect), rect, fr, w, h)
           if (pt) ctx.drawImage(img, pt.sx, pt.sy, pt.sw, pt.sh, pt.dx, pt.dy, pt.dw, pt.dh)
         }
+      // The slide editor's preview shows this window as a frame to drag (one window only).
+      if (wins.length === 1) el._win = { q: wins[0], ly: h / H }
     }
     // One colour per poll answer, shared by the dot grid, the numbers and the stance word.
     const answerColor = (k, onPaper) =>
@@ -2040,6 +2058,31 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         ly = st.logoPos.charAt(0) === 't' ? pad : H - pad - ls
       drawLogo(ctx, lx, ly, ls, col(lc.circle), col(lc.b))
     }
+    if (el === this.editPrevEl && el._win) this.drawWinFrame(ctx, el._win, W, H)
+  }
+  /** The window frame on the editor's preview: dashed, with a handle at the lower right corner. */
+  drawWinFrame(ctx, wf, W, H) {
+    const q = wf.q,
+      x = q.x * W,
+      y = q.y * wf.ly * H,
+      w = q.w * W,
+      h = q.h * wf.ly * H
+    const hs = Math.round(W * 0.03)
+    ctx.save()
+    ctx.lineWidth = 6
+    ctx.strokeStyle = '#1a1a1a'
+    ctx.strokeRect(x, y, w, h)
+    ctx.lineWidth = 4
+    ctx.setLineDash([18, 12])
+    ctx.strokeStyle = '#ffffff'
+    ctx.strokeRect(x, y, w, h)
+    ctx.setLineDash([])
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(x + w - hs / 2, y + h - hs / 2, hs, hs)
+    ctx.lineWidth = 4
+    ctx.strokeStyle = '#1a1a1a'
+    ctx.strokeRect(x + w - hs / 2, y + h - hs / 2, hs, hs)
+    ctx.restore()
   }
   draw() {
     const plan = this.plan()
@@ -3065,7 +3108,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     ctx.strokeRect(rc.x * W, rc.y * H, rc.w * W, rc.h * H)
     ctx.setLineDash([])
     sp.regions.forEach((r, k) => {
-      const col = r.kind === 'klar' ? '#1a1a1a' : r.kind === 'gesicht' ? '#FF0D63' : '#770A6A'
+      const col = r.kind === 'gesicht' ? '#FF0D63' : '#770A6A'
       ctx.globalAlpha = r.on ? 1 : 0.45
       ctx.lineWidth = 5
       ctx.strokeStyle = '#ffffff'
@@ -3125,10 +3168,26 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       e.preventDefault()
       if (el.setPointerCapture) el.setPointerCapture(e.pointerId)
       const p0 = pos(e)
-      self.drag = { x0: p0.x, y0: p0.y, x1: p0.x, y1: p0.y }
       self.dragSnap = el.getContext('2d').getImageData(0, 0, el.width, el.height)
+      // On the preview, the window frame can be moved (inside) or resized (corner).
+      const wf = preview ? el._win : null
+      const how = wf ? windowGrip(wf.q, { x: p0.x, y: p0.y / wf.ly }, 0.05) : null
+      if (how) {
+        self.winDrag = { how, wf, p0, q: wf.q }
+        return
+      }
+      self.drag = { x0: p0.x, y0: p0.y, x1: p0.x, y1: p0.y }
     })
     el.addEventListener('pointermove', (e) => {
+      const wd = self.winDrag
+      if (wd) {
+        const p1 = pos(e)
+        wd.q = dragWindow(wd.wf.q, wd.how, p1.x - wd.p0.x, (p1.y - wd.p0.y) / wd.wf.ly)
+        const ctx = el.getContext('2d')
+        ctx.putImageData(self.dragSnap, 0, 0)
+        self.drawWinFrame(ctx, { q: wd.q, ly: wd.wf.ly }, el.width, el.height)
+        return
+      }
       if (!self.drag) return
       const p1 = pos(e),
         d = self.drag,
@@ -3144,12 +3203,21 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       ctx.lineWidth = 4
       ctx.strokeStyle = '#1a1a1a'
       ctx.strokeRect(x, y, w, h)
-      ctx.strokeStyle = self.state.drawKind === 'klar' ? '#ffffff' : '#FF0D63'
+      ctx.strokeStyle = '#FF0D63'
       ctx.setLineDash([12, 8])
       ctx.strokeRect(x, y, w, h)
       ctx.restore()
     })
     const finish = () => {
+      const wd = self.winDrag
+      if (wd) {
+        self.winDrag = null
+        self.dragSnap = null
+        el.dataset.key = ''
+        if (wd.q !== wd.wf.q) self.updSlide({ win: wd.q })
+        else self.schedule()
+        return
+      }
       const d = self.drag
       if (!d) return
       self.drag = null
@@ -3186,23 +3254,12 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       const sp = es.s.spec,
         regs = sp.regions,
         n = regs.filter((r) => r.manual).length + 1
-      const klar = self.state.drawKind === 'klar'
-      const own = klar
-        ? {
-            kind: 'klar',
-            label: 'Ungerastert ' + (regs.filter((r) => r.kind === 'klar').length + 1),
-            manual: true,
-            on: true,
-            x,
-            y,
-            w,
-            h
-          }
-        : { kind: 'motiv', label: 'Eigener Ausschnitt ' + n, manual: true, on: true, x, y, w, h }
-      // An unrastered area leaves the slide's raster mode as it is.
+      const own = { kind: 'motiv', label: 'Eigener Ausschnitt ' + n, manual: true, on: true, x, y, w, h }
+      // A new detail becomes the magnifier: the window follows it again.
       const patch = {
         regions: [own].concat(regs),
-        mode: !klar && (sp.mode === 'collage' || sp.mode === 'ganz') ? 'lupe' : sp.mode
+        mode: sp.mode === 'collage' || sp.mode === 'ganz' ? 'lupe' : sp.mode,
+        win: null
       }
       const photo = es.s.photoObj,
         img = photo ? self.ready(self.imgs[photo.img]) : null
@@ -8133,34 +8190,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                       'display: block; width: 100%; height: auto; border-radius: 6px; cursor: crosshair; touch-action: none; background: #f2ebe8'
                     )}
                   />
-                  <div
-                    role="radiogroup"
-                    aria-label="Was ein aufgezogenes Rechteck wird"
-                    style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
-                  >
-                    {[
-                      ['lupe', 'Ausschnitt gerastert (Lupe)'],
-                      ['klar', 'Ausschnitt ungerastert']
-                    ].map(([id, name]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        role="radio"
-                        aria-checked={this.state.drawKind === id}
-                        className="btn"
-                        onClick={() => this.setState({ drawKind: id })}
-                        style={smallBtn(this.state.drawKind === id)}
-                      >
-                        {name}
-                      </button>
-                    ))}
-                  </div>
                   <div style={css('font-size: 13px; line-height: 1.4; color: #3d3d3d')}>
-                    {this.state.drawKind === 'klar'
-                      ? 'Rechteck aufziehen: Dort zeigt die Slide das Foto ohne Raster (schwarzer Rahmen). '
-                      : 'Rechteck aufziehen: neuer Ausschnitt, der gerastert wird. '}
-                    Liegt er ausserhalb des gestrichelten Rahmens, rückt der Bildausschnitt der Slide mit.
-                    Kurz klicken: Die Slide zeigt diese Stelle.
+                    Rechteck aufziehen: neuer Ausschnitt, der gerastert wird (Lupe). Liegt er ausserhalb des
+                    gestrichelten Rahmens, rückt der Bildausschnitt der Slide mit. Kurz klicken: Die Slide
+                    zeigt diese Stelle.
                   </div>
                 </div>
                 <div
@@ -8262,6 +8295,37 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                         </button>
                       ))}
                     </div>
+                  </div>
+                  <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+                    <div style={css('font-size: 13px; font-weight: 700; color: #770A6A')}>Fenster</div>
+                    <div
+                      role="radiogroup"
+                      aria-label="Was das Fenster zeigt"
+                      style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
+                    >
+                      {v.winKinds.map((wk) => (
+                        <button
+                          key={wk.name}
+                          type="button"
+                          role="radio"
+                          aria-checked={wk.on}
+                          className="btn"
+                          onClick={wk.pick}
+                          style={smallBtn(wk.on)}
+                        >
+                          {wk.name}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={css('font-size: 13px; line-height: 1.4; color: #3d3d3d')}>
+                      In der Vorschau ziehen: Das Fenster (weiss gestrichelt) wandert mit, am Eckpunkt unten
+                      rechts änderst du die Grösse.
+                    </div>
+                    {v.winSet ? (
+                      <button type="button" className="btn" onClick={v.onWinReset} style={smallBtn(false)}>
+                        Fenster wieder automatisch setzen
+                      </button>
+                    ) : null}
                   </div>
                   <div
                     style={css(
@@ -8957,17 +9021,26 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         on: !!(spec && spec.mode === m[0]),
         pick: () => self.updSlide({ mode: m[0] })
       })),
+      winKinds: [
+        ['grob', 'Grob gerastert'],
+        ['klar', 'Ungerastert']
+      ].map((m) => ({
+        name: m[1],
+        on: (spec && spec.winKind === 'klar' ? 'klar' : 'grob') === m[0],
+        pick: () => self.updSlide({ winKind: m[0] })
+      })),
+      winSet: !!(spec && spec.win),
+      onWinReset: () => self.updSlide({ win: null }),
       editChips: (spec ? spec.regions : []).map((r, k) => {
-        const col = r.kind === 'klar' ? '#1a1a1a' : r.kind === 'gesicht' ? '#FF0D63' : '#770A6A',
+        const col = r.kind === 'gesicht' ? '#FF0D63' : '#770A6A',
           regs = spec.regions
-        // The lupe takes the first active rastered area; unrastered ones never go into it.
-        const firstOn = regs.findIndex((q) => q.on && q.kind !== 'klar')
+        const firstOn = regs.findIndex((q) => q.on)
         return {
           text:
             k +
             1 +
             ' · ' +
-            (r.label || (r.kind === 'klar' ? 'Ungerastert' : r.kind === 'gesicht' ? 'Gesicht' : 'Motiv')) +
+            (r.label || (r.kind === 'gesicht' ? 'Gesicht' : 'Motiv')) +
             (spec.mode === 'lupe' && k === firstOn ? ' (Lupe)' : ''),
           color: col,
           bg: r.on ? col : 'transparent',

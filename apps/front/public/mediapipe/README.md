@@ -7,4 +7,4 @@
   License 2.0, from `https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/latest/efficientdet_lite0.tflite`.
   Only its class «person» is used: it confirms there is a person before the outline counts.
 - `wasm/` — the MediaPipe Tasks runtime, copied from `node_modules/@mediapipe/tasks-vision`
-  by `scripts/copy-mediapipe.mts` before `dev` and `build`. Not committed.
+  by `scripts/copy-assets.mts` before `dev` and `build`. Not committed.

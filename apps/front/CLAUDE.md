@@ -70,7 +70,10 @@ texts). Every step that shows slides renders their canvases through the same
 `s.ref`, so drawing and PNG export work wherever the user is. Add new settings to the
 step they belong to — not as another block under the slides.
 The slide editor keeps its live preview (`editPrevRef`) in a sticky column beside the
-controls, so every slider shows its effect at once.
+controls, so every slider shows its effect at once. The same holds for every tool and step laid
+out with `columns(left, right)`: the right column (`bjc-stick`) is sticky and scrolls itself when
+taller than the window; main previews take `previewWidth(max, w, h)` so a 9:16 one fits the window.
+Phones keep the stacked layout.
 Phones: the inline styles are the desktop layout; `GLOBAL_CSS` folds it up below
 700 px through `bjc-*` class names and `!important` (compact step bar, sticky
 Zurück/Weiter bar, sticky small preview in the editor). Give a new layout block a
@@ -162,14 +165,14 @@ replayed after a token refresh.
 
 ## Commands
 
-| Command               | What it does                                                                           |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `npm run dev`         | Dev server on http://localhost:3000                                                    |
-| (`predev`/`prebuild`) | copy the MediaPipe runtime into `public/mediapipe/wasm` (`scripts/copy-mediapipe.mts`) |
-| `npm run build`       | Production build (`output: 'standalone'` for Docker)                                   |
-| `npm test`            | Jest + Testing Library                                                                 |
-| `npm run typecheck`   | `tsc --noEmit`                                                                         |
-| `npm run codegen`     | GraphQL types from the live schema                                                     |
+| Command               | What it does                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------- |
+| `npm run dev`         | Dev server on http://localhost:3000                                                          |
+| (`predev`/`prebuild`) | copy the MediaPipe, Tesseract and pdf.js runtimes into `public/` (`scripts/copy-assets.mts`) |
+| `npm run build`       | Production build (`output: 'standalone'` for Docker)                                         |
+| `npm test`            | Jest + Testing Library                                                                       |
+| `npm run typecheck`   | `tsc --noEmit`                                                                               |
+| `npm run codegen`     | GraphQL types from the live schema                                                           |
 
 ## Testing
 

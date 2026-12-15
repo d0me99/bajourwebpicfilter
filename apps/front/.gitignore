@@ -15,5 +15,7 @@ next-env.d.ts
 coverage
 .DS_Store
 
-# Copied from node_modules by scripts/copy-mediapipe.mts
+# Copied from node_modules by scripts/copy-assets.mts
 public/mediapipe/wasm
+public/ocr
+public/pdfjs

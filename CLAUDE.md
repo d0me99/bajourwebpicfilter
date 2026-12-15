@@ -47,7 +47,10 @@ them is wrong even if it works.
    project owner): «Personen freistellen» runs two small MediaPipe models _in the
    browser_ on the CPU (`apps/front/public/mediapipe`, Selfie Segmenter 250 KB plus
    EfficientDet-Lite0 4.6 MB, Apache 2.0, served by the app). Nothing runs on the server
-   and no picture leaves the browser. Do not add further models without a new decision.
+   and no picture leaves the browser. A second decision of the owner: «Grafik & Statistik» reads
+   uploaded chart pictures without AI with Tesseract OCR (`tesseract.js`, German LSTM model
+   `deu` best_int 1.3 MB, Apache 2.0), likewise in the browser on the CPU and served by the app
+   (`public/ocr`, copied by `scripts/copy-assets.mts`). Do not add further models without a new decision.
 2. **Claude API for every LLM call.** One client:
    `apps/directus/extensions/app/src/shared/claude.ts`. Never add a second provider,
    a second SDK, or a direct `fetch` to an inference endpoint.
@@ -166,9 +169,15 @@ and one value per series in each row (`RawTable`: text per cell, read as numbers
 into any field replaces it (`parseTable`; `parseNumber` reads «1’234,5», «12 %», «CHF 12.50»). Swiss number format with decimal
 comma, francs with a point (`formatValue`). One chart in four formats (Web 16:10 and 3:2, Social 4:5,
 Story 9:16), PNG and alt text (`chartAlt`), hints where the form does not fit the data (`chartWarnings`).
-Uploading a picture or PDF of an existing chart or table sends it straight to `POST /carousel/chart` (Claude reads type, labels,
-series, unit, source and flags values read off bar lengths as `estimated`); the result fills the form and the chart is drawn anew.
-The upload itself is never shown or rastered: the point is to transfer the data.
+Uploading a file of an existing chart or table fills the form and the chart is drawn anew; the upload itself is never shown or
+rastered: the point is to transfer the data. Excel (`lib/carousel/xlsx.ts`, own unzip via `DecompressionStream`, percent cells
+read as percent) and CSV (`csvRows`) are parsed in the browser. Pictures and PDFs go to `POST /carousel/chart` when Claude is set
+up and chosen (Claude reads type, labels, series, unit, source and flags values read off bar lengths as `estimated`), otherwise
+they are read in the browser without AI (`lib/carousel/chartimport.ts`): PDFs by their text (pdf.js, `public/pdfjs`), scans and
+pictures by Tesseract OCR. `readChartWords` in `chartread.ts` turns the words with their boxes into a table: value axis dropped,
+title and «Quelle:» found, values paired with labels on the same line (bars, tables, header row = series), below them (columns),
+or with a legend by the colour of swatch and bar (`pairByColor`), else in reading order with a hint to check. Tested on a real
+Excel column chart (`__fixtures__/ocr-saeulen.json`); pictures are not enlarged (that made Tesseract worse).
 A third channel, «Portfolio» (`renderPortfolio`), shows the look in every application: palette, type, one photo in each «Bildfarbe», carousel slides, reel
 cover, all lower-third variants and transitions (animated, `loopRef`), web photo, FdT title
 image, teaser and link preview. «CI im Härtetest» (`LOOK_CASES`) shows curated bajour.ch photos in the three «Bildfarben», where the

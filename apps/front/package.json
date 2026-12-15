@@ -7,9 +7,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "predev": "node scripts/copy-mediapipe.mts",
+    "predev": "node scripts/copy-assets.mts",
     "dev": "next dev",
-    "prebuild": "node scripts/copy-mediapipe.mts",
+    "prebuild": "node scripts/copy-assets.mts",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
@@ -27,10 +27,13 @@
     "@mui/icons-material": "^9.2.0",
     "@mui/material": "^9.2.0",
     "@mui/material-nextjs": "^9.1.1",
+    "@tesseract.js-data/deu": "1.0.0",
     "graphql": "^16.12.0",
     "next": "^16.2.12",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "tesseract.js": "7.0.0"
   },
   "devDependencies": {
     "@graphql-codegen/cli": "^7.1.0",

@@ -137,6 +137,7 @@ import {
   tableFromRaw,
   MAX_EDIT_SERIES
 } from '@/lib/carousel/chart'
+import { importKind, readChartFile } from '@/lib/carousel/chartimport'
 import { TR_COLORS, TR_KINDS, TR_ORDERS, drawTransition } from '@/lib/carousel/transitions'
 
 // ---------------------------------------------------------------------------------
@@ -208,6 +209,11 @@ function publicApi(action, { query } = {}) {
   return Promise.reject(new Error('Im öffentlichen Portfolio nicht verfügbar.'))
 }
 
+/** CSS width of a main preview: at most `max` px and never taller than the window (w × h is its format). */
+function previewWidth(max, w, h) {
+  return `min(100%, ${max}px, calc((100vh - 150px) * ${w} / ${h}))`
+}
+
 const GLOBAL_CSS = `
 @font-face { font-family: 'Roboto'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('/fonts/roboto-latin.woff2') format('woff2'); }
 .bjc { font-family: 'Roboto', sans-serif; color: #1a1a1a; }
@@ -233,6 +239,7 @@ const GLOBAL_CSS = `
   .bjc .bjc-eprev { position: sticky; top: 0 !important; z-index: 5; flex: 1 1 100% !important; align-items: center; background: #ffffff; padding: 6px 0 8px; box-shadow: 0 6px 8px -6px rgba(0,0,0,0.15) }
   .bjc .bjc-eprev canvas { width: auto !important; height: 32vh; max-width: 100% }
   .bjc .bjc-eprev .bjc-ehint { display: none }
+  .bjc .bjc-stick { position: static !important; max-height: none !important; overflow: visible !important }
 }
 `
 
@@ -497,6 +504,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       chartLogo: true,
       chartUpload: null,
       chartHint: '',
+      chartReaderPick: 'claude',
       chartBusy: false,
       chartStatus: '',
       chartEstimated: false,
@@ -4437,23 +4445,34 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       logo: st.chartLogo
     }
   }
+  /** Who reads an uploaded picture or PDF: Claude when it is set up and chosen, else the browser. */
+  chartReader() {
+    const st = this.state
+    return st.canImages && st.chartReaderPick !== 'lokal' ? 'claude' : 'lokal'
+  }
   /**
-   * Takes a picture or PDF of an existing chart or table and has Claude read its numbers into
-   * the form right away; the chart is then drawn anew in the look. The upload itself is never shown.
+   * Takes an Excel or CSV file, or a picture or PDF of an existing chart or table, and reads its
+   * numbers into the form right away; the chart is then drawn anew in the look. The upload itself
+   * is never shown. Spreadsheets are always parsed in the browser; pictures and PDFs go to Claude
+   * when it is set up and chosen, otherwise the browser reads them (pdf.js, Tesseract OCR).
    */
   chartUploadFile(e) {
     const file = (e.target.files || [])[0]
     e.target.value = ''
-    if (!file) return
-    const take = (dataUrl, kind) => {
-      this.setState({ chartUpload: { kind, name: file.name, dataUrl } }, () => {
-        if (this.state.canImages) this.chartRead()
-        else
-          this.setState({
-            chartStatus:
-              'Das Auslesen braucht Claude, und Claude ist hier nicht eingerichtet. Tippe die Zahlen bitte ab.'
-          })
+    if (!file || this.state.chartBusy) return
+    const kind = importKind(file)
+    if (!kind) {
+      this.setState({
+        chartStatus: 'Diese Datei kann nicht gelesen werden. Möglich sind Bilder, PDF, Excel (.xlsx) und CSV.'
       })
+      return
+    }
+    if (kind === 'tabelle' || this.chartReader() === 'lokal') {
+      this.chartLocal(file)
+      return
+    }
+    const take = (dataUrl, kind) => {
+      this.setState({ chartUpload: { kind, name: file.name, dataUrl } }, () => this.chartRead())
     }
     const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
     if (pdf) {
@@ -4496,6 +4515,34 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       })
     }
     im.src = u
+  }
+  /** Reads a file in the browser, without AI, and fills the form with what it found. */
+  chartLocal(file) {
+    this.setState({ chartBusy: true, chartUpload: null, chartStatus: 'Liest «' + file.name + '» …' })
+    readChartFile(file, (line) => this.setState({ chartStatus: line }))
+      .then((r) =>
+        this.setState((s) => ({
+          chartBusy: false,
+          chart: {
+            ...s.chart,
+            ...(r.title ? { title: r.title, subtitle: '' } : {}),
+            // Unit and source are the file's: an example's «Beispieldaten» must not stay on real data.
+            unit: r.unit,
+            source: r.source,
+            ...(r.type ? { type: r.type } : {}),
+            highlight: -1
+          },
+          chartRaw: rawFromTable(r.table),
+          chartEstimated: false,
+          chartStatus: r.status
+        }))
+      )
+      .catch((err) =>
+        this.setState({
+          chartBusy: false,
+          chartStatus: (err && err.message) || 'Die Datei konnte nicht gelesen werden.'
+        })
+      )
   }
   chartRead() {
     const st = this.state,
@@ -4804,71 +4851,62 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         <div style={css(SECTION_HEAD)}>Grafik & Statistik</div>
         <div style={css(LBL + '; font-weight: 700')}>Aus einer Vorlage übernehmen</div>
         <div style={css(HINT)}>
-          Bild oder PDF einer bestehenden Grafik oder Tabelle hochladen (Statistisches Amt, Medienmitteilung,
-          Studie).{' '}
-          {st.canImages
-            ? 'Claude liest die Zahlen, Beschriftungen, Einheit und Quelle aus und überträgt sie ins Formular. Die Grafik entsteht neu im Look.'
-            : ''}
+          Excel, CSV, PDF oder ein Bild einer bestehenden Grafik oder Tabelle hochladen (Statistisches Amt,
+          Medienmitteilung, Studie). Die Zahlen, Beschriftungen und wenn möglich Titel, Einheit und Quelle
+          landen im Formular, die Grafik entsteht neu im Look.
         </div>
-        {!st.canImages ? (
-          <>
-            <button
-              type="button"
-              className="btn"
-              disabled
-              aria-describedby="ch-noai"
-              style={css(BTN_MAIN_SM + '; padding: 0 14px; opacity: 0.45; cursor: not-allowed')}
-            >
-              Bild oder PDF hochladen und auslesen …
-            </button>
-            <div
-              id="ch-noai"
-              style={css(
-                'font-size: 13px; line-height: 1.4; padding: 8px 10px; border-radius: 8px; background: #FFE3EC; color: #1a1a1a'
-              )}
-            >
-              Das Auslesen braucht Claude, und auf diesem Server ist dafür noch kein Schlüssel hinterlegt
-              (ANTHROPIC_API_KEY in Dokploy). Bis dahin: Zahlen unten eintippen oder aus Excel einfügen.
-            </div>
-          </>
-        ) : (
-          <>
-            {input(
+        {st.canImages
+          ? radios(
+              'Bilder und PDF lesen mit',
+              [
+                { id: 'claude', label: 'Claude' },
+                { id: 'lokal', label: 'Im Browser (ohne KI)' }
+              ],
+              this.chartReader(),
+              (id) => this.setState({ chartReaderPick: id })
+            )
+          : null}
+        <div style={css(HINT)}>
+          {this.chartReader() === 'claude'
+            ? 'Claude liest auch verschachtelte Tabellen und schätzt Werte ab, die nur als Balkenlänge dastehen.'
+            : 'Im Browser: Excel und CSV direkt, PDFs über ihren Text, Bilder mit Texterkennung. Nichts verlässt den Computer. Gedruckte Zahlen klappen gut, Handschrift und schräge Fotos nicht; Werte, die nur als Balkenlänge dastehen, fehlen.'}
+        </div>
+        {this.chartReader() === 'claude'
+          ? input(
               'ch-hint',
               'Hinweis für Claude (optional, vor dem Hochladen)',
               st.chartHint,
               (v) => this.setState({ chartHint: v }),
               'z. B. nur Tabelle 2, nur Basel-Stadt'
-            )}
-            <label
-              className="btn"
-              aria-disabled={st.chartBusy}
-              style={css(
-                BTN_MAIN_SM +
-                  '; position: relative; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px'
-              )}
-            >
-              {st.chartBusy ? 'Claude liest …' : 'Bild oder PDF hochladen und auslesen …'}
-              <input
-                type="file"
-                accept="image/*,.heic,.heif,application/pdf,.pdf"
-                disabled={st.chartBusy}
-                onChange={(e) => this.chartUploadFile(e)}
-                style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
-              />
-            </label>
-            {up && !st.chartBusy ? (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => this.chartRead()}
-                style={css(BTN_OUTLINE + '; padding: 0 14px')}
-              >
-                {'«' + up.name + '» nochmals auslesen'}
-              </button>
-            ) : null}
-          </>
-        )}
+            )
+          : null}
+        <label
+          className="btn"
+          aria-disabled={st.chartBusy}
+          style={css(
+            BTN_MAIN_SM +
+              '; position: relative; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px'
+          )}
+        >
+          {st.chartBusy ? 'Liest …' : 'Datei hochladen und auslesen …'}
+          <input
+            type="file"
+            accept="image/*,.heic,.heif,application/pdf,.pdf,.xlsx,.csv,.tsv,.txt,text/csv"
+            disabled={st.chartBusy}
+            onChange={(e) => this.chartUploadFile(e)}
+            style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
+          />
+        </label>
+        {up && !st.chartBusy && this.chartReader() === 'claude' ? (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => this.chartRead()}
+            style={css(BTN_OUTLINE + '; padding: 0 14px')}
+          >
+            {'«' + up.name + '» nochmals auslesen'}
+          </button>
+        ) : null}
         <div role="status" style={css(STATUS)}>
           {st.chartStatus}
         </div>
@@ -4986,7 +5024,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           role="img"
           aria-label={alt}
           style={css(
-            `display: block; width: 100%; max-width: ${fmt.w > fmt.h ? 900 : 480}px; aspect-ratio: ${fmt.w} / ${fmt.h}; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
+            `display: block; width: ${previewWidth(fmt.w > fmt.h ? 900 : 480, fmt.w, fmt.h)}; aspect-ratio: ${fmt.w} / ${fmt.h}; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
           )}
         />
         <div style={css('display: flex; gap: 12px; flex-wrap: wrap; align-items: center')}>
@@ -5546,7 +5584,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           role="img"
           aria-label={'Reel-Titelbild: ' + (d.reelText !== undefined ? d.reelText : d.cover)}
           style={css(
-            'display: block; width: min(100%, 400px); aspect-ratio: 9 / 16; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)'
+            `display: block; width: ${previewWidth(400, 9, 16)}; aspect-ratio: 9 / 16; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
           )}
         />
         <label
@@ -5737,7 +5775,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           role="img"
           aria-label={'Bauchbinde: ' + this.ltSpec().name + ', ' + this.ltSpec().role}
           style={css(
-            'display: block; width: min(100%, 400px); aspect-ratio: 9 / 16; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)'
+            `display: block; width: ${previewWidth(400, 9, 16)}; aspect-ratio: 9 / 16; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
           )}
         />
         <div style={css('display: flex; gap: 8px; align-items: center; width: min(100%, 400px)')}>
@@ -7762,7 +7800,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         >
           {left}
         </div>
-        <div style={css('flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px')}>
+        {/* The preview stays in view while the settings beside it scroll; taller than the window, it scrolls itself. */}
+        <div
+          className="bjc-stick"
+          style={css(
+            'flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 4px; margin: -4px; box-sizing: border-box'
+          )}
+        >
           {right}
         </div>
       </section>

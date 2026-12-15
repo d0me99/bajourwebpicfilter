@@ -40,10 +40,18 @@ export interface ClaudeImage {
   data: string
 }
 
+/** A PDF sent along with the prompt, base64 without the data: prefix. */
+export interface ClaudeDocument {
+  mediaType: 'application/pdf'
+  data: string
+}
+
 export interface ClaudeRequest {
   prompt: string
   /** Pictures placed before the prompt text in the user message. */
   images?: ClaudeImage[]
+  /** PDFs placed before the pictures and the prompt text. */
+  documents?: ClaudeDocument[]
   system?: string
   /** Defaults to ANTHROPIC_MODEL, then DEFAULT_MODEL. */
   model?: string
@@ -85,9 +93,17 @@ export function joinTextBlocks(message: Anthropic.Message): string {
 function userContent(
   request: ClaudeRequest
 ): Anthropic.MessageParam['content'] {
-  if (!request.images || request.images.length === 0) return request.prompt
+  const images = request.images ?? [],
+    documents = request.documents ?? []
+  if (images.length === 0 && documents.length === 0) return request.prompt
   return [
-    ...request.images.map(
+    ...documents.map(
+      (doc): Anthropic.DocumentBlockParam => ({
+        type: 'document',
+        source: { type: 'base64', media_type: doc.mediaType, data: doc.data }
+      })
+    ),
+    ...images.map(
       (image): Anthropic.ImageBlockParam => ({
         type: 'image',
         source: {

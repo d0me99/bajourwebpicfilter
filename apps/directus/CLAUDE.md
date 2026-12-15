@@ -154,7 +154,9 @@ export default defineEndpoint((router, { services, getSchema, logger }) => {
 - `src/endpoints/carousel/` — the carousel backend: one `router.use` guard for
   sign-in, WePublish reads (`wepublish.ts`, `WEPUBLISH_API_URL`), Claude calls for
   slides, quotes (kept only if verbatim in the article) and face/detail regions
-  (image sent as base64 via `ClaudeRequest.images`). No collection, nothing stored.
+  (image sent as base64 via `ClaudeRequest.images`), and `POST /carousel/chart`
+  (`chart.ts`: the numbers of a chart or table in a picture ≤ 3 MB or a PDF ≤ 8 MB, the PDF sent
+  via `ClaudeRequest.documents`). No collection, nothing stored.
   `GET /carousel/fdt` lists «Frage des Tages» posts by tag; for an article with a
   PollBlock, `/article` adds `poll` and `comments` (public `commentsForItem`). The
   comment fixture has the readers' names replaced — keep it that way.

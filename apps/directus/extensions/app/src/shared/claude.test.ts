@@ -69,6 +69,22 @@ describe('completeText', () => {
     expect(send.mock.calls[0]?.[0]).not.toHaveProperty('temperature')
   })
 
+  it('puts PDFs and pictures before the prompt text', async () => {
+    const send = vi.fn<MessageSender>().mockResolvedValue(message('ok'))
+    await completeText(
+      {
+        prompt: 'Lies das',
+        documents: [{ mediaType: 'application/pdf', data: 'UERG' }],
+        images: [{ mediaType: 'image/png', data: 'iVBO' }]
+      },
+      send
+    )
+    const content = send.mock.calls[0]![0].messages[0]!.content as Array<{
+      type: string
+    }>
+    expect(content.map((b) => b.type)).toEqual(['document', 'image', 'text'])
+  })
+
   it('throws instead of returning a truncated answer', async () => {
     const send = vi
       .fn<MessageSender>()

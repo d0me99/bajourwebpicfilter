@@ -5,6 +5,12 @@ import { completeJson } from '../../shared/claude'
 import { optionalEnv } from '../../shared/env'
 import { isAuthenticated, type ApiRequest } from '../../shared/http'
 import {
+  buildChartPrompt,
+  CHART_SYSTEM_PROMPT,
+  parseChartAnswer,
+  parseUploadDataUrl
+} from './chart'
+import {
   buildQuotesPrompt,
   buildSlidesPrompt,
   DETECT_PROMPT,
@@ -43,6 +49,7 @@ import {
 //   POST /carousel/slides          → slide texts and caption, written by Claude
 //   POST /carousel/quotes          → verbatim quotes found by Claude
 //   POST /carousel/detect          → faces and details in one photo, found by Claude
+//   POST /carousel/chart           → numbers of a chart/table in a picture or PDF, read by Claude
 //
 // Every route needs a signed-in user. Nothing is stored: the carousel is assembled
 // and rendered in the browser.
@@ -75,6 +82,11 @@ const EmptyError = createError(
 const BadImageError = createError(
   'INVALID_IMAGE',
   'Das Bild fehlt oder ist zu gross.',
+  400
+)
+const BadUploadError = createError(
+  'INVALID_UPLOAD',
+  'Die Datei fehlt oder ist zu gross. Erlaubt sind Bilder bis 3 MB und PDFs bis 8 MB.',
   400
 )
 const NoAiError = createError(
@@ -251,6 +263,32 @@ export default defineEndpoint((router, { logger }) => {
         return res.json({ data: { regions: parseRegions(answer) } })
       } catch (error) {
         logger.error(error, 'carousel: detect failed')
+        return next(new AiFailedError())
+      }
+    }
+  )
+
+  router.post(
+    '/chart',
+    async (req: ApiRequest, res: Response, next: NextFunction) => {
+      if (!aiConfigured()) return next(new NoAiError())
+      const b = (req.body ?? {}) as Record<string, unknown>
+      const upload = parseUploadDataUrl(b['file'])
+      if (upload === null) return next(new BadUploadError())
+      try {
+        const answer = await completeJson<unknown>({
+          system: CHART_SYSTEM_PROMPT,
+          prompt: buildChartPrompt(String(b['hint'] ?? '')),
+          ...(upload.kind === 'pdf'
+            ? {
+                documents: [{ mediaType: upload.mediaType, data: upload.data }]
+              }
+            : { images: [{ mediaType: upload.mediaType, data: upload.data }] }),
+          maxTokens: 4096
+        })
+        return res.json({ data: parseChartAnswer(answer) })
+      } catch (error) {
+        logger.error(error, 'carousel: chart failed')
         return next(new AiFailedError())
       }
     }

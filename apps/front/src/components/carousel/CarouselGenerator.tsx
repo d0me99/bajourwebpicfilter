@@ -11,7 +11,7 @@
 // they stay comparable with it; type checking is off for this file for that reason.
 // Pure helpers with rules live typed and tested in src/lib/carousel/text.ts.
 
-import { Component, type ReactNode } from 'react'
+import { Component, Fragment, type ReactNode } from 'react'
 import {
   BLANK,
   COMBOS,
@@ -96,6 +96,20 @@ import {
   seriesPalette,
   seriesSlides
 } from '@/lib/carousel/series'
+import {
+  CHART_BGS,
+  CHART_EXAMPLES,
+  CHART_FORMATS,
+  CHART_TYPES,
+  chartAlt,
+  chartFileName,
+  chartPalette,
+  chartWarnings,
+  drawChart,
+  newChart,
+  parseTable,
+  tableText
+} from '@/lib/carousel/chart'
 import { TR_COLORS, TR_KINDS, TR_ORDERS, drawTransition } from '@/lib/carousel/transitions'
 
 // ---------------------------------------------------------------------------------
@@ -409,6 +423,17 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       seriesPartner: '',
       seriesPhotos: [],
       seriesStatus: '',
+      // «Grafik & Statistik»: the form, the data as text, the uploaded picture or PDF.
+      chart: newChart(),
+      chartText: tableText(newChart()),
+      chartFormat: 'web',
+      chartBg: 'papier',
+      chartLogo: true,
+      chartUpload: null,
+      chartHint: '',
+      chartBusy: false,
+      chartStatus: '',
+      chartEstimated: false,
       reelRed: true,
       ltName: '',
       ltRole: '',
@@ -779,6 +804,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       this.raf = 0
       if (this.deck()) this.draw()
       this.drawSeriesAll()
+      this.drawChartAll()
     })
   }
   art() {
@@ -3663,22 +3689,32 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
           this.renderWeb()
         ) : (
           <>
-            {this.renderToolSwitch('socialTool', [
-              ['carousel', 'Carousel'],
-              ['reel', 'Reel-Titelbild 9:16'],
-              ['bauchbinde', 'Bauchbinde (animiert)'],
-              ['blenden', 'Blenden & Glitches'],
-              ['serien', 'Serien-Posts']
-            ])}
+            {this.renderToolSwitch(
+              'socialTool',
+              [
+                ['carousel', 'Carousel'],
+                ['reel', 'Reel-Titelbild 9:16'],
+                ['bauchbinde', 'Bauchbinde (animiert)'],
+                ['blenden', 'Blenden & Glitches'],
+                ['serien', 'Serien-Posts'],
+                ['grafik', 'Grafik & Statistik']
+              ],
+              (id) => {
+                // The same chart: social opens it in 4:5, web in 16:10.
+                if (id === 'grafik' && /^web/.test(st.chartFormat)) this.setState({ chartFormat: 'social' })
+              }
+            )}
             {st.socialTool === 'serien'
               ? this.renderSeriesTool()
-              : st.socialTool === 'reel'
-                ? this.renderReelTool()
-                : st.socialTool === 'bauchbinde'
-                  ? this.renderLowerThirdTool()
-                  : st.socialTool === 'blenden'
-                    ? this.renderTransitionTool()
-                    : this.renderSocialSteps(step, d)}
+              : st.socialTool === 'grafik'
+                ? this.renderChartTool()
+                : st.socialTool === 'reel'
+                  ? this.renderReelTool()
+                  : st.socialTool === 'bauchbinde'
+                    ? this.renderLowerThirdTool()
+                    : st.socialTool === 'blenden'
+                      ? this.renderTransitionTool()
+                      : this.renderSocialSteps(step, d)}
           </>
         )}
       </div>
@@ -4247,6 +4283,552 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
           style={css(BTN_OUTLINE + '; align-self: flex-start; padding: 0 14px')}
         >
           Caption kopieren
+        </button>
+      </>
+    )
+    return this.columns(left, right)
+  }
+
+  // --- Grafik & Statistik (lib/carousel/chart.ts) -------------------------------------
+  // Charts in the raster look: data typed or pasted, or read from a picture or PDF by Claude
+  // (POST /carousel/chart). One chart, every format: web first, the same chart for social.
+
+  /** The chart as drawn: the form fields plus the table parsed from the data field. */
+  chartSpec() {
+    const st = this.state
+    return { ...st.chart, ...parseTable(st.chartText) }
+  }
+  setChart(patch) {
+    this.setState((s) => ({ chart: { ...s.chart, ...patch } }))
+  }
+  chartRef(key, spec) {
+    this.chartEls = this.chartEls || {}
+    this.chartSpecs = this.chartSpecs || {}
+    this.chartRefs = this.chartRefs || {}
+    this.chartSpecs[key] = spec
+    if (spec.upload && spec.upload.img) this.loadImg(spec.upload.img)
+    if (!this.chartRefs[key])
+      this.chartRefs[key] = (el) => {
+        if (el) {
+          this.chartEls[key] = el
+          el.dataset.key = ''
+          this.schedule()
+        } else delete this.chartEls[key]
+      }
+    return this.chartRefs[key]
+  }
+  drawChartAll() {
+    for (const k in this.chartEls || {}) {
+      const el = this.chartEls[k],
+        spec = this.chartSpecs[k]
+      if (el && spec) this.drawChartEl(el, spec)
+    }
+  }
+  /** spec: { chart, format, bg, logo, upload } */
+  drawChartEl(el, spec, force) {
+    const st = this.state
+    const f = CHART_FORMATS.find((x) => x.id === spec.format) || CHART_FORMATS[0]
+    const up = spec.upload,
+      img = up && up.img ? this.ready(this.imgs[up.img]) : null
+    const key = JSON.stringify([
+      spec.chart,
+      f.id,
+      spec.bg,
+      spec.logo,
+      up ? up.img : '',
+      !!img,
+      st.cell,
+      st.ink1,
+      st.ink2,
+      st.paper,
+      st.seed,
+      st.colorMode,
+      st.ocol,
+      st.oalpha,
+      this.fontKey
+    ])
+    if (!force && el.dataset.key === key) return
+    el.dataset.key = key
+    el.width = f.w
+    el.height = f.h
+    const ctx = el.getContext('2d')
+    drawChart(
+      ctx,
+      spec.chart,
+      {
+        pal: chartPalette(spec.bg, st.ink1, st.ink2, st.paper),
+        cell: st.cell,
+        logo: spec.logo,
+        // «Bild gerastert»: the uploaded picture whole (never cropped) in the screen of the look.
+        picture: (x, y, w, h) => {
+          if (!img) return false
+          const fr = this.frame(img, true),
+            a = fr.sw / fr.sh
+          let dw = w,
+            dh = w / a
+          if (dh > h) {
+            dh = h
+            dw = h * a
+          }
+          dw = Math.max(1, Math.round(dw))
+          dh = Math.max(1, Math.round(dh))
+          ctx.putImageData(
+            this.rasterLayer(
+              { img: up.img, full: true, regions: [] },
+              { x: 0, y: 0, w: 1, h: 1 },
+              dw,
+              dh,
+              'weingart',
+              [],
+              'aus',
+              false,
+              'chart',
+              { noCut: true }
+            ),
+            Math.round(x + (w - dw) / 2),
+            Math.round(y + (h - dh) / 2)
+          )
+          return true
+        }
+      },
+      f.w,
+      f.h
+    )
+  }
+  /** The spec of the editor's own chart in one format. */
+  chartToolSpec(format) {
+    const st = this.state
+    return {
+      chart: this.chartSpec(),
+      format,
+      bg: st.chartBg,
+      logo: st.chartLogo,
+      upload: st.chartUpload
+    }
+  }
+  /** Reads a picture or PDF for the chart: shown (pictures), rastered («Bild gerastert»), sent to Claude. */
+  chartUploadFile(e) {
+    const file = (e.target.files || [])[0]
+    e.target.value = ''
+    if (!file) return
+    const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+    if (pdf) {
+      if (file.size > 8_000_000) {
+        this.setState({
+          chartStatus: 'Das PDF ist grösser als 8 MB. Speichere nur die Seite mit der Grafik.'
+        })
+        return
+      }
+      const r = new FileReader()
+      r.onload = () =>
+        this.setState({
+          chartUpload: { kind: 'pdf', name: file.name, img: '', dataUrl: String(r.result) },
+          chartStatus: this.state.canImages
+            ? 'PDF «' + file.name + '» geladen. «Zahlen auslesen» holt die Werte heraus.'
+            : 'PDF «' +
+              file.name +
+              '» geladen. Ohne KI lässt sich ein PDF nicht auslesen: Tippe die Zahlen ab.'
+        })
+      r.readAsDataURL(file)
+      return
+    }
+    if (!isImageFile(file)) {
+      this.setState({ chartStatus: 'Das ist weder ein Bild noch ein PDF.' })
+      return
+    }
+    const u = URL.createObjectURL(file)
+    this.loadImg(u, () =>
+      this.setState({
+        chartStatus: isHeic(file)
+          ? 'Dieses iPhone-Foto (HEIC) kann der Browser nicht lesen. Exportiere es als JPG.'
+          : 'Dieses Bild konnte nicht gelesen werden. Versuche es als JPG oder PNG.'
+      })
+    )
+    this.setState({
+      chartUpload: { kind: 'image', name: file.name, img: u, dataUrl: '' },
+      chartStatus:
+        'Bild «' +
+        file.name +
+        '» geladen.' +
+        (this.state.canImages ? ' «Zahlen auslesen» holt die Werte heraus,' : '') +
+        ' «Bild gerastert» zeigt es im Look.'
+    })
+  }
+  /** The uploaded picture as a JPEG data URL of at most 2000 px, small enough for Claude. */
+  chartImageData() {
+    const up = this.state.chartUpload,
+      img = up && up.img ? this.ready(this.imgs[up.img]) : null
+    if (!img) return ''
+    const w0 = img.naturalWidth || img.width,
+      h0 = img.naturalHeight || img.height,
+      k = Math.min(1, 2000 / Math.max(w0, h0))
+    const cv = document.createElement('canvas')
+    cv.width = Math.round(w0 * k)
+    cv.height = Math.round(h0 * k)
+    const ctx = cv.getContext('2d')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, cv.width, cv.height)
+    ctx.drawImage(img, 0, 0, cv.width, cv.height)
+    return cv.toDataURL('image/jpeg', 0.9)
+  }
+  chartRead() {
+    const st = this.state,
+      up = st.chartUpload
+    if (!up || st.chartBusy) return
+    const file = up.kind === 'pdf' ? up.dataUrl : this.chartImageData()
+    if (!file) {
+      this.setState({ chartStatus: 'Das Bild ist noch nicht geladen.' })
+      return
+    }
+    this.setState({
+      chartBusy: true,
+      chartStatus: 'Claude liest die Zahlen. Das dauert meist 10 bis 40 Sekunden.'
+    })
+    api('chart', { body: { file, hint: st.chartHint } })
+      .then((res) => {
+        const { labels, series, estimated, ...form } = res
+        this.setState((s) => ({
+          chartBusy: false,
+          chart: { ...s.chart, ...form, highlight: -1 },
+          chartText: tableText({ labels, series }),
+          chartEstimated: !!estimated,
+          chartStatus:
+            'Claude hat ' +
+            labels.length +
+            ' Werte gelesen. Prüfe sie mit der Vorlage, bevor die Grafik online geht.'
+        }))
+      })
+      .catch((e) =>
+        this.setState({
+          chartBusy: false,
+          chartStatus: e.message,
+          ...(e.status === 503 ? { canSample: false, canImages: false } : {})
+        })
+      )
+  }
+  saveChart(format) {
+    const cv = document.createElement('canvas'),
+      spec = this.chartToolSpec(format)
+    this.drawChartEl(cv, spec, true)
+    cv.toBlob((blob) => {
+      if (!blob) return
+      const u = URL.createObjectURL(blob),
+        link = document.createElement('a')
+      link.href = u
+      link.download = chartFileName(spec.chart, format)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 2000)
+    }, 'image/png')
+  }
+
+  renderChartTool(): ReactNode {
+    const st = this.state,
+      c = this.chartSpec(),
+      warn = chartWarnings(c),
+      up = st.chartUpload
+    const field =
+      "width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 400 16px 'Roboto', sans-serif; background: #ffffff"
+    const area = field + '; padding: 8px; min-height: 84px; resize: vertical; line-height: 1.4'
+    const LBL = 'font-size: 14px; font-weight: 500'
+    const btn = (on) =>
+      css(
+        `min-height: 40px; padding: 0 10px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`
+      )
+    const input = (id, label, value, onChange, placeholder) => (
+      <>
+        <label htmlFor={id} style={css(LBL)}>
+          {label}
+        </label>
+        <input
+          id={id}
+          type="text"
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          style={css(field)}
+        />
+      </>
+    )
+    const radios = (label, items, value, pick, cols) => (
+      <>
+        <div style={css(LBL)}>{label}</div>
+        <div
+          role="radiogroup"
+          aria-label={label}
+          style={css(`display: grid; grid-template-columns: repeat(${cols || 2}, 1fr); gap: 6px`)}
+        >
+          {items.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="radio"
+              aria-checked={value === x.id}
+              title={x.hint}
+              className="btn"
+              onClick={() => pick(x.id)}
+              style={btn(value === x.id)}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+      </>
+    )
+    const group = (children, key) => (
+      <div
+        key={key}
+        style={css(
+          'display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #e6c7bb; padding-top: 12px'
+        )}
+      >
+        {children}
+      </div>
+    )
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Grafik & Statistik</div>
+        <div style={css(HINT)}>
+          Zahlen eintippen oder aus Excel einfügen, eine Zeile pro Wert. Mehrere Spalten ergeben mehrere
+          Reihen, eine erste Zeile ohne Zahlen benennt sie.
+        </div>
+        <label htmlFor="ch-data" style={css(LBL)}>
+          Daten
+        </label>
+        <textarea
+          id="ch-data"
+          value={st.chartText}
+          placeholder={'Kleinbasel\t24\nGrossbasel Ost\t19'}
+          onChange={(e) => this.setState({ chartText: e.target.value, chartEstimated: false })}
+          style={css(area + '; min-height: 150px; font-size: 15px; tab-size: 18')}
+        />
+        {group(
+          <>
+            {radios('Darstellung', CHART_TYPES, c.type, (id) => this.setChart({ type: id }))}
+            <div style={css(HINT)}>{(CHART_TYPES.find((x) => x.id === c.type) || CHART_TYPES[0]).hint}</div>
+          </>,
+          'typ'
+        )}
+        {group(
+          <>
+            {input(
+              'ch-title',
+              'Titel',
+              st.chart.title,
+              (v) => this.setChart({ title: v }),
+              'Was die Zahlen zeigen'
+            )}
+            {input(
+              'ch-sub',
+              'Untertitel',
+              st.chart.subtitle,
+              (v) => this.setChart({ subtitle: v }),
+              'Was gemessen wird, in welcher Einheit'
+            )}
+            {input(
+              'ch-unit',
+              'Einheit',
+              st.chart.unit,
+              (v) => this.setChart({ unit: v }),
+              '%, CHF, Mio., km …'
+            )}
+            {input(
+              'ch-source',
+              'Quelle',
+              st.chart.source,
+              (v) => this.setChart({ source: v }),
+              'Statistisches Amt Basel-Stadt'
+            )}
+            <label htmlFor="ch-hl" style={css(LBL)}>
+              Hervorheben
+            </label>
+            <select
+              id="ch-hl"
+              value={c.highlight}
+              onChange={(e) => this.setChart({ highlight: Number(e.target.value) })}
+              style={css(field)}
+            >
+              <option value={-1}>Nichts</option>
+              {c.labels.map((l, i) => (
+                <option key={i} value={i}>
+                  {l || 'Wert ' + (i + 1)}
+                </option>
+              ))}
+            </select>
+          </>,
+          'text'
+        )}
+        {group(
+          <>
+            {radios('Hintergrund', CHART_BGS, st.chartBg, (id) => this.setState({ chartBg: id }), 3)}
+            <label style={css('display: flex; gap: 8px; align-items: center; font-size: 14px')}>
+              <input
+                type="checkbox"
+                checked={st.chartLogo}
+                onChange={(e) => this.setState({ chartLogo: e.target.checked })}
+              />
+              Bajour-Logo
+            </label>
+          </>,
+          'look'
+        )}
+        {group(
+          <>
+            <div style={css(LBL + '; font-weight: 700')}>Vorlage hochladen</div>
+            <div style={css(HINT)}>
+              Ein Bild oder PDF einer bestehenden Grafik oder Tabelle (Statistisches Amt, Medienmitteilung,
+              Studie).
+              {st.canImages
+                ? ' Claude liest die Zahlen heraus und füllt das Formular. Die Grafik entsteht neu im Look.'
+                : ' Ohne KI: Tippe die Zahlen ab. Ein Bild lässt sich als «Bild gerastert» zeigen.'}
+            </div>
+            <label
+              className="btn"
+              style={css(
+                BTN_OUTLINE +
+                  '; position: relative; display: inline-flex; align-items: center; justify-content: center; border-style: dashed'
+              )}
+            >
+              {up ? 'Andere Datei …' : 'Bild oder PDF hochladen …'}
+              <input
+                type="file"
+                accept="image/*,.heic,.heif,application/pdf,.pdf"
+                onChange={(e) => this.chartUploadFile(e)}
+                style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
+              />
+            </label>
+            {up ? <div style={css(HINT)}>{(up.kind === 'pdf' ? 'PDF: ' : 'Bild: ') + up.name}</div> : null}
+            {up && st.canImages ? (
+              <>
+                {input(
+                  'ch-hint',
+                  'Hinweis für Claude (optional)',
+                  st.chartHint,
+                  (v) => this.setState({ chartHint: v }),
+                  'z. B. nur Tabelle 2, nur Basel-Stadt'
+                )}
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={st.chartBusy}
+                  onClick={() => this.chartRead()}
+                  style={css(BTN_MAIN_SM + '; padding: 0 14px')}
+                >
+                  {st.chartBusy ? 'Claude liest …' : 'Zahlen auslesen (KI)'}
+                </button>
+              </>
+            ) : null}
+            {up && up.kind === 'image' ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => this.setChart({ type: 'bild' })}
+                style={css(BTN_OUTLINE + '; padding: 0 14px')}
+              >
+                Bild gerastert zeigen
+              </button>
+            ) : null}
+            <div role="status" style={css(STATUS)}>
+              {st.chartStatus}
+            </div>
+          </>,
+          'upload'
+        )}
+      </>
+    )
+    const fmt = CHART_FORMATS.find((x) => x.id === st.chartFormat) || CHART_FORMATS[0]
+    const others = CHART_FORMATS.filter((x) => x.id !== fmt.id)
+    const alt = chartAlt(c)
+    const right = (
+      <>
+        <div role="radiogroup" aria-label="Format" style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+          {CHART_FORMATS.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="radio"
+              aria-checked={fmt.id === x.id}
+              className="btn"
+              onClick={() => this.setState({ chartFormat: x.id })}
+              style={css(
+                `min-height: 40px; padding: 0 14px; border-radius: 20px; border: 2px solid #770A6A; background: ${fmt.id === x.id ? '#770A6A' : '#ffffff'}; color: ${fmt.id === x.id ? '#ffffff' : '#770A6A'}; font: 700 13px 'Roboto', sans-serif; cursor: pointer`
+              )}
+            >
+              {x.label + ' · ' + x.w + ' × ' + x.h}
+            </button>
+          ))}
+        </div>
+        {st.chartEstimated ? (
+          <div
+            role="note"
+            style={css(
+              'font-size: 14px; line-height: 1.4; padding: 10px 12px; border-radius: 8px; background: #FFE3EC; color: #1a1a1a; max-width: 760px'
+            )}
+          >
+            Claude hat einige Werte aus Balkenlängen oder einer Linie abgelesen, nicht aus gedruckten Zahlen.
+            Prüfe sie mit der Quelle.
+          </div>
+        ) : null}
+        {warn.length ? (
+          <ul style={css('margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; color: #770A6A')}>
+            {warn.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        ) : null}
+        <canvas
+          ref={this.chartRef('tool-main', this.chartToolSpec(fmt.id))}
+          role="img"
+          aria-label={alt}
+          style={css(
+            `display: block; width: 100%; max-width: ${fmt.w > fmt.h ? 900 : 480}px; aspect-ratio: ${fmt.w} / ${fmt.h}; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
+          )}
+        />
+        <div style={css('display: flex; gap: 12px; flex-wrap: wrap; align-items: center')}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => this.saveChart(fmt.id)}
+            style={css(BTN_MAIN + '; padding: 0 18px')}
+          >
+            {'PNG ' + fmt.label}
+          </button>
+        </div>
+        <div style={css(LBL + '; margin-top: 8px')}>Dieselbe Grafik in den anderen Formaten</div>
+        <div style={css('display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end')}>
+          {others.map((x) => (
+            <figure key={x.id} style={css('margin: 0; display: flex; flex-direction: column; gap: 6px')}>
+              <canvas
+                ref={this.chartRef('tool-' + x.id, this.chartToolSpec(x.id))}
+                role="img"
+                aria-label={x.label + ': ' + alt}
+                style={css(
+                  `display: block; width: ${x.w > x.h ? 300 : 180}px; aspect-ratio: ${x.w} / ${x.h}; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
+                )}
+              />
+              <button
+                type="button"
+                className="btn"
+                onClick={() => this.saveChart(x.id)}
+                style={css(BTN_OUTLINE + '; min-height: 34px')}
+              >
+                {'PNG ' + x.label}
+              </button>
+            </figure>
+          ))}
+        </div>
+        <label htmlFor="ch-alt" style={css(LBL + '; margin-top: 8px')}>
+          Alt-Text
+        </label>
+        <textarea id="ch-alt" readOnly value={alt} style={css(area + '; max-width: 760px')} />
+        <button
+          type="button"
+          className="btn"
+          onClick={() => navigator.clipboard && navigator.clipboard.writeText(alt)}
+          style={css(BTN_OUTLINE + '; align-self: flex-start; padding: 0 14px')}
+        >
+          Alt-Text kopieren
         </button>
       </>
     )
@@ -5048,7 +5630,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                   'Social',
                   'Serien-Posts',
                   'Sales',
-                  'Web'
+                  'Web',
+                  'Grafik & Statistik'
                 ].map((t) => (
                   <span key={t} style={css('font-size: 15px')}>
                     {go(t)}
@@ -5059,6 +5642,15 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                 {box(
                   'Neu',
                   list([
+                    <>
+                      {go('Grafik & Statistik')}: Diagramme im Raster-Look (Balken, Säulen, Linie, Ring,
+                      Punkteraster, grosse Zahl), fürs Web und dieselben Daten für Social. Zahlen eintippen,
+                      aus Excel einfügen oder aus einem Bild oder PDF auslesen lassen.
+                    </>,
+                    <>
+                      Slide-Editor: Das grobe Fenster lässt sich in der Vorschau verschieben, in der Grösse
+                      ändern und auf «Ungerastert» stellen.
+                    </>,
                     <>
                       {go('Serien-Posts')}: Abstimmungssonntag, Kulturtipp und «Bajour, was lauft?» im neuen
                       Look statt in Adobe Express. Im Generator unter Social › Serien-Posts.
@@ -5097,7 +5689,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                     'Freistellen: «Person fein» als Standard, sobald ein Mensch erkannt wird? Bei Gruppen, Totalen und Nahaufnahmen weglassen? Welche der fünf Varianten bleiben?',
                     'Sales: eigene Formate (z. B. Event-Ankündigung, Jubiläum) oder reichen die drei Serien? Neben Grün eine zweite Farbe?',
                     'Bauchbinde als .mogrt mit anpassbarem Text: Gibt es After Effects im Team?',
-                    'Soll das Portfolio auch ohne Login sichtbar sein?'
+                    'Soll das Portfolio auch ohne Login sichtbar sein?',
+                    'Neue Vorlagen nach Artikelarten (Auswertung der letzten 600 Artikel): Kurz-News als Textkarte und Wochenrückblick (rund 4 pro Tag, meist ohne Bild), «Basler*in des Tages» als Porträt (täglich), «Das Nützliche zum Schluss» als Tipp-Karte, «Fan der Woche», Listen und Tipps (eine Slide pro Ort mit Adresse), Gastro-Eröffnungen, Kolumnen, «Stelle frei». Welche zuerst?'
                   ])
                 )}
               </div>
@@ -5554,6 +6147,36 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
             </>
           ) : null
         )}
+        {section(
+          'Grafik & Statistik',
+          'Diagramme im Raster-Look, vor allem fürs Web und in denselben Daten für Social. Balken und Säulen aus Punkten, die zum Ende hin wachsen, Linien als Punktketten, Anteile als Ring oder 100er-Punkteraster. Daten eintippen, aus Excel einfügen oder aus einem Bild oder PDF von Claude auslesen lassen. Im Generator unter Web oder Social › Grafik & Statistik. Die Zahlen hier sind Beispieldaten.',
+          <div style={css('display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start')}>
+            {CHART_EXAMPLES.map((x) => {
+              const f = CHART_FORMATS.find((q) => q.id === x.format) || CHART_FORMATS[0]
+              const w = f.w > f.h ? '460px' : '260px'
+              return (
+                <Fragment key={x.key}>
+                  {item(
+                    x.title,
+                    chartAlt(x.chart),
+                    cv(
+                      this.chartRef('pf-' + x.key, {
+                        chart: x.chart,
+                        format: x.format,
+                        bg: x.bg,
+                        logo: true
+                      }),
+                      f.w + ' / ' + f.h,
+                      w,
+                      x.title
+                    ),
+                    w
+                  )}
+                </Fragment>
+              )
+            })}
+          </div>
+        )}
       </div>
     )
   }
@@ -5592,12 +6215,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     )
   }
 
-  /** Web: two tools, the article's photos and the title image of a «Frage des Tages». */
+  /** Web: the article's photos, the FdT title image, the builder simulation, charts. */
   renderWeb(): ReactNode {
     const st = this.state,
       d = this.deck()
     const pick = (id) => {
       if (id === 'fdt' && !(d && d.poll)) this.loadFdt()
+      if (id === 'grafik' && !/^web/.test(st.chartFormat)) this.setState({ chartFormat: 'web' })
     }
     return (
       <>
@@ -5606,15 +6230,18 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
           [
             ['artikel', 'Fotos im Artikel'],
             ['fdt', 'Titelbild Frage des Tages'],
-            ['baukasten', 'Baukasten-Simulation']
+            ['baukasten', 'Baukasten-Simulation'],
+            ['grafik', 'Grafik & Statistik']
           ],
           pick
         )}
-        {st.webTool === 'fdt'
-          ? this.renderFdtTool()
-          : st.webTool === 'baukasten'
-            ? this.renderBaukasten()
-            : this.renderWebArticle()}
+        {st.webTool === 'grafik'
+          ? this.renderChartTool()
+          : st.webTool === 'fdt'
+            ? this.renderFdtTool()
+            : st.webTool === 'baukasten'
+              ? this.renderBaukasten()
+              : this.renderWebArticle()}
       </>
     )
   }

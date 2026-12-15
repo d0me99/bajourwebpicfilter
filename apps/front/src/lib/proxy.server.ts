@@ -1,6 +1,6 @@
 import 'server-only'
 import { NextResponse } from 'next/server'
-import { directusFetch, refresh, type DirectusSessionTokens } from './directus.server'
+import { directusFetch, directusFetchPublic, refresh, type DirectusSessionTokens } from './directus.server'
 import { clearSession, readSession, writeSession } from './session.server'
 
 // One place where a browser request becomes a Directus request.
@@ -73,4 +73,20 @@ function expired(): NextResponse {
 
 export function problem(status: number, message: string): NextResponse {
   return NextResponse.json({ errors: [{ message }] }, { status, headers: { 'Cache-Control': 'no-store' } })
+}
+
+/**
+ * GET without a session, only for routes that are public on purpose (the portfolio's
+ * /carousel/public/*): no cookie is read, no token is sent.
+ */
+export async function proxyPublic(path: string): Promise<NextResponse> {
+  if (!path.startsWith('/carousel/public/')) return problem(404, 'Unbekannte Aktion.')
+  const upstream = await directusFetchPublic(path)
+  return new NextResponse(await upstream.text(), {
+    status: upstream.status,
+    headers: {
+      'Content-Type': upstream.headers.get('content-type') ?? 'application/json',
+      'Cache-Control': 'no-store'
+    }
+  })
 }

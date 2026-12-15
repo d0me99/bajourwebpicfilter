@@ -158,7 +158,8 @@ export default defineEndpoint((router, { services, getSchema, logger }) => {
   (`chart.ts`: the numbers of a chart or table in a picture ≤ 3 MB or a PDF ≤ 8 MB, the PDF sent
   via `ClaudeRequest.documents`). No collection, nothing stored.
   `GET /carousel/fdt` lists «Frage des Tages» posts by tag, `GET /carousel/news` the «Kurz-News»
-  (`normalizeNews`); for an article with a
+  (`normalizeNews`); `/carousel/public/portfolio` and `/carousel/public/article` are registered **before**
+  the sign-in guard on purpose (public portfolio, read-only, cached, list-restricted; `public.ts`); for an article with a
   PollBlock, `/article` adds `poll` and `comments` (public `commentsForItem`). The
   comment fixture has the readers' names replaced — keep it that way.
 

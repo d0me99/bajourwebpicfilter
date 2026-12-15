@@ -182,6 +182,32 @@ async function api(action, { query, body } = {}) {
   return payload?.data
 }
 
+// The public portfolio (/portfolio, no sign-in): the article list and the short news come in one
+// cached answer, one article out of that list on its own. Everything else is not offered there.
+let publicData = null
+function publicApi(action, { query } = {}) {
+  if (action === 'status') return Promise.resolve({ ai: false })
+  if (action === 'articles' || action === 'news') {
+    publicData =
+      publicData ||
+      fetch('/api/public/portfolio', { cache: 'no-store' })
+        .then((r) =>
+          r.ok ? r.json() : Promise.reject(new Error('Bajour.ch konnte gerade nicht gelesen werden.'))
+        )
+        .then((p) => p.data)
+        .catch((e) => {
+          publicData = null
+          throw e
+        })
+    return publicData.then((d) => d[action])
+  }
+  if (action === 'article')
+    return fetch('/api/public/article?' + new URLSearchParams(query), { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('Dieser Artikel ist hier nicht verfügbar.'))))
+      .then((p) => p.data)
+  return Promise.reject(new Error('Im öffentlichen Portfolio nicht verfügbar.'))
+}
+
 const GLOBAL_CSS = `
 @font-face { font-family: 'Roboto'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('/fonts/roboto-latin.woff2') format('woff2'); }
 .bjc { font-family: 'Roboto', sans-serif; color: #1a1a1a; }
@@ -388,7 +414,11 @@ const PF_COLORS = [
   { name: 'Weiss', c: '#FFFFFF', role: 'Schrift auf Farbe' }
 ]
 
-export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
+export class CarouselGenerator extends Component<{ portfolio?: boolean; publicView?: boolean }, any> {
+  /** The backend: signed in through /api/carousel/*, the public portfolio through /api/public/*. */
+  api(action, opts) {
+    return this.props.publicView ? publicApi(action, opts) : api(action, opts)
+  }
   constructor(props) {
     super(props)
     this.state = {
@@ -522,7 +552,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         })
         .catch(() => {})
     }
-    api('status')
+    this.api('status')
       .then((s) => this.setState({ canSample: !!s?.ai, canImages: !!s?.ai }))
       .catch(() => {})
     this.loadList()
@@ -563,7 +593,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
 
   loadList() {
     this.setState({ listStatus: 'Artikel werden geladen …' })
-    api('articles')
+    this.api('articles')
       .then((list) => {
         const known = new Set(this.state.arts.map((a) => a.slug))
         const add = (list || []).filter((a) => !known.has(a.slug)).map((a) => ({ ...a, loaded: false }))
@@ -587,7 +617,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     this.setState({ listMode: 'fdt' })
     if (this.state.fdtLoaded) return
     this.setState({ fdtStatus: 'Fragen des Tages werden geladen …' })
-    api('fdt')
+    this.api('fdt')
       .then((list) => {
         const known = new Set(this.state.arts.map((a) => a.slug))
         const arts = this.state.arts.map((a) =>
@@ -615,7 +645,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     }
     const a = st.arts[n]
     this.setState({ loadingArt: n, linkStatus: '' })
-    api('article', { query: { link: a.slug } })
+    this.api('article', { query: { link: a.slug } })
       .then((full) => this.installArticle(n, full))
       .catch((e) => this.setState({ loadingArt: -1, linkStatus: e.message }))
   }
@@ -709,7 +739,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       a = st.arts[n]
     if (!d || !a || !d.poll || st.refreshing) return
     this.setState({ refreshing: true, refreshStatus: 'Antworten werden neu geladen …' })
-    api('article', { query: { link: a.url || a.slug } })
+    this.api('article', { query: { link: a.url || a.slug } })
       .then((full) => {
         const dd = this.state.decks[n]
         if (!dd || !full.poll) {
@@ -768,7 +798,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       return
     }
     this.setState({ linkStatus: 'Artikel wird geladen …' })
-    api('article', { query: { link: raw } })
+    this.api('article', { query: { link: raw } })
       .then((full) => {
         const n = this.state.arts.findIndex((a) => a.slug === full.slug)
         if (n >= 0 && this.state.decks[n]) {
@@ -2927,7 +2957,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       return
     }
     this.setState({ pfIdx: n, pfStatus: 'Beispielartikel wird geladen …' })
-    api('article', { query: { link: a.slug } })
+    this.api('article', { query: { link: a.slug } })
       .then((full) => {
         // Skip articles without photos: the portfolio is about pictures.
         if (!(full.photos || []).length && n + 1 < this.state.arts.length && n < 10) {
@@ -3406,7 +3436,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       genStatus: 'Claude schreibt die Slides. Das dauert meist 10 bis 30 Sekunden.'
     })
     const sections = it.listicle ? (it.sections || []).filter((x) => x.photo >= 0).slice(0, 10) : []
-    api('slides', {
+    this.api('slides', {
       body: {
         pre: it.pre,
         title: d.cover,
@@ -3461,7 +3491,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       return
     }
     this.setState({ quoting: true, quoteStatus: 'Claude sucht Zitate. Das dauert meist 10 bis 30 Sekunden.' })
-    api('quotes', { body: { body } })
+    this.api('quotes', { body: { body } })
       .then((res) => {
         const dd = this.state.decks[sel],
           have = dd.quotes.map((q) => normText(q.text))
@@ -3512,7 +3542,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       detecting: true,
       detectStatus: 'Claude sucht Gesichter und Motive. Das dauert meist 10 bis 40 Sekunden.'
     })
-    api('detect', { body: { image } })
+    this.api('detect', { body: { image } })
       .then((res) => {
         const regs = res.regions.map((r) => ({ on: true, ...r }))
         const decks = this.state.decks.map((dd, i) =>
@@ -4475,7 +4505,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       chartBusy: true,
       chartStatus: 'Claude liest die Zahlen aus «' + up.name + '». Das dauert meist 10 bis 40 Sekunden.'
     })
-    api('chart', { body: { file: up.dataUrl, hint: st.chartHint } })
+    this.api('chart', { body: { file: up.dataUrl, hint: st.chartHint } })
       .then((res) => {
         const { labels, series, estimated, ...form } = res
         this.setState((s) => ({
@@ -4994,7 +5024,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
   loadNews() {
     if (this.state.newsLoading) return
     this.setState({ newsLoading: true, newsStatus: 'Kurz-News werden geladen …' })
-    api('news')
+    this.api('news')
       .then((list) => {
         const items = list || []
         this.setState((s) => ({
@@ -6037,7 +6067,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
           </p>
           <div style={css('display: flex; flex-wrap: wrap; gap: 10px; align-items: center')}>
             <span style={css('font-size: 14px; color: #3d3d3d')}>
-              Beispiel: <b>{it && it.loaded ? (it.pre ? it.pre + ' · ' : '') + it.title : '…'}</b>
+              Beispiel:{' '}
+              <b>
+                {it && it.loaded ? (it.pre && it.pre !== it.title ? it.pre + ' · ' : '') + it.title : '…'}
+              </b>
             </span>
             <button
               type="button"
@@ -6048,6 +6081,16 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
             >
               Anderes Beispiel
             </button>
+            {this.props.publicView ? null : (
+              <a
+                href="/portfolio"
+                target="_blank"
+                rel="noopener"
+                style={css('font-size: 14px; font-weight: 700')}
+              >
+                Öffentliche Ansicht (ohne Login) ↗
+              </a>
+            )}
             <span role="status" style={css(STATUS)}>
               {st.pfStatus || st.listStatus}
             </span>
@@ -6097,7 +6140,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                 'display: flex; flex-direction: column; gap: 16px; padding-top: 28px; border-top: 1px solid #e6d8d2'
               )}
             >
-              <h2 style={css(H2)}>Übersicht und offene Fragen</h2>
+              <h2 style={css(H2)}>{this.props.publicView ? 'Inhalt' : 'Übersicht und offene Fragen'}</h2>
               <nav
                 aria-label="Inhalt des Portfolios"
                 style={css('display: flex; flex-wrap: wrap; gap: 8px 18px')}
@@ -6119,66 +6162,68 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
                   </span>
                 ))}
               </nav>
-              <div style={css('display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch')}>
-                {box(
-                  'Neu',
-                  list([
-                    <>
-                      {go('Kurz-News')}: Wochenrückblick als Carousel oder eine Meldung als Karte, Texte
-                      direkt aus bajour.ch. Im Generator unter Social › Kurz-News.
-                    </>,
-                    <>
-                      {go('Grafik & Statistik')}: Diagramme im Raster-Look (Balken, Säulen, Linie, Ring,
-                      Punkteraster, grosse Zahl), fürs Web und dieselben Daten für Social. Zahlen eintippen,
-                      aus Excel einfügen oder aus einem Bild oder PDF auslesen lassen.
-                    </>,
-                    <>
-                      Slide-Editor: Das grobe Fenster lässt sich in der Vorschau verschieben, in der Grösse
-                      ändern und auf «Ungerastert» stellen.
-                    </>,
-                    <>
-                      {go('Serien-Posts')}: Abstimmungssonntag, Kulturtipp und «Bajour, was lauft?» im neuen
-                      Look statt in Adobe Express. Im Generator unter Social › Serien-Posts.
-                    </>,
-                    <>
-                      {go('Sales')}: dieselben Formate im Partner-Grün, mit «präsentiert von …» auf jeder
-                      Slide. Im Werkzeug unter «Absender».
-                    </>,
-                    <>
-                      {go('Personen freistellen')}: fünf Varianten. «Person fein» hat jetzt einen weichen
-                      Übergang: Der Raster wird vom Umriss nach aussen schrittweise gröber.
-                    </>,
-                    <>
-                      {go('CI im Härtetest')} und {go('Freistellen im Härtetest')}: echte bajour-Fotos, wo es
-                      trägt und wo es hakt.
-                    </>,
-                    <>Rasterfilm in echten Farben, Raster nach Einstellungsgrösse, Titel ohne Umrandung.</>
-                  ])
-                )}
-                {box(
-                  'Was der Härtetest zeigt',
-                  list([
-                    'Trägt: kräftige Farben, Muster, klare Silhouetten, Nahaufnahmen, Architektur.',
-                    'Das grobe Fenster landet bei Porträts oft auf dem Gesicht und verdeckt es.',
-                    'In «Rasterfilm (echte Farben)» kann ein Gesicht im Fenster doppelt erscheinen.',
-                    'Nachtbilder saufen ab, nur die Palette hält sie zusammen. Helle Bilder wirken blass.',
-                    'Grafiken mit Text im Bild werden unleserlich und sollten «Original behalten».',
-                    'Freistellen: stark bei Porträts und Personen vor unruhigem Grund. Unsicher bei Masken und Kostümen, Gruppen, Totalen, Nahaufnahmen, einzelnen Händen und Grafiken.'
-                  ])
-                )}
-                {box(
-                  'Zu entscheiden',
-                  list([
-                    'Grobes Fenster bei Porträts automatisch von Gesichtern fernhalten?',
-                    'Dunkle Bilder automatisch in der Palette zeigen?',
-                    'Freistellen: «Person fein» als Standard, sobald ein Mensch erkannt wird? Bei Gruppen, Totalen und Nahaufnahmen weglassen? Welche der fünf Varianten bleiben?',
-                    'Sales: eigene Formate (z. B. Event-Ankündigung, Jubiläum) oder reichen die drei Serien? Neben Grün eine zweite Farbe?',
-                    'Bauchbinde als .mogrt mit anpassbarem Text: Gibt es After Effects im Team?',
-                    'Soll das Portfolio auch ohne Login sichtbar sein?',
-                    'Weitere Vorlagen nach Artikelarten (Auswertung der letzten 600 Artikel; Kurz-News ist gebaut): «Basler*in des Tages» als Porträt (täglich), «Das Nützliche zum Schluss» als Tipp-Karte, «Fan der Woche», Listen und Tipps (eine Slide pro Ort mit Adresse), Gastro-Eröffnungen, Kolumnen, «Stelle frei». Welche zuerst?'
-                  ])
-                )}
-              </div>
+              {this.props.publicView ? null : (
+                <div style={css('display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch')}>
+                  {box(
+                    'Neu',
+                    list([
+                      <>
+                        {go('Kurz-News')}: Wochenrückblick als Carousel oder eine Meldung als Karte, Texte
+                        direkt aus bajour.ch. Im Generator unter Social › Kurz-News.
+                      </>,
+                      <>
+                        {go('Grafik & Statistik')}: Diagramme im Raster-Look (Balken, Säulen, Linie, Ring,
+                        Punkteraster, grosse Zahl), fürs Web und dieselben Daten für Social. Zahlen eintippen,
+                        aus Excel einfügen oder aus einem Bild oder PDF auslesen lassen.
+                      </>,
+                      <>
+                        Slide-Editor: Das grobe Fenster lässt sich in der Vorschau verschieben, in der Grösse
+                        ändern und auf «Ungerastert» stellen.
+                      </>,
+                      <>
+                        {go('Serien-Posts')}: Abstimmungssonntag, Kulturtipp und «Bajour, was lauft?» im neuen
+                        Look statt in Adobe Express. Im Generator unter Social › Serien-Posts.
+                      </>,
+                      <>
+                        {go('Sales')}: dieselben Formate im Partner-Grün, mit «präsentiert von …» auf jeder
+                        Slide. Im Werkzeug unter «Absender».
+                      </>,
+                      <>
+                        {go('Personen freistellen')}: fünf Varianten. «Person fein» hat jetzt einen weichen
+                        Übergang: Der Raster wird vom Umriss nach aussen schrittweise gröber.
+                      </>,
+                      <>
+                        {go('CI im Härtetest')} und {go('Freistellen im Härtetest')}: echte bajour-Fotos, wo
+                        es trägt und wo es hakt.
+                      </>,
+                      <>Rasterfilm in echten Farben, Raster nach Einstellungsgrösse, Titel ohne Umrandung.</>
+                    ])
+                  )}
+                  {box(
+                    'Was der Härtetest zeigt',
+                    list([
+                      'Trägt: kräftige Farben, Muster, klare Silhouetten, Nahaufnahmen, Architektur.',
+                      'Das grobe Fenster landet bei Porträts oft auf dem Gesicht und verdeckt es.',
+                      'In «Rasterfilm (echte Farben)» kann ein Gesicht im Fenster doppelt erscheinen.',
+                      'Nachtbilder saufen ab, nur die Palette hält sie zusammen. Helle Bilder wirken blass.',
+                      'Grafiken mit Text im Bild werden unleserlich und sollten «Original behalten».',
+                      'Freistellen: stark bei Porträts und Personen vor unruhigem Grund. Unsicher bei Masken und Kostümen, Gruppen, Totalen, Nahaufnahmen, einzelnen Händen und Grafiken.'
+                    ])
+                  )}
+                  {box(
+                    'Zu entscheiden',
+                    list([
+                      'Grobes Fenster bei Porträts automatisch von Gesichtern fernhalten?',
+                      'Dunkle Bilder automatisch in der Palette zeigen?',
+                      'Freistellen: «Person fein» als Standard, sobald ein Mensch erkannt wird? Bei Gruppen, Totalen und Nahaufnahmen weglassen? Welche der fünf Varianten bleiben?',
+                      'Sales: eigene Formate (z. B. Event-Ankündigung, Jubiläum) oder reichen die drei Serien? Neben Grün eine zweite Farbe?',
+                      'Bauchbinde als .mogrt mit anpassbarem Text: Gibt es After Effects im Team?',
+                      'Soll das Portfolio auch ohne Login sichtbar sein?',
+                      'Weitere Vorlagen nach Artikelarten (Auswertung der letzten 600 Artikel; Kurz-News ist gebaut): «Basler*in des Tages» als Porträt (täglich), «Das Nützliche zum Schluss» als Tipp-Karte, «Fan der Woche», Listen und Tipps (eine Slide pro Ort mit Adresse), Gastro-Eröffnungen, Kolumnen, «Stelle frei». Welche zuerst?'
+                    ])
+                  )}
+                </div>
+              )}
             </section>
           )
         })()}

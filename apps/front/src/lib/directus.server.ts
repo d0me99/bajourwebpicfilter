@@ -84,3 +84,11 @@ export function directusFetch(path: string, accessToken: string, init: RequestIn
     cache: 'no-store'
   })
 }
+
+/**
+ * A request without a token, for the few Directus routes that are public on purpose (the
+ * portfolio's /carousel/public/*). Directus treats it as the public role.
+ */
+export function directusFetchPublic(path: string): Promise<Response> {
+  return fetch(`${directusUrl()}${path}`, { cache: 'no-store' })
+}

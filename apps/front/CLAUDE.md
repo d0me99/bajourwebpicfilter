@@ -31,6 +31,7 @@ apps/front/src/
 │       ├── graphql/         the browser's only data endpoint
 │       ├── notes/[id]/summary/   calls the extension endpoint
 │       ├── carousel/[action]/    status|articles|fdt|news|article (GET), slides|quotes|detect|chart (POST)
+│       ├── public/[action]/      portfolio|article (GET), no session: the public /portfolio
 │       └── health/          docker healthcheck
 ├── components/              MUI components; *.test.tsx next to them
 │   └── carousel/CarouselGenerator.tsx   the carousel tool (see below)
@@ -86,6 +87,8 @@ appended switched off.
   with the **signed-in user's** access token, so Directus permissions decide what
   happens. Expired access token → refreshed once, request retried, rotated cookies
   written back.
+- The one exception to the session: `proxyPublic` (GET only, paths under `/carousel/public/`, no
+  cookie read, no token sent) for the public portfolio at `/portfolio`.
 - There is deliberately **no service/admin token in this app**. If a feature seems to
   need one, it needs a Directus extension endpoint instead — that is the whole point
   of constraint 7 in the root CLAUDE.md.

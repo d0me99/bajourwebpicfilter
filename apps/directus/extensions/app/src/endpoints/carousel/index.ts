@@ -4,6 +4,7 @@ import type { NextFunction, Response } from 'express'
 import { completeJson } from '../../shared/claude'
 import { optionalEnv } from '../../shared/env'
 import { isAuthenticated, type ApiRequest } from '../../shared/http'
+import { publicSlugAllowed, ttlCache } from './public'
 import {
   buildChartPrompt,
   CHART_SYSTEM_PROMPT,
@@ -55,7 +56,10 @@ import {
 //   POST /carousel/detect          → faces and details in one photo, found by Claude
 //   POST /carousel/chart           → numbers of a chart/table in a picture or PDF, read by Claude
 //
-// Every route needs a signed-in user. Nothing is stored: the carousel is assembled
+//   GET  /carousel/public/portfolio         → articles and short news for the public portfolio
+//   GET  /carousel/public/article?link=…    → one article out of that list
+//
+// Every other route needs a signed-in user. Nothing is stored: the carousel is assembled
 // and rendered in the browser.
 
 const NotSignedInError = createError(
@@ -111,6 +115,57 @@ export default defineEndpoint((router, { logger }) => {
     optionalEnv('WEPUBLISH_API_URL', DEFAULT_WEPUBLISH_API)
   )
 
+  let newsTagId: string | null = null
+
+  // Public, before the sign-in guard: read-only, cached, no AI (see public.ts).
+  const portfolioData = ttlCache(async () => {
+    newsTagId =
+      newsTagId ??
+      tagIdOf(await wepublish(TAG_QUERY, { tag: NEWS_TAG }), NEWS_TAG)
+    const [list, news] = await Promise.all([
+      wepublish(LIST_QUERY, { take: 80 }),
+      newsTagId === null
+        ? Promise.resolve(null)
+        : wepublish(NEWS_QUERY, { take: 40, tags: [newsTagId] })
+    ])
+    return {
+      articles: withPhotos(normalizeSummaries(list), 30),
+      news: news === null ? [] : normalizeNews(news)
+    }
+  })
+
+  router.get(
+    '/public/portfolio',
+    async (_req: ApiRequest, res: Response, next: NextFunction) => {
+      try {
+        return res.json({ data: await portfolioData() })
+      } catch (error) {
+        logger.error(error, 'carousel: public portfolio failed')
+        return next(new SourceError())
+      }
+    }
+  )
+
+  router.get(
+    '/public/article',
+    async (req: ApiRequest, res: Response, next: NextFunction) => {
+      const slug = slugFromLink(String(req.query['link'] ?? ''))
+      if (slug === null) return next(new BadLinkError())
+      try {
+        const { articles } = await portfolioData()
+        if (!publicSlugAllowed(slug, articles)) return next(new NotFoundError())
+        const article = normalizeArticle(
+          await wepublish(ARTICLE_QUERY, { slug })
+        )
+        if (article === null) return next(new NotFoundError())
+        return res.json({ data: article })
+      } catch (error) {
+        logger.error(error, `carousel: public article ${slug} failed`)
+        return next(new SourceError())
+      }
+    }
+  )
+
   router.use((req: ApiRequest, _res: Response, next: NextFunction) => {
     if (!isAuthenticated(req)) return next(new NotSignedInError())
     next()
@@ -155,7 +210,6 @@ export default defineEndpoint((router, { logger }) => {
     }
   )
 
-  let newsTagId: string | null = null
   router.get(
     '/news',
     async (_req: ApiRequest, res: Response, next: NextFunction) => {

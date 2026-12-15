@@ -169,14 +169,17 @@ Story 9:16), PNG and alt text (`chartAlt`), hints where the form does not fit th
 Uploading a picture or PDF of an existing chart or table sends it straight to `POST /carousel/chart` (Claude reads type, labels,
 series, unit, source and flags values read off bar lengths as `estimated`); the result fills the form and the chart is drawn anew.
 The upload itself is never shown or rastered: the point is to transfer the data.
-A third channel, «Portfolio» (`renderPortfolio`), shows the look in every application for
-everyone signed in: palette, type, one photo in each «Bildfarbe», carousel slides, reel
+A third channel, «Portfolio» (`renderPortfolio`), shows the look in every application: palette, type, one photo in each «Bildfarbe», carousel slides, reel
 cover, all lower-third variants and transitions (animated, `loopRef`), web photo, FdT title
 image, teaser and link preview. «CI im Härtetest» (`LOOK_CASES`) shows curated bajour.ch photos in the three «Bildfarben», where the
 look holds and where it struggles; «Serien-Posts» and «Sales» show the recurring formats.
 «Freistellen im Härtetest» shows curated bajour.ch photos where the person cut-out works or
 is still unclear (`CUT_CASES` in `lib/carousel/cutcases.ts`, normal look beside «Person fein»).
-It is a second instance of the generator
+It is also public, without sign-in, at `/portfolio` (`PublicPortfolio`, `publicView`, not indexed): the
+generator then talks to `/api/public/*` → `/carousel/public/portfolio` (latest articles and Kurz-News, cached
+10 minutes in memory, `ttlCache` in `public.ts`) and `/carousel/public/article` (only articles from that list),
+read-only, no AI, no reader comments; the overview's internal boxes are hidden there. Every other route stays
+behind the sign-in. It is a second instance of the generator
 (`<CarouselGenerator portfolio />`) with default settings and its own example article
 (`portfolioPick`), so it never touches the editor's work and follows every change to the
 drawing code without any stored pictures. A new tool belongs in the portfolio too.

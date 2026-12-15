@@ -107,8 +107,22 @@ import {
   chartWarnings,
   drawChart,
   newChart,
+  addRow,
+  addSeries,
+  drawnIndex,
+  followRow,
+  isTablePaste,
+  moveRow,
+  notNumbers,
   parseTable,
-  tableText
+  rawFromTable,
+  removeRow,
+  removeSeries,
+  setCell,
+  setLabel,
+  setName,
+  tableFromRaw,
+  MAX_EDIT_SERIES
 } from '@/lib/carousel/chart'
 import { TR_COLORS, TR_KINDS, TR_ORDERS, drawTransition } from '@/lib/carousel/transitions'
 
@@ -425,7 +439,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       seriesStatus: '',
       // «Grafik & Statistik»: the form, the data as text, the uploaded picture or PDF.
       chart: newChart(),
-      chartText: tableText(newChart()),
+      chartRaw: rawFromTable(newChart()),
       chartFormat: 'web',
       chartBg: 'papier',
       chartLogo: true,
@@ -4296,7 +4310,12 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
   /** The chart as drawn: the form fields plus the table parsed from the data field. */
   chartSpec() {
     const st = this.state
-    return { ...st.chart, ...parseTable(st.chartText) }
+    // chart.highlight counts input rows (it stays with its row); the drawing counts drawn rows.
+    return {
+      ...st.chart,
+      ...tableFromRaw(st.chartRaw),
+      highlight: drawnIndex(st.chartRaw, st.chart.highlight)
+    }
   }
   setChart(patch) {
     this.setState((s) => ({ chart: { ...s.chart, ...patch } }))
@@ -4306,7 +4325,6 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     this.chartSpecs = this.chartSpecs || {}
     this.chartRefs = this.chartRefs || {}
     this.chartSpecs[key] = spec
-    if (spec.upload && spec.upload.img) this.loadImg(spec.upload.img)
     if (!this.chartRefs[key])
       this.chartRefs[key] = (el) => {
         if (el) {
@@ -4324,73 +4342,29 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       if (el && spec) this.drawChartEl(el, spec)
     }
   }
-  /** spec: { chart, format, bg, logo, upload } */
+  /** spec: { chart, format, bg, logo } */
   drawChartEl(el, spec, force) {
     const st = this.state
     const f = CHART_FORMATS.find((x) => x.id === spec.format) || CHART_FORMATS[0]
-    const up = spec.upload,
-      img = up && up.img ? this.ready(this.imgs[up.img]) : null
     const key = JSON.stringify([
       spec.chart,
       f.id,
       spec.bg,
       spec.logo,
-      up ? up.img : '',
-      !!img,
       st.cell,
       st.ink1,
       st.ink2,
       st.paper,
-      st.seed,
-      st.colorMode,
-      st.ocol,
-      st.oalpha,
       this.fontKey
     ])
     if (!force && el.dataset.key === key) return
     el.dataset.key = key
     el.width = f.w
     el.height = f.h
-    const ctx = el.getContext('2d')
     drawChart(
-      ctx,
+      el.getContext('2d'),
       spec.chart,
-      {
-        pal: chartPalette(spec.bg, st.ink1, st.ink2, st.paper),
-        cell: st.cell,
-        logo: spec.logo,
-        // «Bild gerastert»: the uploaded picture whole (never cropped) in the screen of the look.
-        picture: (x, y, w, h) => {
-          if (!img) return false
-          const fr = this.frame(img, true),
-            a = fr.sw / fr.sh
-          let dw = w,
-            dh = w / a
-          if (dh > h) {
-            dh = h
-            dw = h * a
-          }
-          dw = Math.max(1, Math.round(dw))
-          dh = Math.max(1, Math.round(dh))
-          ctx.putImageData(
-            this.rasterLayer(
-              { img: up.img, full: true, regions: [] },
-              { x: 0, y: 0, w: 1, h: 1 },
-              dw,
-              dh,
-              'weingart',
-              [],
-              'aus',
-              false,
-              'chart',
-              { noCut: true }
-            ),
-            Math.round(x + (w - dw) / 2),
-            Math.round(y + (h - dh) / 2)
-          )
-          return true
-        }
-      },
+      { pal: chartPalette(spec.bg, st.ink1, st.ink2, st.paper), cell: st.cell, logo: spec.logo },
       f.w,
       f.h
     )
@@ -4402,15 +4376,27 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       chart: this.chartSpec(),
       format,
       bg: st.chartBg,
-      logo: st.chartLogo,
-      upload: st.chartUpload
+      logo: st.chartLogo
     }
   }
-  /** Reads a picture or PDF for the chart: shown (pictures), rastered («Bild gerastert»), sent to Claude. */
+  /**
+   * Takes a picture or PDF of an existing chart or table and has Claude read its numbers into
+   * the form right away; the chart is then drawn anew in the look. The upload itself is never shown.
+   */
   chartUploadFile(e) {
     const file = (e.target.files || [])[0]
     e.target.value = ''
     if (!file) return
+    const take = (dataUrl, kind) => {
+      this.setState({ chartUpload: { kind, name: file.name, dataUrl } }, () => {
+        if (this.state.canImages) this.chartRead()
+        else
+          this.setState({
+            chartStatus:
+              'Das Auslesen braucht Claude, und Claude ist hier nicht eingerichtet. Tippe die Zahlen bitte ab.'
+          })
+      })
+    }
     const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
     if (pdf) {
       if (file.size > 8_000_000) {
@@ -4420,15 +4406,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         return
       }
       const r = new FileReader()
-      r.onload = () =>
-        this.setState({
-          chartUpload: { kind: 'pdf', name: file.name, img: '', dataUrl: String(r.result) },
-          chartStatus: this.state.canImages
-            ? 'PDF «' + file.name + '» geladen. «Zahlen auslesen» holt die Werte heraus.'
-            : 'PDF «' +
-              file.name +
-              '» geladen. Ohne KI lässt sich ein PDF nicht auslesen: Tippe die Zahlen ab.'
-        })
+      r.onload = () => take(String(r.result), 'pdf')
       r.readAsDataURL(file)
       return
     }
@@ -4436,66 +4414,51 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       this.setState({ chartStatus: 'Das ist weder ein Bild noch ein PDF.' })
       return
     }
-    const u = URL.createObjectURL(file)
-    this.loadImg(u, () =>
+    // Pictures go to Claude as JPEG of at most 2000 px: sharp enough for small print, small enough to send.
+    const u = URL.createObjectURL(file),
+      im = new Image()
+    im.onload = () => {
+      const k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight))
+      const cv = document.createElement('canvas')
+      cv.width = Math.round(im.naturalWidth * k)
+      cv.height = Math.round(im.naturalHeight * k)
+      const ctx = cv.getContext('2d')
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, cv.width, cv.height)
+      ctx.drawImage(im, 0, 0, cv.width, cv.height)
+      URL.revokeObjectURL(u)
+      take(cv.toDataURL('image/jpeg', 0.9), 'image')
+    }
+    im.onerror = () => {
+      URL.revokeObjectURL(u)
       this.setState({
         chartStatus: isHeic(file)
           ? 'Dieses iPhone-Foto (HEIC) kann der Browser nicht lesen. Exportiere es als JPG.'
           : 'Dieses Bild konnte nicht gelesen werden. Versuche es als JPG oder PNG.'
       })
-    )
-    this.setState({
-      chartUpload: { kind: 'image', name: file.name, img: u, dataUrl: '' },
-      chartStatus:
-        'Bild «' +
-        file.name +
-        '» geladen.' +
-        (this.state.canImages ? ' «Zahlen auslesen» holt die Werte heraus,' : '') +
-        ' «Bild gerastert» zeigt es im Look.'
-    })
-  }
-  /** The uploaded picture as a JPEG data URL of at most 2000 px, small enough for Claude. */
-  chartImageData() {
-    const up = this.state.chartUpload,
-      img = up && up.img ? this.ready(this.imgs[up.img]) : null
-    if (!img) return ''
-    const w0 = img.naturalWidth || img.width,
-      h0 = img.naturalHeight || img.height,
-      k = Math.min(1, 2000 / Math.max(w0, h0))
-    const cv = document.createElement('canvas')
-    cv.width = Math.round(w0 * k)
-    cv.height = Math.round(h0 * k)
-    const ctx = cv.getContext('2d')
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(0, 0, cv.width, cv.height)
-    ctx.drawImage(img, 0, 0, cv.width, cv.height)
-    return cv.toDataURL('image/jpeg', 0.9)
+    }
+    im.src = u
   }
   chartRead() {
     const st = this.state,
       up = st.chartUpload
     if (!up || st.chartBusy) return
-    const file = up.kind === 'pdf' ? up.dataUrl : this.chartImageData()
-    if (!file) {
-      this.setState({ chartStatus: 'Das Bild ist noch nicht geladen.' })
-      return
-    }
     this.setState({
       chartBusy: true,
-      chartStatus: 'Claude liest die Zahlen. Das dauert meist 10 bis 40 Sekunden.'
+      chartStatus: 'Claude liest die Zahlen aus «' + up.name + '». Das dauert meist 10 bis 40 Sekunden.'
     })
-    api('chart', { body: { file, hint: st.chartHint } })
+    api('chart', { body: { file: up.dataUrl, hint: st.chartHint } })
       .then((res) => {
         const { labels, series, estimated, ...form } = res
         this.setState((s) => ({
           chartBusy: false,
           chart: { ...s.chart, ...form, highlight: -1 },
-          chartText: tableText({ labels, series }),
+          chartRaw: rawFromTable({ labels, series }),
           chartEstimated: !!estimated,
           chartStatus:
             'Claude hat ' +
             labels.length +
-            ' Werte gelesen. Prüfe sie mit der Vorlage, bevor die Grafik online geht.'
+            ' Werte übertragen. Prüfe sie mit der Vorlage, bevor die Grafik online geht.'
         }))
       })
       .catch((e) =>
@@ -4521,6 +4484,198 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
       link.remove()
       setTimeout(() => URL.revokeObjectURL(u), 2000)
     }, 'image/png')
+  }
+
+  /** The data as input fields: label and one value per series in every row, series named on top. */
+  renderChartTable(field, LBL): ReactNode {
+    const st = this.state,
+      r = st.chartRaw,
+      bad = notNumbers(r)
+    const put = (next) => this.setState({ chartRaw: next, chartEstimated: false })
+    const hl = st.chart.highlight
+    // The highlight stays with its row when rows move or go.
+    const move = (i, dir) => {
+      if (i + dir < 0 || i + dir >= r.labels.length) return
+      put(moveRow(r, i, dir))
+      this.setChart({ highlight: followRow(hl, i, i + dir) })
+    }
+    const remove = (i) => {
+      put(removeRow(r, i))
+      this.setChart({ highlight: followRow(hl, i, -1) })
+    }
+    // Pasting a table (Excel, CSV) into any field replaces the whole table.
+    const onPaste = (e) => {
+      const text = e.clipboardData ? e.clipboardData.getData('text') : ''
+      if (!isTablePaste(text)) return
+      e.preventDefault()
+      put(rawFromTable(parseTable(text)))
+      this.setChart({ highlight: -1 })
+      this.setState({ chartStatus: 'Tabelle eingefügt.' })
+    }
+    const cell = 'min-height: 36px; font-size: 15px; padding: 0 6px'
+    const tiny = (label, onClick, disabled, text) => (
+      <button
+        type="button"
+        className="btn"
+        aria-label={label}
+        title={label}
+        disabled={disabled}
+        onClick={onClick}
+        style={css(
+          "min-width: 30px; min-height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid #770A6A; background: #ffffff; color: #770A6A; font: 700 13px 'Roboto', sans-serif; cursor: pointer"
+        )}
+      >
+        {text}
+      </button>
+    )
+    const arrow = (label, onClick, disabled, text) => (
+      <button
+        type="button"
+        className="btn"
+        aria-label={label}
+        title={label}
+        disabled={disabled}
+        onClick={onClick}
+        style={css(
+          "width: 24px; height: 16px; padding: 0; border-radius: 4px; border: 1px solid #770A6A; background: #ffffff; color: #770A6A; font: 700 8px 'Roboto', sans-serif; line-height: 1; cursor: pointer"
+        )}
+      >
+        {text}
+      </button>
+    )
+    const multi = r.names.length > 1
+    const cols = `minmax(76px, 1.5fr) repeat(${r.names.length}, minmax(48px, 1fr)) auto`
+    return (
+      <div
+        role="group"
+        aria-label="Daten der Grafik"
+        style={css('display: flex; flex-direction: column; gap: 6px')}
+      >
+        <div style={css(`display: grid; grid-template-columns: ${cols}; gap: 6px; align-items: end`)}>
+          <span style={css(LBL + '; font-size: 13px')}>Beschriftung</span>
+          {r.names.map((n, k) => (
+            <div key={k} style={css('display: flex; flex-direction: column; gap: 4px')}>
+              <div
+                style={css('display: flex; gap: 4px; align-items: center; justify-content: space-between')}
+              >
+                <span style={css(LBL + '; font-size: 13px')}>{multi ? 'Reihe ' + (k + 1) : 'Wert'}</span>
+                {multi
+                  ? tiny('Reihe ' + (k + 1) + ' entfernen', () => put(removeSeries(r, k)), false, '×')
+                  : null}
+              </div>
+              {multi ? (
+                <input
+                  type="text"
+                  aria-label={'Name der Reihe ' + (k + 1)}
+                  value={n}
+                  placeholder="Name"
+                  onPaste={onPaste}
+                  onChange={(e) => put(setName(r, k, e.target.value))}
+                  style={css(field + '; ' + cell + '; font-weight: 700')}
+                />
+              ) : null}
+            </div>
+          ))}
+          <span />
+          {r.labels.map((l, i) => (
+            <Fragment key={i}>
+              <input
+                type="text"
+                aria-label={'Beschriftung Zeile ' + (i + 1)}
+                value={l}
+                placeholder={'Zeile ' + (i + 1)}
+                onPaste={onPaste}
+                onChange={(e) => put(setLabel(r, i, e.target.value))}
+                style={css(field + '; ' + cell)}
+              />
+              {r.names.map((n, k) => {
+                const isBad = bad.some(([a, b]) => a === i && b === k)
+                return (
+                  <input
+                    key={k}
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={'Wert Zeile ' + (i + 1) + (multi ? ', ' + (n || 'Reihe ' + (k + 1)) : '')}
+                    aria-invalid={isBad}
+                    value={(r.cells[i] || [])[k] || ''}
+                    onPaste={onPaste}
+                    onChange={(e) => put(setCell(r, i, k, e.target.value))}
+                    style={css(
+                      field +
+                        '; ' +
+                        cell +
+                        '; text-align: right' +
+                        (isBad ? '; border: 2px solid #FF0D63; background: #FFF0F4' : '')
+                    )}
+                  />
+                )
+              })}
+              <div style={css('display: flex; gap: 3px; align-items: center')}>
+                <button
+                  type="button"
+                  className="btn"
+                  aria-pressed={hl === i}
+                  title={hl === i ? 'Hervorhebung entfernen' : 'Diese Zeile hervorheben'}
+                  aria-label={'Zeile ' + (i + 1) + ' hervorheben'}
+                  onClick={() => this.setChart({ highlight: hl === i ? -1 : i })}
+                  style={css(
+                    `min-width: 30px; min-height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid #FF0D63; background: ${hl === i ? '#FF0D63' : '#ffffff'}; color: ${hl === i ? '#ffffff' : '#FF0D63'}; font: 700 15px 'Roboto', sans-serif; cursor: pointer`
+                  )}
+                >
+                  ★
+                </button>
+                <div style={css('display: flex; flex-direction: column; gap: 2px')}>
+                  {arrow('Zeile ' + (i + 1) + ' nach oben', () => move(i, -1), i === 0, '▲')}
+                  {arrow(
+                    'Zeile ' + (i + 1) + ' nach unten',
+                    () => move(i, 1),
+                    i === r.labels.length - 1,
+                    '▼'
+                  )}
+                </div>
+                {tiny('Zeile ' + (i + 1) + ' entfernen', () => remove(i), false, '×')}
+              </div>
+            </Fragment>
+          ))}
+        </div>
+        {bad.length ? (
+          <div style={css('font-size: 13px; line-height: 1.4; color: #c4004a')}>
+            {bad.length === 1 ? 'Ein Feld enthält' : bad.length + ' Felder enthalten'} keine Zahl (rot
+            markiert). Die Grafik lässt den Wert dort aus.
+          </div>
+        ) : null}
+        <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => put(addRow(r))}
+            style={css(BTN_OUTLINE + '; padding: 0 12px')}
+          >
+            + Zeile
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={r.names.length >= MAX_EDIT_SERIES}
+            onClick={() => put(addSeries(r))}
+            style={css(BTN_OUTLINE + '; padding: 0 12px')}
+          >
+            + Reihe
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              put({ labels: ['', '', ''], names: [''], cells: [[''], [''], ['']] })
+              this.setChart({ highlight: -1 })
+            }}
+            style={css(BTN_OUTLINE + '; padding: 0 12px')}
+          >
+            Tabelle leeren
+          </button>
+        </div>
+      </div>
+    )
   }
 
   renderChartTool(): ReactNode {
@@ -4589,20 +4744,68 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
     const left = (
       <>
         <div style={css(SECTION_HEAD)}>Grafik & Statistik</div>
+        <div style={css(LBL + '; font-weight: 700')}>Aus einer Vorlage übernehmen</div>
         <div style={css(HINT)}>
-          Zahlen eintippen oder aus Excel einfügen, eine Zeile pro Wert. Mehrere Spalten ergeben mehrere
-          Reihen, eine erste Zeile ohne Zahlen benennt sie.
+          Bild oder PDF einer bestehenden Grafik oder Tabelle hochladen (Statistisches Amt, Medienmitteilung,
+          Studie).{' '}
+          {st.canImages
+            ? 'Claude liest die Zahlen, Beschriftungen, Einheit und Quelle aus und überträgt sie ins Formular. Die Grafik entsteht neu im Look.'
+            : 'Das Auslesen braucht Claude, das hier nicht eingerichtet ist: Tippe die Zahlen unten ab.'}
         </div>
-        <label htmlFor="ch-data" style={css(LBL)}>
-          Daten
-        </label>
-        <textarea
-          id="ch-data"
-          value={st.chartText}
-          placeholder={'Kleinbasel\t24\nGrossbasel Ost\t19'}
-          onChange={(e) => this.setState({ chartText: e.target.value, chartEstimated: false })}
-          style={css(area + '; min-height: 150px; font-size: 15px; tab-size: 18')}
-        />
+        {st.canImages ? (
+          <>
+            {input(
+              'ch-hint',
+              'Hinweis für Claude (optional, vor dem Hochladen)',
+              st.chartHint,
+              (v) => this.setState({ chartHint: v }),
+              'z. B. nur Tabelle 2, nur Basel-Stadt'
+            )}
+            <label
+              className="btn"
+              aria-disabled={st.chartBusy}
+              style={css(
+                BTN_MAIN_SM +
+                  '; position: relative; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px'
+              )}
+            >
+              {st.chartBusy ? 'Claude liest …' : 'Bild oder PDF hochladen und auslesen …'}
+              <input
+                type="file"
+                accept="image/*,.heic,.heif,application/pdf,.pdf"
+                disabled={st.chartBusy}
+                onChange={(e) => this.chartUploadFile(e)}
+                style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
+              />
+            </label>
+            {up && !st.chartBusy ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => this.chartRead()}
+                style={css(BTN_OUTLINE + '; padding: 0 14px')}
+              >
+                {'«' + up.name + '» nochmals auslesen'}
+              </button>
+            ) : null}
+          </>
+        ) : null}
+        <div role="status" style={css(STATUS)}>
+          {st.chartStatus}
+        </div>
+        <div
+          style={css(
+            'display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #e6c7bb; padding-top: 12px'
+          )}
+        >
+          <div style={css(LBL + '; font-weight: 700')}>Daten</div>
+          <div style={css(HINT)}>
+            Pro Zeile eine Beschriftung und ein Wert. Mehrere Wertespalten ergeben mehrere Reihen, etwa Ja und
+            Nein. Eine Tabelle aus Excel lässt sich in ein beliebiges Feld einfügen. ★ hebt eine Zeile in Pink
+            hervor (bei einer Reihe), nochmals klicken nimmt es zurück.
+          </div>
+        </div>
+        {this.renderChartTable(field, LBL)}
         {group(
           <>
             {radios('Darstellung', CHART_TYPES, c.type, (id) => this.setChart({ type: id }))}
@@ -4640,22 +4843,6 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
               (v) => this.setChart({ source: v }),
               'Statistisches Amt Basel-Stadt'
             )}
-            <label htmlFor="ch-hl" style={css(LBL)}>
-              Hervorheben
-            </label>
-            <select
-              id="ch-hl"
-              value={c.highlight}
-              onChange={(e) => this.setChart({ highlight: Number(e.target.value) })}
-              style={css(field)}
-            >
-              <option value={-1}>Nichts</option>
-              {c.labels.map((l, i) => (
-                <option key={i} value={i}>
-                  {l || 'Wert ' + (i + 1)}
-                </option>
-              ))}
-            </select>
           </>,
           'text'
         )}
@@ -4672,68 +4859,6 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
             </label>
           </>,
           'look'
-        )}
-        {group(
-          <>
-            <div style={css(LBL + '; font-weight: 700')}>Vorlage hochladen</div>
-            <div style={css(HINT)}>
-              Ein Bild oder PDF einer bestehenden Grafik oder Tabelle (Statistisches Amt, Medienmitteilung,
-              Studie).
-              {st.canImages
-                ? ' Claude liest die Zahlen heraus und füllt das Formular. Die Grafik entsteht neu im Look.'
-                : ' Ohne KI: Tippe die Zahlen ab. Ein Bild lässt sich als «Bild gerastert» zeigen.'}
-            </div>
-            <label
-              className="btn"
-              style={css(
-                BTN_OUTLINE +
-                  '; position: relative; display: inline-flex; align-items: center; justify-content: center; border-style: dashed'
-              )}
-            >
-              {up ? 'Andere Datei …' : 'Bild oder PDF hochladen …'}
-              <input
-                type="file"
-                accept="image/*,.heic,.heif,application/pdf,.pdf"
-                onChange={(e) => this.chartUploadFile(e)}
-                style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
-              />
-            </label>
-            {up ? <div style={css(HINT)}>{(up.kind === 'pdf' ? 'PDF: ' : 'Bild: ') + up.name}</div> : null}
-            {up && st.canImages ? (
-              <>
-                {input(
-                  'ch-hint',
-                  'Hinweis für Claude (optional)',
-                  st.chartHint,
-                  (v) => this.setState({ chartHint: v }),
-                  'z. B. nur Tabelle 2, nur Basel-Stadt'
-                )}
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={st.chartBusy}
-                  onClick={() => this.chartRead()}
-                  style={css(BTN_MAIN_SM + '; padding: 0 14px')}
-                >
-                  {st.chartBusy ? 'Claude liest …' : 'Zahlen auslesen (KI)'}
-                </button>
-              </>
-            ) : null}
-            {up && up.kind === 'image' ? (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => this.setChart({ type: 'bild' })}
-                style={css(BTN_OUTLINE + '; padding: 0 14px')}
-              >
-                Bild gerastert zeigen
-              </button>
-            ) : null}
-            <div role="status" style={css(STATUS)}>
-              {st.chartStatus}
-            </div>
-          </>,
-          'upload'
         )}
       </>
     )
@@ -6149,7 +6274,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean }, any> {
         )}
         {section(
           'Grafik & Statistik',
-          'Diagramme im Raster-Look, vor allem fürs Web und in denselben Daten für Social. Balken und Säulen aus Punkten, die zum Ende hin wachsen, Linien als Punktketten, Anteile als Ring oder 100er-Punkteraster. Daten eintippen, aus Excel einfügen oder aus einem Bild oder PDF von Claude auslesen lassen. Im Generator unter Web oder Social › Grafik & Statistik. Die Zahlen hier sind Beispieldaten.',
+          'Diagramme im Raster-Look, vor allem fürs Web und in denselben Daten für Social. Balken und Säulen aus Punkten, die zum Ende hin wachsen, Linien als Punktketten, Anteile als Ring oder 100er-Punkteraster. Daten eintippen, aus Excel einfügen oder aus einer bestehenden Grafik, Tabelle oder einem PDF von Claude auslesen und übertragen lassen. Im Generator unter Web oder Social › Grafik & Statistik. Die Zahlen hier sind Beispieldaten.',
           <div style={css('display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start')}>
             {CHART_EXAMPLES.map((x) => {
               const f = CHART_FORMATS.find((q) => q.id === x.format) || CHART_FORMATS[0]

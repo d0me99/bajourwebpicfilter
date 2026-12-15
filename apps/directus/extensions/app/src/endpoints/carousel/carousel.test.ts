@@ -4,6 +4,7 @@ import fdtArticle from './__fixtures__/fdt-article.json'
 import fdtComments from './__fixtures__/fdt-comments.json'
 import fdtList from './__fixtures__/fdt-list.json'
 import interviewFixture from './__fixtures__/interview.json'
+import newsFixture from './__fixtures__/news.json'
 import {
   buildSlidesPrompt,
   EmptyMaterialError,
@@ -21,7 +22,9 @@ import {
   richTextToPlain,
   slugFromLink,
   tagIdOf,
-  withPhotos
+  withPhotos,
+  normalizeNews,
+  shortenAtSentence
 } from './wepublish'
 
 describe('slugFromLink', () => {
@@ -492,5 +495,46 @@ describe('interviews', () => {
 
   it('is empty for an ordinary article', () => {
     expect(normalizeArticle(fixture)?.interview).toEqual([])
+  })
+})
+
+describe('normalizeNews', () => {
+  const news = normalizeNews(newsFixture)
+
+  it('reads roof line, title, lead and text of each short news item', () => {
+    expect(news).toHaveLength(3)
+    const n = news[0]!
+    expect(n.pre).toBe('Regierung')
+    expect(n.title).toBe('Birsfelden will weniger Autoverkehr')
+    expect(n.lead).toMatch(/^Der Kanton Basel-Stadt/)
+    expect(n.text).toMatch(/^Das Mobilitätskonzept/)
+    expect(n.publishedAt).toMatch(/^2026-12-14/)
+    expect(n.photo).toBeNull()
+  })
+
+  it('takes the first picture with a cleaned credit', () => {
+    const p = news[1]!.photo
+    expect(p?.img).toMatch(/^https:\/\/media-bajour/)
+    expect(p?.credit).not.toMatch(/©/)
+  })
+
+  it('keeps long texts short', () => {
+    expect(news.every((n) => n.text.length <= 702)).toBe(true)
+  })
+})
+
+describe('shortenAtSentence', () => {
+  it('cuts after the last full sentence that fits', () => {
+    expect(
+      shortenAtSentence(
+        'Eins ist kurz. Zwei ist auch kurz. Drei ist viel zu lang für das Limit.',
+        40
+      )
+    ).toBe('Eins ist kurz. Zwei ist auch kurz.')
+  })
+
+  it('leaves short text alone and falls back to a word cut', () => {
+    expect(shortenAtSentence('Kurz.', 40)).toBe('Kurz.')
+    expect(shortenAtSentence('einwortohnepunkt '.repeat(10), 40)).toMatch(/ …$/)
   })
 })

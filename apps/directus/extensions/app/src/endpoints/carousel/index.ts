@@ -28,6 +28,9 @@ import {
   DEFAULT_WEPUBLISH_API,
   FDT_TAG,
   LIST_QUERY,
+  NEWS_QUERY,
+  NEWS_TAG,
+  normalizeNews,
   normalizeArticle,
   normalizeComments,
   normalizeSummaries,
@@ -44,6 +47,7 @@ import {
 //   GET  /carousel/status          → { ai }: whether Claude is configured
 //   GET  /carousel/articles        → latest bajour.ch articles that have photos
 //   GET  /carousel/fdt             → latest «Frage des Tages» posts
+//   GET  /carousel/news            → latest «Kurz-News» with text and picture
 //   GET  /carousel/article?link=…  → one article: text, photos with credits, quotes;
 //                                    for a «Frage des Tages» also poll and answers
 //   POST /carousel/slides          → slide texts and caption, written by Claude
@@ -146,6 +150,27 @@ export default defineEndpoint((router, { logger }) => {
         return res.json({ data: normalizeSummaries(data) })
       } catch (error) {
         logger.error(error, 'carousel: fdt list failed')
+        return next(new SourceError())
+      }
+    }
+  )
+
+  let newsTagId: string | null = null
+  router.get(
+    '/news',
+    async (_req: ApiRequest, res: Response, next: NextFunction) => {
+      try {
+        newsTagId =
+          newsTagId ??
+          tagIdOf(await wepublish(TAG_QUERY, { tag: NEWS_TAG }), NEWS_TAG)
+        if (newsTagId === null) return res.json({ data: [] })
+        const data = await wepublish(NEWS_QUERY, {
+          take: 40,
+          tags: [newsTagId]
+        })
+        return res.json({ data: normalizeNews(data) })
+      } catch (error) {
+        logger.error(error, 'carousel: news list failed')
         return next(new SourceError())
       }
     }

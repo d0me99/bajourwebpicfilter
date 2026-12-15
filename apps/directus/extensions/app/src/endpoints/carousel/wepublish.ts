@@ -682,3 +682,84 @@ export function wepublishClient(
     return payload['data']
   }
 }
+
+export const NEWS_TAG = 'Kurz-News'
+
+/** Latest short news («Kurz-News»): text, lead and the first picture, if any. */
+export const NEWS_QUERY = `query News($take: Int, $tags: [String!]) {
+  articles(take: $take, filter: { tags: $tags }, sort: PublishedAt, order: Descending) {
+    nodes {
+      slug url
+      latest {
+        preTitle title lead publishedAt
+        image { source title description transformURL(input: { width: ${PHOTO_WIDTH} }) }
+        blocks {
+          __typename
+          ... on RichTextBlock { richText }
+          ... on ImageBlock { caption image { source title description transformURL(input: { width: ${PHOTO_WIDTH} }) } }
+        }
+      }
+    }
+  }
+}`
+
+export interface NewsItem {
+  slug: string
+  url: string
+  pre: string
+  title: string
+  lead: string
+  /** The text, plain, shortened at a sentence end (at most `NEWS_TEXT_MAX` characters). */
+  text: string
+  publishedAt: string
+  photo: ArticlePhoto | null
+}
+
+export const NEWS_TEXT_MAX = 700
+
+/** Text up to `max` characters, cut after the last full sentence that fits. */
+export function shortenAtSentence(text: string, max: number): string {
+  const t = text.replace(/\s+/g, ' ').trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max)
+  const end = Math.max(
+    cut.lastIndexOf('. '),
+    cut.lastIndexOf('! '),
+    cut.lastIndexOf('? ')
+  )
+  return end > max * 0.4
+    ? cut.slice(0, end + 1)
+    : cut.replace(/\s+\S*$/, '') + ' …'
+}
+
+export function normalizeNews(data: unknown): NewsItem[] {
+  const nodes = list(obj(obj(obj(data)?.['articles']))?.['nodes'])
+  const out: NewsItem[] = []
+  for (const node of nodes) {
+    const n = obj(node)
+    const latest = obj(n?.['latest'])
+    const slug = str(n?.['slug'])
+    if (!n || !latest || slug === '') continue
+    const parts: string[] = []
+    let photo = photoOf(latest['image'], '', false)
+    for (const raw of list(latest['blocks'])) {
+      const b = obj(raw)
+      if (b?.['__typename'] === 'RichTextBlock')
+        parts.push(richTextToPlain(b['richText']))
+      if (b?.['__typename'] === 'ImageBlock' && photo === null)
+        photo = photoOf(b['image'], str(b['caption']), false)
+    }
+    if (photo) photo = { ...photo, credit: cleanCredit(photo.credit) }
+    out.push({
+      slug,
+      url: str(n['url']) || `https://bajour.ch/a/${slug}`,
+      pre: str(latest['preTitle']),
+      title: str(latest['title']),
+      lead: str(latest['lead']),
+      text: shortenAtSentence(parts.filter(Boolean).join(' '), NEWS_TEXT_MAX),
+      publishedAt: str(latest['publishedAt']),
+      photo
+    })
+  }
+  return out
+}

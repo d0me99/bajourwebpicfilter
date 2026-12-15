@@ -5,7 +5,7 @@
 
 import { drawLogo, fitText, wrapLines } from './engine'
 
-export type ChartType = 'balken' | 'saeulen' | 'linie' | 'kreis' | 'punkte' | 'zahl' | 'bild'
+export type ChartType = 'balken' | 'saeulen' | 'linie' | 'kreis' | 'punkte' | 'zahl'
 
 export const CHART_TYPES: { id: ChartType; label: string; hint: string }[] = [
   { id: 'balken', label: 'Balken', hint: 'Rangliste, lange Beschriftungen' },
@@ -13,8 +13,7 @@ export const CHART_TYPES: { id: ChartType; label: string; hint: string }[] = [
   { id: 'linie', label: 'Linie', hint: 'Verlauf über die Zeit' },
   { id: 'kreis', label: 'Ring', hint: 'Anteile an einem Ganzen' },
   { id: 'punkte', label: 'Punkteraster', hint: '100 Punkte, «jede*r Fünfte»' },
-  { id: 'zahl', label: 'Grosse Zahl', hint: 'eine Zahl, die zählt' },
-  { id: 'bild', label: 'Bild gerastert', hint: 'hochgeladenes Bild im Look' }
+  { id: 'zahl', label: 'Grosse Zahl', hint: 'eine Zahl, die zählt' }
 ]
 
 export type ChartFormatId = 'web' | 'web32' | 'social' | 'story'
@@ -61,7 +60,7 @@ export function newChart(): Chart {
     subtitle: 'Anteil Velo an allen Wegen, in Prozent',
     unit: '%',
     source: 'Beispieldaten',
-    highlight: 0,
+    highlight: -1,
     ...parseTable('Kleinbasel\t24\nGrossbasel Ost\t19\nGrossbasel West\t17\nRiehen\t11\nBettingen\t4')
   }
 }
@@ -241,7 +240,6 @@ export function chartWarnings(c: Chart): string[] {
   const w: string[] = []
   const s0 = c.series[0]
   const vals = s0 ? s0.values.filter((v): v is number => v != null) : []
-  if (c.type === 'bild') return w
   if (!vals.length) return ['Es fehlen Zahlen. Eine Zeile pro Wert, z. B. «Basel 12».']
   if ((c.type === 'kreis' || c.type === 'punkte') && vals.some((v) => v < 0))
     w.push('Anteile können nicht negativ sein. Nimm Balken oder Säulen.')
@@ -268,26 +266,23 @@ const TYPE_NAMES: Record<ChartType, string> = {
   linie: 'Liniendiagramm',
   kreis: 'Ringdiagramm',
   punkte: 'Punkteraster aus 100 Punkten',
-  zahl: 'Grafik mit einer grossen Zahl',
-  bild: 'Gerasterte Grafik'
+  zahl: 'Grafik mit einer grossen Zahl'
 }
 
 /** Alt text: form, title, every value, source. */
 export function chartAlt(c: Chart): string {
   const parts = [TYPE_NAMES[c.type] + (c.title.trim() ? ': ' + c.title.trim() : '') + '.']
   if (c.subtitle.trim()) parts.push(c.subtitle.trim() + '.')
-  if (c.type !== 'bild') {
-    const multi = c.series.length > 1
-    const d = decimalsOf(c.series.flatMap((s) => s.values))
-    for (const s of c.type === 'kreis' || c.type === 'punkte' ? c.series.slice(0, 1) : c.series) {
-      const items = c.labels
-        .map((l, i) => {
-          const v = s.values[i]
-          return v == null ? '' : (l ? l + ': ' : '') + formatValue(v, c.unit, d)
-        })
-        .filter(Boolean)
-      if (items.length) parts.push((multi && s.name ? s.name + ' – ' : '') + items.join(', ') + '.')
-    }
+  const multi = c.series.length > 1
+  const d = decimalsOf(c.series.flatMap((s) => s.values))
+  for (const s of c.type === 'kreis' || c.type === 'punkte' ? c.series.slice(0, 1) : c.series) {
+    const items = c.labels
+      .map((l, i) => {
+        const v = s.values[i]
+        return v == null ? '' : (l ? l + ': ' : '') + formatValue(v, c.unit, d)
+      })
+      .filter(Boolean)
+    if (items.length) parts.push((multi && s.name ? s.name + ' – ' : '') + items.join(', ') + '.')
   }
   if (c.source.trim()) parts.push('Quelle: ' + c.source.trim() + '.')
   return parts.join(' ')
@@ -363,8 +358,6 @@ export interface ChartDraw {
   /** Raster dot cell in px at 1000 px reference height; scaled to the canvas. */
   cell: number
   logo: boolean
-  /** Paints the uploaded picture rastered into the rectangle (type «bild»); false when missing. */
-  picture?: (x: number, y: number, w: number, h: number) => boolean
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -517,8 +510,7 @@ export function drawChart(ctx: Ctx, c: Chart, d: ChartDraw, W: number, H: number
   const box = { x: pad, y, w: W - pad * 2, h: H - pad - footH - y }
   if (box.h < 80 * s) return
   const parts = { ctx, c, p, s, cell, box }
-  if (c.type === 'bild') drawPicture(parts, d)
-  else if (c.type === 'balken') drawBars(parts)
+  if (c.type === 'balken') drawBars(parts)
   else if (c.type === 'saeulen') drawColumns(parts)
   else if (c.type === 'linie') drawLine(parts)
   else if (c.type === 'kreis') drawRing(parts)
@@ -533,20 +525,6 @@ interface Parts {
   s: number
   cell: number
   box: { x: number; y: number; w: number; h: number }
-}
-
-function drawPicture({ ctx, p, s, box }: Parts, d: ChartDraw) {
-  if (d.picture && d.picture(box.x, box.y, box.w, box.h)) return
-  ctx.strokeStyle = p.mute
-  ctx.setLineDash([8 * s, 8 * s])
-  ctx.lineWidth = 2 * s
-  ctx.strokeRect(box.x, box.y, box.w, box.h)
-  ctx.setLineDash([])
-  font(ctx, 600, 30 * s)
-  ctx.fillStyle = p.mute
-  ctx.textAlign = 'center'
-  ctx.fillText('Bild hochladen', box.x + box.w / 2, box.y + box.h / 2)
-  ctx.textAlign = 'left'
 }
 
 function drawBars({ ctx, c, p, s, cell, box }: Parts) {
@@ -994,7 +972,7 @@ export const CHART_EXAMPLES: {
     title: 'Balken, Web 16:10',
     format: 'web',
     bg: 'papier',
-    chart: newChart()
+    chart: { ...newChart(), highlight: 0 }
   },
   {
     key: 'linie',
@@ -1074,3 +1052,135 @@ export const CHART_EXAMPLES: {
     }
   }
 ]
+
+// ---------------------------------------------------------------- table editor
+
+/**
+ * The data as the editor's input fields hold it: one text per cell, so a value can be typed
+ * freely («1’2» on the way to «1’250», «ca. 30», «k. A.») and is read as a number only for drawing.
+ */
+export interface RawTable {
+  labels: string[]
+  names: string[]
+  /** cells[row][series] */
+  cells: string[][]
+}
+
+export function rawFromTable(t: ChartTable): RawTable {
+  const d = decimalsOf(t.series.flatMap((s) => s.values))
+  return {
+    labels: t.labels.slice(),
+    names: t.series.map((s) => s.name),
+    cells: t.labels.map((_, i) =>
+      t.series.map((s) => {
+        const v = s.values[i]
+        return v == null ? '' : formatNumber(v, Math.min(d, decimalsOf([v]) || 0)).replace(/’/g, '')
+      })
+    )
+  }
+}
+
+/** The chart table from the input fields; rows without a label and without a value are left out. */
+export function tableFromRaw(r: RawTable): ChartTable {
+  const labels: string[] = []
+  const series: ChartSeries[] = r.names.map((name) => ({ name: name.trim(), values: [] }))
+  r.labels.forEach((label, i) => {
+    const row = r.cells[i] ?? []
+    if (!label.trim() && row.every((c) => !c.trim())) return
+    labels.push(label.trim())
+    series.forEach((s, k) => s.values.push(parseNumber(row[k] ?? '')))
+  })
+  return { labels, series: series.length ? series : [{ name: '', values: labels.map(() => null) }] }
+}
+
+/** Cells that hold text but no number: drawn as a gap, marked in the editor. */
+export function notNumbers(r: RawTable): [number, number][] {
+  const out: [number, number][] = []
+  r.cells.forEach((row, i) =>
+    row.forEach((c, k) => {
+      if (c.trim() && parseNumber(c) === null) out.push([i, k])
+    })
+  )
+  return out
+}
+
+export function setCell(r: RawTable, row: number, col: number, value: string): RawTable {
+  return {
+    ...r,
+    cells: r.cells.map((cells, i) => (i === row ? cells.map((c, k) => (k === col ? value : c)) : cells))
+  }
+}
+
+export function setLabel(r: RawTable, row: number, value: string): RawTable {
+  return { ...r, labels: r.labels.map((l, i) => (i === row ? value : l)) }
+}
+
+export function setName(r: RawTable, col: number, value: string): RawTable {
+  return { ...r, names: r.names.map((n, k) => (k === col ? value : n)) }
+}
+
+export function addRow(r: RawTable): RawTable {
+  return { ...r, labels: [...r.labels, ''], cells: [...r.cells, r.names.map(() => '')] }
+}
+
+export function removeRow(r: RawTable, row: number): RawTable {
+  return {
+    ...r,
+    labels: r.labels.filter((_, i) => i !== row),
+    cells: r.cells.filter((_, i) => i !== row)
+  }
+}
+
+/** Moves a row one up (-1) or down (+1); unchanged at the edges. */
+export function moveRow(r: RawTable, row: number, dir: -1 | 1): RawTable {
+  const to = row + dir
+  if (to < 0 || to >= r.labels.length) return r
+  const swap = <T>(a: T[]): T[] => {
+    const b = a.slice()
+    const t = b[row] as T
+    b[row] = b[to] as T
+    b[to] = t
+    return b
+  }
+  return { ...r, labels: swap(r.labels), cells: swap(r.cells) }
+}
+
+export const MAX_EDIT_SERIES = 4
+
+export function addSeries(r: RawTable): RawTable {
+  if (r.names.length >= MAX_EDIT_SERIES) return r
+  return { ...r, names: [...r.names, ''], cells: r.cells.map((c) => [...c, '']) }
+}
+
+export function removeSeries(r: RawTable, col: number): RawTable {
+  if (r.names.length <= 1) return r
+  return {
+    ...r,
+    names: r.names.filter((_, k) => k !== col),
+    cells: r.cells.map((c) => c.filter((_, k) => k !== col))
+  }
+}
+
+/** Pasted text that is a table (Excel, CSV): more than one cell, worth replacing the whole table. */
+export function isTablePaste(text: string): boolean {
+  return /\t|\n/.test(text.trim())
+}
+
+/** Index in the drawn table of input row `row` (rows left empty are skipped); -1 if it is not drawn. */
+export function drawnIndex(r: RawTable, row: number): number {
+  if (row < 0 || row >= r.labels.length) return -1
+  const kept = (i: number) => !!(r.labels[i] ?? '').trim() || (r.cells[i] ?? []).some((c) => c.trim())
+  if (!kept(row)) return -1
+  let n = 0
+  for (let i = 0; i < row; i++) if (kept(i)) n++
+  return n
+}
+
+/** Where the highlighted input row is after a row moved (from → to) or was removed (to = -1). */
+export function followRow(highlight: number, from: number, to: number): number {
+  if (highlight < 0) return highlight
+  if (to === -1) return highlight === from ? -1 : highlight > from ? highlight - 1 : highlight
+  if (highlight === from) return to
+  if (highlight === to) return from
+  return highlight
+}

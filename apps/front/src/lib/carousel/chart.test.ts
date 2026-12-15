@@ -1,4 +1,18 @@
 import {
+  drawnIndex,
+  followRow,
+  addRow,
+  addSeries,
+  isTablePaste,
+  moveRow,
+  notNumbers,
+  rawFromTable,
+  removeRow,
+  removeSeries,
+  setCell,
+  setLabel,
+  setName,
+  tableFromRaw,
   chartAlt,
   chartFileName,
   chartWarnings,
@@ -139,5 +153,69 @@ describe('chartWarnings and alt text', () => {
 
   it('names the file after the title', () => {
     expect(chartFileName(newChart(), 'web')).toBe('grafik-wo-basel-am-meisten-velo-faehrt-web.png')
+  })
+})
+
+describe('table editor', () => {
+  const raw = rawFromTable(parseTable('\tJa\tNein\nA\t1,5\t2\nB\t3\t'))
+
+  it('turns the table into text fields and back', () => {
+    expect(raw.names).toEqual(['Ja', 'Nein'])
+    expect(raw.cells).toEqual([
+      ['1,5', '2'],
+      ['3', '']
+    ])
+    const t = tableFromRaw(raw)
+    expect(t.series[0]!.values).toEqual([1.5, 3])
+    expect(t.series[1]!.values).toEqual([2, null])
+  })
+
+  it('keeps text in a cell and marks it', () => {
+    const r = setCell(raw, 1, 1, 'k. A.')
+    expect(r.cells[1]![1]).toBe('k. A.')
+    expect(tableFromRaw(r).series[1]!.values[1]).toBeNull()
+    expect(notNumbers(r)).toEqual([[1, 1]])
+  })
+
+  it('adds, moves and removes rows and series', () => {
+    let r = addRow(raw)
+    expect(r.labels).toHaveLength(3)
+    expect(tableFromRaw(r).labels).toEqual(['A', 'B'])
+    r = setLabel(r, 2, 'C')
+    r = moveRow(r, 2, -1)
+    expect(r.labels).toEqual(['A', 'C', 'B'])
+    expect(moveRow(r, 0, -1)).toBe(r)
+    r = removeRow(r, 0)
+    expect(r.labels).toEqual(['C', 'B'])
+    r = setName(addSeries(r), 2, 'Leer')
+    expect(r.names).toEqual(['Ja', 'Nein', 'Leer'])
+    expect(r.cells.every((c) => c.length === 3)).toBe(true)
+    r = removeSeries(r, 0)
+    expect(r.names).toEqual(['Nein', 'Leer'])
+    expect(removeSeries(rawFromTable(parseTable('A 1')), 0).names).toHaveLength(1)
+  })
+
+  it('recognises a pasted table', () => {
+    expect(isTablePaste('A\t1\nB\t2')).toBe(true)
+    expect(isTablePaste('12,5')).toBe(false)
+  })
+})
+
+describe('highlight', () => {
+  it('maps an input row to the drawn row, skipping empty rows', () => {
+    const r = { labels: ['A', '', 'C'], names: [''], cells: [['1'], [''], ['3']] }
+    expect(drawnIndex(r, 0)).toBe(0)
+    expect(drawnIndex(r, 1)).toBe(-1)
+    expect(drawnIndex(r, 2)).toBe(1)
+    expect(drawnIndex(r, -1)).toBe(-1)
+  })
+
+  it('follows its row when rows move or go', () => {
+    expect(followRow(2, 2, 1)).toBe(1)
+    expect(followRow(1, 2, 1)).toBe(2)
+    expect(followRow(0, 2, 1)).toBe(0)
+    expect(followRow(2, 2, -1)).toBe(-1)
+    expect(followRow(3, 1, -1)).toBe(2)
+    expect(followRow(-1, 0, 1)).toBe(-1)
   })
 })

@@ -1,0 +1,276 @@
+{
+  "articles": {
+    "nodes": [
+      {
+        "slug": "birsfelden-will-weniger-autoverkehr",
+        "url": "https://bajour.ch/a/birsfelden-will-weniger-autoverkehr",
+        "latest": {
+          "preTitle": "Regierung",
+          "title": "Birsfelden will weniger Autoverkehr",
+          "lead": "Der Kanton Basel-Stadt unterstützt die Gemeinde mit 40'000 Franken bei der Erarbeitung eines Mobilitätskonzepts.",
+          "publishedAt": "2026-12-14T22:42:48.634Z",
+          "image": null,
+          "blocks": [
+            {
+              "__typename": "TitleBlock"
+            },
+            {
+              "__typename": "RichTextBlock",
+              "richText": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "textAlign": null
+                    },
+                    "content": [
+                      {
+                        "text": "Das ",
+                        "type": "text"
+                      },
+                      {
+                        "text": "Mobilitätskonzept",
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "link",
+                            "attrs": {
+                              "rel": "noopener noreferrer nofollow",
+                              "href": "https://www.bs.ch/medienmitteilungen/bvd/2026-der-mobilitaetsfonds-unterstuetzt-ein-mobilitaetskonzept-fuer-birsfelden",
+                              "class": null,
+                              "title": null,
+                              "target": "_blank",
+                              "variant": null
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "text": " soll aufzeigen, wie sich Birsfelden bis 2040 verkehrlich entwickeln soll. Im Fokus steht auch, den Autoverkehr zwischen Birsfelden und Basel zu reduzieren. Dafür prüft die Gemeinde bessere Fuss- und Veloverbindungen, einen stärkeren öffentlichen Verkehr und Angebote für kombinierte Mobilität. Das Konzept soll bis Ende 2027 vorliegen. ",
+                        "type": "text"
+                      },
+                      {
+                        "text": "(mei)",
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "italic"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "slug": "jugenddemo-protestiert-in-basel-fuer-bessere-zukunft",
+        "url": "https://bajour.ch/a/jugenddemo-protestiert-in-basel-fuer-bessere-zukunft",
+        "latest": {
+          "preTitle": "Keine Sachbeschädigungen",
+          "title": "Jugenddemo protestiert für bessere Zukunft",
+          "lead": "100 Personen an Demo am Samstag.",
+          "publishedAt": "2026-12-14T01:00:45.000Z",
+          "image": {
+            "source": "Dominik Asche",
+            "title": null,
+            "description": null,
+            "transformURL": "https://media-bajour.wepublish.cloud/01a2714a-cdbf-71a0-862a-b2a78b9abcee?resize=%7B%22width%22:1500,%22withoutEnlargement%22:true,%22fit%22:%22cover%22%7D&quality=80&sig=8wUEZLIoFxsTcR8a4UceXOBTovG61RR5AohaLXyhNxmEUMIud5XtA7fRP3XK2pelM30a94yLoXdE7y4wZOcmDw"
+          },
+          "blocks": [
+            {
+              "__typename": "TitleBlock"
+            },
+            {
+              "__typename": "ImageBlock",
+              "caption": "100 Personen nahmen an der Demonstration teil.",
+              "image": {
+                "source": "Dominik Asche",
+                "title": null,
+                "description": null,
+                "transformURL": "https://media-bajour.wepublish.cloud/01a2714a-cdbf-71a0-862a-b2a78b9abcee?resize=%7B%22width%22:1500,%22withoutEnlargement%22:true,%22fit%22:%22cover%22%7D&quality=80&sig=8wUEZLIoFxsTcR8a4UceXOBTovG61RR5AohaLXyhNxmEUMIud5XtA7fRP3XK2pelM30a94yLoXdE7y4wZOcmDw"
+              }
+            },
+            {
+              "__typename": "RichTextBlock",
+              "richText": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "textAlign": null
+                    },
+                    "content": [
+                      {
+                        "text": "Am Samstag war der dritte als Jugenddemo gelabelte Protestzug durch Basel in diesem Herbst/Winter. Hinter dem «Gen-Z-klärt-das»-Banner zogen etwa 100 Personen mit Forderungen gegen die derzeitige politische Grosswetterlage durch die Innenstadt. Sachbeschädigungen wie bei den anderen beiden Malen gab es dieses Mal nicht, schreibt die ",
+                        "type": "text"
+                      },
+                      {
+                        "text": "Polizei",
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "link",
+                            "attrs": {
+                              "rel": "noopener noreferrer nofollow",
+                              "href": "https://www.bs.ch/medienmitteilungen/jsd/2026-unbewilligte-demonstration-ohne-sachbeschaedigungen",
+                              "class": null,
+                              "title": null,
+                              "target": "_blank",
+                              "variant": null
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "text": ". ",
+                        "type": "text"
+                      },
+                      {
+                        "text": "(dru)",
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "italic"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "slug": "bedrohungsmanagement-soll-opfer-noch-besser-schuetzen",
+        "url": "https://bajour.ch/a/bedrohungsmanagement-soll-opfer-noch-besser-schuetzen",
+        "latest": {
+          "preTitle": "Gefährdung",
+          "title": "Bedrohungsmanagement soll Opfer besser schützen",
+          "lead": "Seit 2023 wurden 166 mögliche Gefährder erfasst. Nun zeigt ein Bericht: Die bisherigen Abläufe funktionieren, sollen aber verbessert werden.",
+          "publishedAt": "2026-12-09T09:34:11.435Z",
+          "image": null,
+          "blocks": [
+            {
+              "__typename": "TitleBlock"
+            },
+            {
+              "__typename": "RichTextBlock",
+              "richText": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "textAlign": null
+                    },
+                    "content": [
+                      {
+                        "text": "Häusliche Gewalt, Drohungen und mögliche Gewalttaten: Seit März 2023 geht die Kantonspolizei Basel-Stadt solchen Hinweisen im Rahmen des ",
+                        "type": "text"
+                      },
+                      {
+                        "text": "Kantonalen Bedrohungsmanagements",
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "link",
+                            "attrs": {
+                              "rel": "noopener noreferrer nofollow",
+                              "href": "https://bajour.ch/a/bedrohungsmanagement-basel-wenn-das-risiko-noch-nicht-hoch-genug-ist",
+                              "class": null,
+                              "title": null,
+                              "target": "_blank",
+                              "variant": null
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "text": " (KBM) nach. Ziel ist es, schwere und gezielte Gewalt möglichst früh zu verhindern.",
+                        "type": "text"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "textAlign": null
+                    },
+                    "content": [
+                      {
+                        "text": "Der Grosse Rat hatte den Regierungsrat beauftragt, drei Jahre nach Inkrafttreten der Änderungen des Polizeigesetzes zum KBM schriftlich über den Umsetzungsstand der eingeführten Prozesse Bericht zu erstatten. In diesem schreibt nun der ",
+                        "type": "text"
+                      },
+                      {
+                        "text": "Regierungsrat",
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "link",
+                            "attrs": {
+                              "rel": "noopener noreferrer nofollow",
+                              "href": "https://www.bs.ch/medienmitteilungen/2026-bedrohungsmanagement-bewaehrte-prozesse-und-rechtskonforme-umsetzung",
+                              "class": null,
+                              "title": null,
+                              "target": "_blank",
+                              "variant": null
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "text": ", dass bis Ende Februar 2026 bei der neuen Stelle 651 Meldungen zu 454 Personen eingingen. 190 davon führten zu einem offiziellen Fall. Insgesamt wurden 166 Personen als «Gefährder» eingestuft. 94 Prozent davon waren Männer. Rund zwei Drittel der Fälle standen im Zusammenhang mit häuslicher Gewalt.",
+                        "type": "text"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "textAlign": null
+                    },
+                    "content": [
+                      {
+                        "text": "Neben den Gefährder*innen nimmt das Bedrohungsmanagement auch die Opfer in den Blick. Für 57 Personen wurde ein zusätzlicher Schutzfall eröffnet, 53 davon betrafen Frauen. Solche Fälle entstehen etwa dann, wenn die Polizei über die übliche Betreuung hinaus zusätzliche Schutzmassnahmen ergreift oder das Opfer in Basel-Stadt lebt, die gefährdende Person jedoch ausserhalb des Kantons.",
+                        "type": "text"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "paragraph",
+                    "attrs": {
+                      "textAlign": null
+                    },
+                    "content": [
+                      {
+                        "text": "Im Bericht an den Grossen Rat zieht der Regierungsrat nun eine erste Bilanz. Sein Fazit: Die bisherigen Abläufe haben sich bewährt und werden rechtskonform umgesetzt. Gleichzeitig sieht er Möglichkeiten, den Opferschutz weiter zu verbessern. Die Kantonspolizei soll deshalb das bestehende Konzept überarbeiten. Auch die Qualitätssicherung wird neu ausgerichtet und fachlich angepasst. Ziel ist es, die Erfahrungen aus den ersten drei Jahren zu nutzen und das Bedrohungsmanagement gezielt weiterzuentwickeln. ",
+                        "type": "text"
+                      },
+                      {
+                        "text": "(shs)",
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "italic"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

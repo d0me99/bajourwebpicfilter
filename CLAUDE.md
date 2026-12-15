@@ -155,13 +155,16 @@ hand with uploaded photos, 1080 × 1350, PNG or ZIP, with a caption (`seriesCapt
 draws the same formats in the partner green (`SALES_COLORS`, measured on the sales team's posts) with
 «präsentiert von …» on every slide.
 «Grafik & Statistik» (`renderChartTool`, `lib/carousel/chart.ts`), in «Web» and «Social» with the same
-chart: bars, columns, line, ring, 100-dot grid, big number, or an uploaded picture rastered; bars are
-dots growing to solid towards their end, the highlighted value solid pink. Data is typed or pasted from
-Excel (`parseTable`, `parseNumber` reads «1’234,5», «12 %», «CHF 12.50»); Swiss number format with decimal
+chart: bars, columns, line, ring, 100-dot grid, big number; bars are
+dots growing to solid towards their end, the highlighted value solid pink. Data sits in input fields, one label
+and one value per series in each row (`RawTable`: text per cell, read as numbers only for drawing,
+`notNumbers` marks the rest; ★ per row sets the highlight, `drawnIndex`/`followRow`); a table pasted
+into any field replaces it (`parseTable`; `parseNumber` reads «1’234,5», «12 %», «CHF 12.50»). Swiss number format with decimal
 comma, francs with a point (`formatValue`). One chart in four formats (Web 16:10 and 3:2, Social 4:5,
 Story 9:16), PNG and alt text (`chartAlt`), hints where the form does not fit the data (`chartWarnings`).
-«Zahlen auslesen (KI)» sends a picture or PDF to `POST /carousel/chart` (Claude reads type, labels,
-series, unit, source and flags values read off bar lengths as `estimated`); the result fills the form.
+Uploading a picture or PDF of an existing chart or table sends it straight to `POST /carousel/chart` (Claude reads type, labels,
+series, unit, source and flags values read off bar lengths as `estimated`); the result fills the form and the chart is drawn anew.
+The upload itself is never shown or rastered: the point is to transfer the data.
 A third channel, «Portfolio» (`renderPortfolio`), shows the look in every application for
 everyone signed in: palette, type, one photo in each «Bildfarbe», carousel slides, reel
 cover, all lower-third variants and transitions (animated, `loopRef`), web photo, FdT title

@@ -120,7 +120,10 @@ the detector confirms people, the segmenter draws their outline, and `applyCut` 
 Farbraster on the palette film), «flaeche» (colour field with a dotted halo), «original».
 Titles on reel covers and FdT title images carry no outline (not in the CI); like the
 carousel cover they take the colour with the most contrast (`plainTitle`).
-Two channels (tabs): «Social» is the carousel below; «Web» (`renderWeb`) shows the
+Tools sit in groups with a sentence on the chosen one below (`renderToolSwitch(field, groups)`): Social → Posts
+(Carousel, «Wiederkehrende Posts» = the series tool, Kurz-News, Grafik), Story & Reel (Story-Overlay, Reel-Titelbild),
+Video für Premiere (Bauchbinde, Blenden & Glitches); Web → Bilder für bajour.ch, Konzept (Baukasten). A new tool joins
+a group, with its hint. Two channels (tabs): «Social» is the carousel below; «Web» (`renderWeb`) shows the
 article as a page with every photo in the look at its place in the text (`flow`
 in the article payload: paragraphs, headings, pictures, quotes in reading order;
 `webItems` in `text.ts`), 1440 px wide in its own proportions, downloadable as JPG.

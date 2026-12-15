@@ -3992,7 +3992,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
               className="bjc-h1"
               style={css('margin: 0; font-size: 34px; line-height: 1.1; font-weight: 900')}
             >
-              {pf ? 'Portfolio: der neue Bildlook' : web ? 'Bilder fürs Web' : 'Carousel-Generator'}
+              {pf ? 'Portfolio: der neue Bildlook' : web ? 'Bilder fürs Web' : 'Bilder für Social Media'}
             </h1>
           </div>
           {d && !pf ? (
@@ -4015,14 +4015,61 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             {this.renderToolSwitch(
               'socialTool',
               [
-                ['carousel', 'Carousel'],
-                ['reel', 'Reel-Titelbild 9:16'],
-                ['bauchbinde', 'Bauchbinde (animiert)'],
-                ['blenden', 'Blenden & Glitches'],
-                ['overlay', 'Story-Overlay'],
-                ['kurznews', 'Kurz-News'],
-                ['serien', 'Serien-Posts'],
-                ['grafik', 'Grafik & Statistik']
+                {
+                  label: 'Posts',
+                  tools: [
+                    [
+                      'carousel',
+                      'Carousel',
+                      'Aus einem bajour.ch-Artikel: Slides mit Fotos im Look, Texten und Zitaten.'
+                    ],
+                    [
+                      'serien',
+                      'Wiederkehrende Posts',
+                      'Abstimmungssonntag (mit Resultaten vom BFS), Kulturtipp und «Bajour, was lauft?», auch für Sales.'
+                    ],
+                    [
+                      'kurznews',
+                      'Kurz-News',
+                      'Die Kurz-News der Woche als Carousel oder eine einzelne als Karte.'
+                    ],
+                    [
+                      'grafik',
+                      'Grafik & Statistik',
+                      'Balken, Säulen, Linie, Ring, Punkte oder grosse Zahl, auch aus Excel oder PDF.'
+                    ]
+                  ]
+                },
+                {
+                  label: 'Story & Reel',
+                  tools: [
+                    [
+                      'overlay',
+                      'Story-Overlay',
+                      'Transparente Ebene für Story-Reportagen: Dachzeile, Ort, Wappen oder Partner-Logo.'
+                    ],
+                    [
+                      'reel',
+                      'Reel-Titelbild',
+                      'Titelbild 9:16 für ein Reel, mit dem Ausschnitt fürs Profilraster.'
+                    ]
+                  ]
+                },
+                {
+                  label: 'Video für Premiere',
+                  tools: [
+                    [
+                      'bauchbinde',
+                      'Bauchbinde',
+                      'Animierter Name und Funktion als transparentes Video, 9:16 oder 16:9.'
+                    ],
+                    [
+                      'blenden',
+                      'Blenden & Glitches',
+                      'Übergänge, Masken und Glitches aus dem Punktraster als Video.'
+                    ]
+                  ]
+                }
               ],
               (id) => {
                 // The same chart: social opens it in 4:5, web in 16:10.
@@ -4068,31 +4115,59 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
   }
 
   /** Pill buttons that switch between the tools of a channel (state[field]). */
-  renderToolSwitch(field, tools, onPick): ReactNode {
+  /**
+   * The tools of a channel, in groups: `groups` = [{ label, tools: [[id, name, hint]] }]. The hint
+   * of the chosen tool stands below, so a tool can be found by what it makes.
+   */
+  renderToolSwitch(field, groups, onPick): ReactNode {
     const st = this.state
+    const all = groups.flatMap((g) => g.tools)
+    const cur = all.find(([id]) => st[field] === id) || all[0]
     return (
-      <div role="radiogroup" aria-label="Werkzeug" style={css('display: flex; flex-wrap: wrap; gap: 8px')}>
-        {tools.map(([id, name]) => {
-          const on = st[field] === id
-          return (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              className="btn"
-              onClick={() => {
-                this.setState({ [field]: id, editKey: null })
-                if (onPick) onPick(id)
-              }}
-              style={css(
-                `min-height: 40px; padding: 0 16px; border-radius: 20px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : '#ffffff'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 700 14px 'Roboto', sans-serif; cursor: pointer`
-              )}
-            >
-              {name}
-            </button>
-          )
-        })}
+      <div style={css('display: flex; flex-direction: column; gap: 8px')}>
+        <div
+          role="radiogroup"
+          aria-label="Werkzeug"
+          className="bjc-tools"
+          style={css('display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: flex-end')}
+        >
+          {groups.map((g) => (
+            <div key={g.label} style={css('display: flex; flex-direction: column; gap: 4px')}>
+              <div
+                style={css(
+                  'font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #770A6A'
+                )}
+              >
+                {g.label}
+              </div>
+              <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+                {g.tools.map(([id, name, hint]) => {
+                  const on = st[field] === id
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      title={hint}
+                      className="btn"
+                      onClick={() => {
+                        this.setState({ [field]: id, editKey: null })
+                        if (onPick) onPick(id)
+                      }}
+                      style={css(
+                        `min-height: 40px; padding: 0 16px; border-radius: 20px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : '#ffffff'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 700 14px 'Roboto', sans-serif; cursor: pointer`
+                      )}
+                    >
+                      {name}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+        {cur && cur[2] ? <div style={css('font-size: 14px; color: #3d3d3d')}>{cur[2]}</div> : null}
       </div>
     )
   }
@@ -7148,7 +7223,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   'CI im Härtetest',
                   'Freistellen im Härtetest',
                   'Social',
-                  'Serien-Posts',
+                  'Wiederkehrende Posts',
                   'Sales',
                   'Kurz-News',
                   'Web',
@@ -7164,6 +7239,20 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   {box(
                     'Neu',
                     list([
+                      <>
+                        {go('Wiederkehrende Posts')}: Abstimmungssonntag mit den Resultaten des BFS
+                        (VoteInfo), am Abstimmungstag jede Minute aktualisiert; Ja-Anteile mit Komma, Balken
+                        im Punktraster, Label frei (z. B. «Wahlsonntag»).
+                      </>,
+                      <>
+                        Formate: Wiederkehrende Posts, Kurz-News und Grafiken auch als Post 3:4, Quadrat und
+                        Story 9:16 (ohne Text in Instagrams Leisten); das Carousel auch in 3:4; die Bauchbinde
+                        auch 16:9.
+                      </>,
+                      <>
+                        {go('Social')}: Werkzeuge in Gruppen (Posts, Story & Reel, Video für Premiere), unter
+                        den Knöpfen steht, was im gewählten Werkzeug steckt.
+                      </>,
                       <>
                         {go('Social')}: Story-Overlay 9:16 mit transparentem Hintergrund für Story-Reportagen,
                         mit hochgeladenem Wappen oder Logo, für Redaktion und Sales. Bauchbinden, Blenden und
@@ -7188,8 +7277,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                         ändern und auf «Ungerastert» stellen.
                       </>,
                       <>
-                        {go('Serien-Posts')}: Abstimmungssonntag, Kulturtipp und «Bajour, was lauft?» im neuen
-                        Look statt in Adobe Express. Im Generator unter Social › Serien-Posts.
+                        {go('Wiederkehrende Posts')}: Abstimmungssonntag, Kulturtipp und «Bajour, was lauft?»
+                        im neuen Look statt in Adobe Express. Im Generator unter Social › Wiederkehrende
+                        Posts.
                       </>,
                       <>
                         {go('Sales')}: dieselben Formate im Partner-Grün, mit «präsentiert von …» auf jeder
@@ -7655,8 +7745,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
               return (
                 <>
                   {section(
-                    'Serien-Posts',
-                    'Wiederkehrende Grafik-Posts, bisher in Adobe Express: Abstimmungssonntag, Kulturtipp und «Bajour, was lauft?». Im Generator unter Social › Serien-Posts, Inhalte von Hand, Fotos zum Hochladen. Texte hier sind Platzhalter.',
+                    'Wiederkehrende Posts',
+                    'Wiederkehrende Grafik-Posts, bisher in Adobe Express: Abstimmungssonntag, Kulturtipp und «Bajour, was lauft?». Im Generator unter Social › Wiederkehrende Posts, Inhalte von Hand (beim Abstimmungssonntag vom BFS), Fotos zum Hochladen. Texte hier sind Platzhalter.',
                     SERIES.map((x) => (
                       <div key={x.id} style={css('display: flex; flex-direction: column; gap: 12px')}>
                         <h3 style={css(H3 + '; font-size: 18px')}>{x.name}</h3>
@@ -7802,7 +7892,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         className="bjc-channels"
         style={css('display: flex; gap: 8px; border-bottom: 1px solid #e6d8d2')}
       >
-        {tab('social', 'Social', 'Instagram: Carousel und Reels')}
+        {tab('social', 'Social', 'Posts, Stories, Reels und Video')}
         {tab('web', 'Web', 'Bilder für bajour.ch')}
         {tab('portfolio', 'Portfolio', 'So sieht der neue Look aus')}
       </div>
@@ -7822,10 +7912,36 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         {this.renderToolSwitch(
           'webTool',
           [
-            ['artikel', 'Fotos im Artikel'],
-            ['fdt', 'Titelbild Frage des Tages'],
-            ['baukasten', 'Baukasten-Simulation'],
-            ['grafik', 'Grafik & Statistik']
+            {
+              label: 'Bilder für bajour.ch',
+              tools: [
+                [
+                  'artikel',
+                  'Fotos im Artikel',
+                  'Der Artikel als Seite, jedes Foto im Look an seiner Stelle im Text.'
+                ],
+                [
+                  'fdt',
+                  'Titelbild Frage des Tages',
+                  'Das 3:2-Titelbild einer «Frage des Tages» aus einem eigenen Foto.'
+                ],
+                [
+                  'grafik',
+                  'Grafik & Statistik',
+                  'Dieselbe Grafik wie unter Social, hier in den Web-Formaten.'
+                ]
+              ]
+            },
+            {
+              label: 'Konzept',
+              tools: [
+                [
+                  'baukasten',
+                  'Baukasten-Simulation',
+                  'So könnte der Look in einem Website-Baukasten wie WePublish funktionieren. Nur eine Simulation.'
+                ]
+              ]
+            }
           ],
           pick
         )}

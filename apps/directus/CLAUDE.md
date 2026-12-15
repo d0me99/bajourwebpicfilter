@@ -159,7 +159,8 @@ export default defineEndpoint((router, { services, getSchema, logger }) => {
   via `ClaudeRequest.documents`). No collection, nothing stored.
   `GET /carousel/fdt` lists «Frage des Tages» posts by tag, `GET /carousel/news` the «Kurz-News»
   (`normalizeNews`), `GET /carousel/votes?date=` the results of a voting Sunday from the BFS
-  (`votes.ts`, `VOTEINFO_URL`, cached one minute); `/carousel/public/portfolio` and `/carousel/public/article` are registered **before**
+  (`votes.ts`, `VOTEINFO_URL`, cached one minute), `GET /carousel/elections[?id=]` the majority
+  elections of Basel-Stadt (`elections.ts`, `BS_OPENDATA_URL`, data.bs.ch, cached one minute); `/carousel/public/portfolio` and `/carousel/public/article` are registered **before**
   the sign-in guard on purpose (public portfolio, read-only, cached, list-restricted; `public.ts`); for an article with a
   PollBlock, `/article` adds `poll` and `comments` (public `commentsForItem`). The
   comment fixture has the readers' names replaced — keep it that way.

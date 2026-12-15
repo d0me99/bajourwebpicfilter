@@ -115,7 +115,8 @@ import {
   VOTE_STATE_LABEL,
   defaultVoteKeys,
   voteDayGroups,
-  voteDayLabel
+  voteDayLabel,
+  raceFromElection
 } from '@/lib/carousel/series'
 import {
   NEWS_H,
@@ -522,6 +523,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       voteDate: '',
       voteLatest: true,
       voteAuto: false,
+      elList: null,
+      elId: '',
+      elLoading: false,
+      elStatus: '',
       voteChecked: '',
       voteDay: null,
       voteKeys: [],
@@ -4221,6 +4226,66 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         this.setState({ voteLoading: false, ...(mode === 'auto' ? {} : { voteStatus: e.message }) })
       )
   }
+  /** The majority elections of Basel-Stadt on data.bs.ch, newest first (opening «Wahlsonntag»). */
+  loadElectionList() {
+    this.elTried = true
+    this.setState({ elStatus: 'Wahlen werden auf data.bs.ch gesucht …' })
+    this.api('elections', {})
+      .then((list) =>
+        this.setState({
+          elList: list,
+          elId: this.state.elId || (list[0] ? list[0].id : ''),
+          elStatus: list.length ? '' : 'Auf data.bs.ch ist gerade keine Wahl zu finden.'
+        })
+      )
+      .catch((e) => this.setState({ elList: [], elStatus: e.message }))
+  }
+  /**
+   * Fills the races from one election: a race with the same heading is replaced (its coat of arms
+   * and portraits stay when the names match), empty races are dropped, new ones appended.
+   */
+  loadElection() {
+    const id = this.state.elId
+    if (!id || this.state.elLoading) return
+    this.setState({ elLoading: true, elStatus: 'Resultate werden geholt …' })
+    this.api('elections', { query: { id } })
+      .then((e) => {
+        if (!e.counted) {
+          this.setState({
+            elLoading: false,
+            elStatus: 'Der Datensatz ist angelegt, aber es sind noch keine Resultate publiziert.'
+          })
+          return
+        }
+        const raw = this.state.seriesPosts.wahl
+        const keep = (raw.races || []).filter((r) => r.candidates.some((c) => String(c.name).trim()))
+        const next = keep.slice()
+        for (const er of e.races) {
+          const race = raceFromElection(er)
+          const at = next.findIndex((r) => r.heading.trim() === race.heading)
+          const old = at >= 0 ? next[at] : null
+          if (old) {
+            race.emblem = old.emblem
+            race.candidates = race.candidates.map((c) => {
+              const same = old.candidates.find((o) => o.name.trim() === c.name)
+              return same ? { ...c, photo: same.photo, party: c.party || same.party } : c
+            })
+            next[at] = race
+          } else next.push(race)
+        }
+        this.setSeries({ races: next })
+        const day = (e.races[0] && e.races[0].date) || ''
+        this.setState({
+          elLoading: false,
+          elStatus:
+            'Übernommen: ' +
+            e.races.map((r) => r.heading).join(', ') +
+            (day ? ' (' + day.split('-').reverse().join('.') + ')' : '') +
+            '. Parteien fehlen oft in den Daten: bitte ergänzen, Porträts hochladen.'
+        })
+      })
+      .catch((err) => this.setState({ elLoading: false, elStatus: err.message }))
+  }
   /** Checks the BFS every minute while switched on (on the day itself, while counting). */
   setVoteAuto(on) {
     if (this.voteTimer) clearInterval(this.voteTimer)
@@ -4598,6 +4663,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       this.voteTried = true
       setTimeout(() => this.loadVotes('peek'), 0)
     }
+    if (k === 'wahl' && !this.elTried && !this.props.portfolio && !this.props.publicView) {
+      this.elTried = true
+      setTimeout(() => this.loadElectionList(), 0)
+    }
     const left = (
       <>
         <div style={css(SECTION_HEAD)}>Wiederkehrende Posts</div>
@@ -4882,7 +4951,51 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
               </>,
               'bfs'
             )
-          : null}
+          : k === 'wahl'
+            ? group(
+                <>
+                  <div style={css(LBL + '; font-weight: 700')}>Resultate von data.bs.ch laden</div>
+                  <div style={css(HINT)}>
+                    Majorzwahlen in Basel-Stadt (Regierungsrat, Regierungspräsidium, Ständerat, Gerichte),
+                    publiziert vom Kanton am Wahltag, meist am frühen Nachmittag. Basel-Landschaft und
+                    Proporzwahlen (Grosser Rat, Nationalrat) bitte von Hand eintragen.
+                  </div>
+                  <div style={css('display: flex; gap: 8px; flex-wrap: wrap; align-items: center')}>
+                    <select
+                      aria-label="Wahl auf data.bs.ch"
+                      value={st.elId}
+                      onChange={(e) => this.setState({ elId: e.target.value })}
+                      style={css(field + '; width: auto; max-width: 100%; min-height: 40px')}
+                    >
+                      {(st.elList || []).map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.title}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={st.elLoading || !st.elId}
+                      onClick={() => this.loadElection()}
+                      style={css(BTN_MAIN_SM)}
+                    >
+                      {st.elLoading ? 'Lädt …' : 'Übernehmen'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => this.loadElectionList()}
+                      style={css(BTN_OUTLINE + '; min-height: 40px')}
+                    >
+                      Liste aktualisieren
+                    </button>
+                  </div>
+                  {st.elStatus ? <div style={css(HINT)}>{st.elStatus}</div> : null}
+                </>,
+                'bs'
+              )
+            : null}
         {k === 'abstimmung'
           ? raw.votes.map((g, j) =>
               group(
@@ -4955,6 +5068,23 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                       r.mode,
                       (v) => setRace({ mode: v })
                     )}
+                    {r.mode === 'gewaehlt' ? (
+                      <label style={css('display: flex; gap: 8px; align-items: center; font-size: 14px')}>
+                        Gewählt sind die ersten
+                        <input
+                          type="number"
+                          min={1}
+                          max={12}
+                          aria-label="Anzahl Gewählte"
+                          value={r.elected ?? 1}
+                          onChange={(e) =>
+                            setRace({ elected: Math.max(1, Math.min(12, Number(e.target.value) || 1)) })
+                          }
+                          style={css(field + '; width: 70px; min-height: 36px')}
+                        />
+                        <span style={css(HINT)}>(ab 2: Liste «Gewählt sind»)</span>
+                      </label>
+                    ) : null}
                     {pills(
                       'Werte',
                       [

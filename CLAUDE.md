@@ -66,7 +66,9 @@ them is wrong even if it works.
    read-only WePublish API of bajour.ch (`WEPUBLISH_API_URL`), which the carousel
    reads articles, photos and credits from. A second one, decided by the owner: the BFS open
    data of voting Sundays («VoteInfo», `VOTEINFO_URL`, ogd-static.voteinfo-app.ch, read-only,
-   no key) for «Abstimmungssonntag». A further one needs a deliberate decision, not a commit.
+   no key) for «Abstimmungssonntag». A third one, also decided by the owner: the open data portal of Basel-Stadt
+   (`BS_OPENDATA_URL`, data.bs.ch, read-only, no key) for the results of majority elections («Wahlsonntag»).
+   A further one needs a deliberate decision, not a commit.
 5. **No persistent file storage outside Directus.** Application code never writes to
    the filesystem — no temp caches, no JSON state files, no log files, no
    `./data`. State goes into a Directus collection; binaries go through Directus
@@ -177,7 +179,11 @@ aktualisieren» refills the levels when the BFS publishes new numbers; a level m
 an uploaded picture drawn large and faint at the bottom left, kept when numbers refresh), «Wahlsonntag» (`races`:
 per election «Duell» — 2–3 candidates side by side, portrait or dotted monogram, «Name, Partei», value, one raster bar
 split between them, the leader solid — or «Gewählt ist …» — banner, large portrait, the others listed; values in
-percent or votes, `raceCandidates`, `drawRace`; no data source, typed by hand), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by
+percent or votes, `raceCandidates`, `drawRace`; «Resultate von data.bs.ch laden» fills them from `GET /carousel/elections[?id=]`
+— `elections.ts` lists the majority-election datasets of Basel-Stadt (Regierungsrat, Präsidium, Ständerat, courts), reads
+the canton's total, takes parties from the matching «Kandidierende der …» dataset; `raceFromElection` in `series.ts`: nobody
+elected → «Duell», one seat → «Gewählt ist», several → «Gewählt sind» list (`elected`); Basel-Landschaft (no open API since
+its switch to «VeWork Publication») and proportional elections stay typed by hand), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by
 hand with uploaded photos, PNG or ZIP, with a caption (`seriesCaption`). «Absender: Sales»
 draws the same formats in the partner green (`SALES_COLORS`, measured on the sales team's posts) with
 «präsentiert von …» on every slide.

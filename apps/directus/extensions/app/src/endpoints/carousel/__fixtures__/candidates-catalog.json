@@ -1,0 +1,138 @@
+{
+  "total_count": 15,
+  "results": [
+    {
+      "dataset_id": "100394",
+      "metas": {
+        "default": {
+          "title": "Kandidierende der Grossratswahlen nach Berufsgruppe seit 2020"
+        }
+      },
+      "fields": [
+        {
+          "name": "wahljahr"
+        },
+        {
+          "name": "berufsgruppe"
+        },
+        {
+          "name": "anzahl"
+        },
+        {
+          "name": "anteil"
+        }
+      ]
+    },
+    {
+      "dataset_id": "100387",
+      "metas": {
+        "default": {
+          "title": "Kandidierende der Regierungspräsidiumswahlen 20. Oktober 2024"
+        }
+      },
+      "fields": [
+        {
+          "name": "listen_nr"
+        },
+        {
+          "name": "listenbezeichnung"
+        },
+        {
+          "name": "bisher"
+        },
+        {
+          "name": "name_vorname"
+        },
+        {
+          "name": "name"
+        },
+        {
+          "name": "vorname"
+        },
+        {
+          "name": "geschlecht"
+        },
+        {
+          "name": "jahrgang"
+        },
+        {
+          "name": "zusatz"
+        }
+      ]
+    },
+    {
+      "dataset_id": "100405",
+      "metas": {
+        "default": {
+          "title": "Kandidierende der Regierungsratswahlen 24. November 2024 (2. Wahlgang)"
+        }
+      },
+      "fields": [
+        {
+          "name": "listen_nr"
+        },
+        {
+          "name": "listenbezeichnung"
+        },
+        {
+          "name": "bisher"
+        },
+        {
+          "name": "name_vorname"
+        },
+        {
+          "name": "name"
+        },
+        {
+          "name": "vorname"
+        },
+        {
+          "name": "geschlecht"
+        },
+        {
+          "name": "jahrgang"
+        },
+        {
+          "name": "zusatz"
+        }
+      ]
+    },
+    {
+      "dataset_id": "100386",
+      "metas": {
+        "default": {
+          "title": "Kandidierende der Regierungsratswahlen 20. Oktober 2024"
+        }
+      },
+      "fields": [
+        {
+          "name": "listen_nr"
+        },
+        {
+          "name": "listenbezeichnung"
+        },
+        {
+          "name": "bisher"
+        },
+        {
+          "name": "name_vorname"
+        },
+        {
+          "name": "name"
+        },
+        {
+          "name": "vorname"
+        },
+        {
+          "name": "geschlecht"
+        },
+        {
+          "name": "jahrgang"
+        },
+        {
+          "name": "zusatz"
+        }
+      ]
+    }
+  ]
+}

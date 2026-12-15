@@ -3,6 +3,7 @@ import {
   newSeriesPost,
   parseVotes,
   raceCandidates,
+  raceFromElection,
   candidateLine,
   type Race,
   groupVotes,
@@ -296,6 +297,54 @@ describe('Wahlsonntag', () => {
     expect(seriesCaption(p)).toContain('Gewählt ist Anna A, SP.')
     expect(seriesCaption(p)).toContain('Ben B, FDP: 48,7 %')
     expect(candidateLine({ name: 'X', party: '' })).toBe('X')
+  })
+
+  it('turns loaded results into races', () => {
+    const c = (name: string, votes: number, elected = false) => ({
+      name,
+      party: '',
+      votes,
+      elected,
+      incumbent: false
+    })
+    const one = raceFromElection({
+      heading: 'Regierungsrat Basel-Stadt, 2. Wahlgang',
+      date: '2024-11-24',
+      seats: 1,
+      absoluteMajority: 0,
+      turnout: 51.73,
+      candidates: [c('Anna A', 19872), c('Esther K', 20907, true), c('Eric W', 900)]
+    })
+    expect(one).toMatchObject({ mode: 'gewaehlt', unit: 'stimmen', elected: 1 })
+    expect(one.candidates[0]).toMatchObject({ name: 'Esther K', value: '20907' })
+    expect(one.note).toBe('Stimmbeteiligung 51,7 %')
+
+    const open = raceFromElection({
+      heading: 'X',
+      date: '',
+      seats: 1,
+      absoluteMajority: 20000,
+      turnout: null,
+      candidates: [c('A', 10), c('B', 30), c('C', 20), c('D', 5)]
+    })
+    expect(open.mode).toBe('duell')
+    expect(open.candidates.map((x) => x.name)).toEqual(['B', 'C', 'A'])
+    expect(open.note).toContain('2. Wahlgang')
+
+    const seven = raceFromElection({
+      heading: 'Regierungsrat Basel-Stadt',
+      date: '',
+      seats: 7,
+      absoluteMajority: 23189,
+      turnout: 44.79,
+      candidates: [c('A', 300, true), c('B', 200, true), c('C', 100)]
+    })
+    expect(seven).toMatchObject({ mode: 'gewaehlt', elected: 2 })
+    expect(seven.note).toBe('2 von 7 Sitzen besetzt · Absolutes Mehr 23’189 · Stimmbeteiligung 44,8 %')
+    const p = newSeriesPost('wahl')
+    p.races = [seven]
+    expect(seriesSlides(p)[1]).toMatchObject({ type: 'race', elected: 2 })
+    expect(seriesCaption(p)).toContain('Gewählt sind A; B.')
   })
 
   it('carries the coat of arms to the vote slide', () => {

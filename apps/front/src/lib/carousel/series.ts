@@ -95,6 +95,48 @@ export interface Race {
   /** Small line at the foot: «Absolutes Mehr: 21’345», «Stimmbeteiligung 41 %». */
   note: string
   emblem?: number
+  /** «gewaehlt»: how many candidates at the top are elected (several seats: «Gewählt sind»). Default 1. */
+  elected?: number
+}
+
+/** One majority election as `GET /carousel/elections?id=` returns it (data.bs.ch). */
+export interface ElectionRaceData {
+  heading: string
+  date: string
+  seats: number
+  absoluteMajority: number
+  turnout: number | null
+  candidates: { name: string; party: string; votes: number; elected: boolean; incumbent: boolean }[]
+}
+
+/**
+ * A race from loaded results: nobody elected → «duell» of the three strongest (second round
+ * needed); one seat → «Gewählt ist» with the others below; several seats → «Gewählt sind» with
+ * everybody, the elected first. Values are votes; the note carries seats, majority and turnout.
+ */
+export function raceFromElection(e: ElectionRaceData): Race {
+  const cands = [...(e.candidates || [])].sort(
+    (a, b) => Number(b.elected) - Number(a.elected) || b.votes - a.votes
+  )
+  const elected = cands.filter((c) => c.elected).length
+  const seats = Math.max(1, e.seats || 1)
+  const pick = elected === 0 ? cands.slice(0, 3) : seats === 1 ? cands.slice(0, 6) : cands.slice(0, 12)
+  const note = [
+    elected === 0 && e.absoluteMajority > 0 ? 'Absolutes Mehr verfehlt: es gibt einen 2. Wahlgang' : '',
+    elected > 0 && elected < seats ? `${elected} von ${seats} Sitzen besetzt` : '',
+    e.absoluteMajority > 0 ? `Absolutes Mehr ${formatNumber(e.absoluteMajority, 0)}` : '',
+    e.turnout !== null && e.turnout !== undefined ? `Stimmbeteiligung ${formatShare(e.turnout, 1)}` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return {
+    heading: e.heading,
+    mode: elected === 0 ? 'duell' : 'gewaehlt',
+    unit: 'stimmen',
+    candidates: pick.map((c) => ({ name: c.name, party: c.party, value: String(c.votes), photo: -1 })),
+    note,
+    elected: Math.max(1, elected)
+  }
 }
 
 export interface RaceCandidate {
@@ -369,6 +411,8 @@ export type SeriesSlide =
       mode: RaceMode
       list: RaceCandidate[]
       winner: number
+      /** «gewaehlt»: the first `elected` of the list are elected. */
+      elected: number
       note: string
       emblem: number
     }
@@ -412,12 +456,14 @@ export function seriesSlides(post: SeriesPost): SeriesSlide[] {
     for (const r of post.races || []) {
       const { list, winner } = raceCandidates(r)
       if (!list.length) continue
+      const elected = r.mode === 'gewaehlt' ? Math.max(1, Math.min(list.length, r.elected ?? 1)) : 1
       out.push({
         type: 'race',
         heading: r.heading.trim(),
         mode: r.mode,
-        list: r.mode === 'duell' ? list.slice(0, 3) : list.slice(0, 6),
+        list: r.mode === 'duell' ? list.slice(0, 3) : list.slice(0, elected > 1 ? 12 : 6),
         winner,
+        elected,
         note: String(r.note || '').trim(),
         emblem: r.emblem ?? -1
       })
@@ -474,10 +520,16 @@ export function seriesCaption(post: SeriesPost): string {
       const { list, winner } = raceCandidates(r)
       if (!list.length) continue
       const head = r.heading.trim()
+      const many = r.mode === 'gewaehlt' ? Math.min(list.length, r.elected ?? 1) : 1
       const lead =
-        winner >= 0 && (r.mode === 'gewaehlt' || list.length > 1)
-          ? `Gewählt ist ${candidateLine(list[winner] as RaceCandidate)}.`
-          : ''
+        many > 1
+          ? `Gewählt sind ${list
+              .slice(0, many)
+              .map((c) => candidateLine(c))
+              .join('; ')}.`
+          : winner >= 0 && (r.mode === 'gewaehlt' || list.length > 1)
+            ? `Gewählt ist ${candidateLine(list[winner] as RaceCandidate)}.`
+            : ''
       parts.push(
         [head, lead, ...list.map((c) => `${candidateLine(c)}: ${c.label}`), String(r.note || '').trim()]
           .filter(Boolean)
@@ -693,7 +745,17 @@ function wrapFit(
   min: number,
   lh: number
 ) {
-  return fitText(ctx, text, weight, maxW, maxH, max, min, lh) as { size: number; lines: string[] }
+  let r = fitText(ctx, text, weight, maxW, maxH, max, min, lh) as { size: number; lines: string[] }
+  // A single long word («Appellationsgerichtspräsidiums») is never broken: shrink until it fits.
+  const wide = () => {
+    ctx.font = `${weight} ${r.size}px Roboto, sans-serif`
+    return r.lines.some((l) => ctx.measureText(l).width > maxW)
+  }
+  while (r.size > 18 && wide()) {
+    const s = r.size - 2
+    r = fitText(ctx, text, weight, maxW, maxH, s, Math.min(min, s), lh) as { size: number; lines: string[] }
+  }
+  return r
 }
 
 function logo(ctx: Ctx, x: number, y: number, s: number) {
@@ -775,7 +837,34 @@ function drawRace(
   const bw = W - pad * 2
   const bottom = B - band - (s.note ? 70 : 30)
 
-  if (s.mode === 'gewaehlt') {
+  if (s.mode === 'gewaehlt' && s.elected > 1) {
+    // Several seats: everybody in one list, the elected bold with a solid bar, a rule below them.
+    y += boxLines(ctx, ['Gewählt sind'], pad - 12, y, 54, '900', P.accent, P.onAccent) + 30
+    const n = s.list.length
+    const rowH = Math.max(52, Math.min(96, (bottom - y - 24) / n))
+    const fs = Math.round(Math.min(36, rowH * 0.42))
+    const max = Math.max(...s.list.map((c) => c.value), 1)
+    s.list.forEach((c, i) => {
+      const ry = y + i * rowH + (i >= s.elected ? 24 : 0)
+      const on = i < s.elected
+      ctx.fillStyle = P.dark
+      ctx.font = `${on ? 900 : 500} ${fs}px Roboto, sans-serif`
+      const label = c.label.replace(' Stimmen', '')
+      const lw = ctx.measureText(label).width
+      let line = candidateLine(c)
+      while (line.length > 4 && ctx.measureText(line).width > bw - lw - 30) line = line.slice(0, -2) + '…'
+      ctx.fillText(line, pad, ry + fs)
+      ctx.textAlign = 'right'
+      ctx.fillText(label, pad + bw, ry + fs)
+      ctx.textAlign = 'left'
+      const bh = Math.max(8, Math.round(rowH * 0.16))
+      rasterBar(ctx, pad, ry + fs + 10, (bw * c.value) / max, bh, bh / 2, on ? P.dark : noCol, 'right', on)
+    })
+    if (s.elected < n) {
+      ctx.fillStyle = P.dark
+      ctx.fillRect(pad, y + s.elected * rowH + 4, bw, 3)
+    }
+  } else if (s.mode === 'gewaehlt') {
     const el = s.list[0] as RaceCandidate
     y += boxLines(ctx, ['Gewählt ist'], pad - 12, y, 54, '900', P.accent, P.onAccent) + 18
     const rest = s.list.slice(1)
@@ -846,7 +935,12 @@ function drawRace(
   }
   if (s.note) {
     ctx.fillStyle = P.dark
-    ctx.font = '500 30px Roboto, sans-serif'
+    let ns = 30
+    ctx.font = `500 ${ns}px Roboto, sans-serif`
+    while (ns > 18 && ctx.measureText(s.note).width > W - pad * 2) {
+      ns -= 1
+      ctx.font = `500 ${ns}px Roboto, sans-serif`
+    }
     ctx.fillText(s.note, pad, B - band - 30)
   }
 }

@@ -80,6 +80,7 @@ services:
       WEPUBLISH_API_URL: ${WEPUBLISH_API_URL:-https://api-bajour.wepublish.cloud/v1}
       # BFS open data («VoteInfo»): results of voting Sundays for «Abstimmungssonntag» (read-only).
       VOTEINFO_URL: ${VOTEINFO_URL:-https://ogd-static.voteinfo-app.ch/v1/ogd}
+      BS_OPENDATA_URL: ${BS_OPENDATA_URL:-https://data.bs.ch}
 
       EXTENSIONS_PATH: ./extensions
       # Auto-reload watches the filesystem; pointless in an immutable image.

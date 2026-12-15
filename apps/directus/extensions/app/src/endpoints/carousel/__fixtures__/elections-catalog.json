@@ -1,0 +1,1232 @@
+{
+  "total_count": 31,
+  "results": [
+    {
+      "dataset_id": "100013",
+      "metas": {
+        "default": {
+          "title": "Verkehrszähldaten Velos und Fussgänger",
+          "modified": "2026-12-15T02:19:53.130000+00:00"
+        },
+        "dcat": {
+          "issued": "2019-11-05"
+        }
+      },
+      "fields": [
+        {
+          "name": "zst_nr"
+        },
+        {
+          "name": "zst_id"
+        },
+        {
+          "name": "sitecode"
+        },
+        {
+          "name": "sitename"
+        },
+        {
+          "name": "datetimefrom"
+        },
+        {
+          "name": "datetimeto"
+        },
+        {
+          "name": "directionname"
+        },
+        {
+          "name": "lanecode"
+        },
+        {
+          "name": "lanename"
+        },
+        {
+          "name": "valuesapproved"
+        },
+        {
+          "name": "valuesedited"
+        },
+        {
+          "name": "traffictype"
+        },
+        {
+          "name": "total"
+        },
+        {
+          "name": "year"
+        },
+        {
+          "name": "month"
+        },
+        {
+          "name": "day"
+        },
+        {
+          "name": "weekday"
+        },
+        {
+          "name": "hourfrom"
+        },
+        {
+          "name": "date"
+        },
+        {
+          "name": "timefrom"
+        },
+        {
+          "name": "timeto"
+        },
+        {
+          "name": "dayofyear"
+        },
+        {
+          "name": "geo_point_2d"
+        }
+      ]
+    },
+    {
+      "dataset_id": "100557",
+      "metas": {
+        "default": {
+          "title": "Resultate der Ersatzwahl eines Präsidiums des Appellationsgerichts 1. November 2026 (2. Wahlgang)",
+          "modified": "2026-11-01T13:33:14.853000+00:00"
+        },
+        "dcat": {
+          "issued": "2026-11-01"
+        }
+      },
+      "fields": [
+        {
+          "name": "wahlbezeichnung"
+        },
+        {
+          "name": "amtsdauer"
+        },
+        {
+          "name": "wahltermin"
+        },
+        {
+          "name": "anzahl_sitze"
+        },
+        {
+          "name": "wahlkreis_nr"
+        },
+        {
+          "name": "wahlkreis_code"
+        },
+        {
+          "name": "bezeichnung_wahlkreis"
+        },
+        {
+          "name": "stimmberechtigte_manner"
+        },
+        {
+          "name": "stimmberechtigte_frauen"
+        },
+        {
+          "name": "stimmberechtigte"
+        },
+        {
+          "name": "stimmberechtigte_auslandschweizer"
+        },
+        {
+          "name": "wahlzettel"
+        },
+        {
+          "name": "briefliche_stimmabgaben"
+        },
+        {
+          "name": "ungultige_wahlzettel"
+        },
+        {
+          "name": "leere_wahlzettel"
+        },
+        {
+          "name": "leere_stimmen"
+        },
+        {
+          "name": "ungultige_stimmen"
+        },
+        {
+          "name": "vereinzelte_stimmen"
+        },
+        {
+          "name": "kandidaten_nr"
+        },
+        {
+          "name": "personen_id"
+        },
+        {
+          "name": "bisher"
+        },
+        {
+          "name": "gewahlt"
+        },
+        {
+          "name": "ganzer_name"
+        },
+        {
+          "name": "name"
+        },
+        {
+          "name": "vorname"
+        },
+        {
+          "name": "geschlecht"
+        },
+        {
+          "name": "jahrgang"
+        },
+        {
+          "name": "anrede"
+        },
+        {
+          "name": "beruf"
+        },
+        {
+          "name": "heimatort"
+        },
+        {
+          "name": "stimmen"
+        },
+        {
+          "name": "total_gultige_wahlzettel"
+        },
+        {
+          "name": "stimmbeteiligung"
+        },
+        {
+          "name": "anteil_brieflich_wahlende"
+        },
+        {
+          "name": "vereinzelte"
+        }
+      ]
+    },
+    {
+      "dataset_id": "100133",
+      "metas": {
+        "default": {
+          "title": "Resultate der Wahl von sieben Präsidentinnen oder Präsidenten des Strafgerichts 9. Mai 2021",
+          "modified": "2026-03-16T11:15:34.390000+00:00"
+        },
+        "dcat": {
+          "issued": "2021-05-10"
+        }
+      },
+      "fields": [
+        {
+          "name": "wahl_titel"
+        },
+        {
+          "name": "wahlgang"
+        },
+        {
+          "name": "resultats_typ"
+        },
+        {
+          "name": "datum"
+        },
+        {
+          "name": "anz_sitze"
+        },
+        {
+          "name": "kandidat_nr"
+        },
+        {
+          "name": "name_ganz"
+        },
+        {
+          "name": "name"
+        },
+        {
+          "name": "vorname"
+        },
+        {
+          "name": "gemeinde"
+        },
+        {
+          "name": "stimmen"
+        },
+        {
+          "name": "vereinzelte"
+        },
+        {
+          "name": "gewaehlt"
+        },
+        {
+          "name": "stimmrechtsausweise"
+        },
+        {
+          "name": "eingelegte"
+        },
+        {
+          "name": "leere"
+        },
+        {
+          "name": "ungueltige"
+        },
+        {
+          "name": "gueltige"
+        },
+        {
+          "name": "anz_briefliche"
+        },
+        {
+          "name": "stimmber_total"
+        },
+        {
+          "name": "stimmber_maen"
+        },
+        {
+          "name": "stimmber_fraue"
+        },
+        {
+          "name": "absolutes_mehr"
+        },
+        {
+          "name": "stimmbeteiligung"
+        },
+        {
+          "name": "ant_brieflich"
+        }
+      ]
+    },
+    {
+      "dataset_id": "100488",
+      "metas": {
+        "default": {
+          "title": "Resultate der Einwohnerratswahlen in Riehen 2025",
+          "modified": "2025-11-03T08:12:57.506000+00:00"
+        },
+        "dcat": {
+          "issued": "2025-11-05"
+        }
+      },
+      "fields": [
+        {
+          "name": "wahlbezeichnung"
+        },
+        {
+          "name": "amtsdauer"
+        },
+        {
+          "name": "wahltermin"
+        },
+        {
+          "name": "anzahl_sitze"
+        },
+        {
+          "name": "wahlkreis_nr"
+        },
+        {
+          "name": "wahlkreis_code"
+        },
+        {
+          "name": "wahlkreisbezeichnung"
+        },
+        {
+          "name": "stimmberechtigte_manner"
+        },
+        {
+          "name": "stimmberechtigte_frauen"
+        },
+        {
+          "name": "stimmberechtigte"
+        },
+        {
+          "name": "wahlzettel"
+        },
+        {
+          "name": "briefliche_stimmabgaben"
+        },
+        {
+          "name": "ungultige_wahlzettel"
+        },
+        {
+          "name": "leere_wahlzettel"
+        },
+        {
+          "name": "unveranderte_wahlzettel"
+        },
+        {
+          "name": "veranderte_wahlzettel_mit_bezeichnung"
+        },
+        {
+          "name": "veranderte_wahlzettel_ohne_bezeichnung"
+        },
+        {
+          "name": "leere_stimmen"
+        },
+        {
+          "name": "listen_nr"
+        },
+        {
+          "name": "partei_id"
+        },
+        {
+          "name": "parteikurzbezeichnung"
+        },
+        {
+          "name": "parteibezeichnung"
+        },
+        {
+          "name": "anzahl_sitze_liste"
+        },
+        {
+          "name": "unveranderte_wahlzettel_liste"
+        },
+        {
+          "name": "veranderte_wahlzettel_liste"
+        },
+        {
+          "name": "kandidatenstimmen_unveranderte_wahlzettel"
+        },
+        {
+          "name": "zusatzstimmen_unveranderte_wahlzettel"
+        },
+        {
+          "name": "kandidatenstimmen_veranderte_wahlzettel"
+        },
+        {
+          "name": "zusatzstimmen_veranderte_wahlzettel"
+        },
+        {
+          "name": "kandidaten_nr"
+        },
+        {
+          "name": "personen_id"
+        },
+        {
+          "name": "kumulation"
+        },
+        {
+          "name": "bisher"
+        },
+        {
+          "name": "gewahlt"
+        },
+        {
+          "name": "ganzer_name"
+        },
+        {
+          "name": "name"
+        },
+        {
+          "name": "vorname"
+        },
+        {
+          "name": "geschlecht"
+        },
+        {
+          "name": "jahrgang"
+        },
+        {
+          "name": "anrede"
+        },
+        {
+          "name": "beruf"
+        },
+        {
+          "name": "stimmen_unveranderte_wahlzettel"
+        },
+        {
+          "name": "stimmen_veranderte_wahlzettel"
+        },
+        {
+          "name": "stimmen_total_aus_wahlzettel"
+        },
+        {
+          "name": "01_fdp"
+        },
+        {
+          "name": "03_ldp"
+        },
+        {
+          "name": "04_evp"
+        },
+        {
+          "name": "05_sp"
+        },
+        {
+          "name": "07_die_mitte"
+        },
+        {
+          "name": "08_bg_basta"
+        },
+        {
+          "name": "10_glp"
+        },
+        {
+          "name": "12_svp"
+        },
+        {
+          "name": "00_ohne"
+        },
+        {
+          "name": "rangfolge"
+        },
+        {
+          "name": "total_der_gultigen_wahlzettel"
+        },
+        {
+          "name": "anteil_brieflich_wahlende"
+        },
+        {
+          "name": "stimmbeteiligung"
+        },
+        {
+          "name": "alter"
+        },
+        {
+          "name": "partei_ganzer_name"
+        }
+      ]
+    },
+    {
+      "dataset_id": "100407",
+      "metas": {
+        "default": {
+          "title": "Resultate der Regierungsratswahlen 24. November 2024 (2. Wahlgang)",
+          "modified": "2025-04-28T07:48:03.540000+00:00"
+        },
+        "dcat": {
+          "issued": "2024-11-23"
+        }
+      },
+      "fields": [
+        {
+          "name": "wahlbezeichnung"
+        },
+        {
+          "name": "amtsdauer"
+        },
+        {
+          "name": "wahltermin"
+        },
+        {
+          "name": "anzahl_sitze"
+        },
+        {
+          "name": "wahlkreis_nr"
+        },
+        {
+          "name": "wahlkreis_code"
+        },
+        {
+          "name": "bezeichnung_wahlkreis"
+        },
+        {
+          "name": "stimmberechtigte_manner"
+        },
+        {
+          "name": "stimmberechtigte_frauen"
+        },
+        {
+          "name": "stimmberechtigte"
+        },
+        {
+          "name": "stimmberechtigte_auslandschweizer"
+        },
+        {
+          "name": "wahlzettel"
+        },
+        {
+          "name": "briefliche_stimmabgaben"
+        },
+        {
+          "name": "ungultige_wahlzettel"
+        },
+        {
+          "name": "leere_wahlzettel"
+        },
+        {
+          "name": "leere_stimmen"
+        },
+        {
+          "name": "ungultige_stimmen"
+        },
+        {
+          "name": "vereinzelte_stimmen"
+        },
+        {
+          "name": "kandidaten_nr"
+        },
+        {
+          "name": "personen_id"
+        },
+        {
+          "name": "bisher"
+        },
+        {
+          "name": "gewahlt"
+        },
+        {
+          "name": "ganzer_name"
+        },
+        {
+          "name": "name"
+        },
+        {
+          "name": "vorname"
+        },
+        {
+          "name": "geschlecht"
+        },
+        {
+          "name": "jahrgang"
+        },
+        {
+          "name": "anrede"
+        },
+        {
+          "name": "beruf"
+        },
+        {
+          "name": "stimmen"
+        },
+        {
+          "name": "total_gultige_wahlzettel"
+        },
+        {
+          "name": "stimmbeteiligung"
+        },
+        {
+          "name": "anteil_brieflich_wahlende"
+        },
+        {
+          "name": "absolutes_mehr"
+        },
+        {
+          "name": "vereinzelte"
+        }
+      ]
+    },
+    {
+      "dataset_id": "100399",
+      "metas": {
+        "default": {
+          "title": "Resultate der Grossratswahlen 20. Oktober 2024",
+          "modified": "2025-04-28T07:47:58.957000+00:00"
+        },
+        "dcat": {
+          "issued": "2024-10-19"
+        }
+      },
+      "fields": [
+        {
+          "name": "wahlbezeichnung"
+        },
+        {
+          "name": "amtsdauer"
+        },
+        {
+          "name": "wahltermin"
+        },
+        {
+          "name": "anzahl_sitze"
+        },
+        {
+          "name": "wahlkreis_nr"
+        },
+        {
+          "name": "wahlkreis_code"
+        },
+        {
+          "name": "wahlkreisbezeichnung"
+        },
+        {
+          "name": "stimmberechtigte_manner"
+        },
+        {
+          "name": "stimmberechtigte_frauen"
+        },
+        {
+          "name": "stimmberechtigte"
+        },
+        {
+          "name": "stimmberechtigte_auslandschweizer"
+        },
+        {
+          "name": "wahlzettel"
+        },
+        {
+          "name": "briefliche_stimmabgaben"
+        },
+        {
+          "name": "ungultige_wahlzettel"
+        },
+        {
+          "name": "leere_wahlzettel"
+        },
+        {
+          "name": "unveranderte_wahlzettel"
+        },
+        {
+          "name": "veranderte_wahlzettel_mit_bezeichnung"
+        },
+        {
+          "name": "veranderte_wahlzettel_ohne_bezeichnung"
+        },
+        {
+          "name": "leere_stimmen"
+        },
+        {
+          "name": "listen_nr"
+        },
+        {
+          "name": "partei_id"
+        },
+        {
+          "name": "parteikurzbezeichnung"
+        },
+        {
+          "name": "parteibezeichnung"
+        },
+        {
+          "name": "anzahl_sitze_liste"
+        },
+        {
+          "name": "unveranderte_wahlzettel_liste"
+        },
+        {
+          "name": "veranderte_wahlzettel_liste"
+        },
+        {
+          "name": "kandidatenstimmen_unveranderte_wahlzettel"
+        },
+        {
+          "name": "zusatzstimmen_unveranderte_wahlzettel"
+        },
+        {
+          "name": "kandidatenstimmen_veranderte_wahlzettel"
+        },
+        {
+          "name": "zusatzstimmen_veranderte_wahlzettel"
+        },
+        {
+          "name": "kandidaten_nr"
+        },
+        {
+          "name": "personen_id"
+        },
+        {
+          "name": "kumulation"
+        },
+        {
+          "name": "bisher"
+        },
+        {
+          "name": "gewahlt"
+        },
+        {
+          "name": "ganzer_name"
+        },
+        {
+          "name": "name"
+        },
+        {
+          "name": "vorname"
+        },
+        {
+          "name": "geschlecht"
+        },
+        {
+          "name": "jahrgang"
+        },
+        {
+          "name": "anrede"
+        },
+        {
+          "name": "beruf"
+        },
+        {
+          "name": "stimmen_unveranderte_wahlzettel"
+        },
+        {
+          "name": "stimmen_veranderte_wahlzettel"
+        },
+        {
+          "name": "stimmen_total_aus_wahlzettel"
+        },
+        {
+          "name": "01_fdp"
+        },
+        {
+          "name": "03_ldp"
+        },
+        {
+          "name": "04_evp"
+        },
+        {
+          "name": "05_sp"
+        },
+        {
+          "name": "07_mitte"
+        },
+        {
+          "name": "09_edu"
+        },
+        {
+          "name": "10_glp"
+        },
+        {
+          "name": "11_pda"
+        },
+        {
+          "name": "12_svp"
+        },
+        {
+          "name": "14_va"
+        },
+        {
+          "name": "16_ab"
+        },
+        {
+          "name": "28_pbkw"
+        },
+        {
+          "name": "43_grune"
+        },
+        {
+          "name": "45_basta"
+        },
+        {
+          "name": "46_fssk"
+        },
+        {
+          "name": "47_kuss"
+        },
+        {
+          "name": "00_ohne"
+        },
+        {
+          "name": "rangfolge"
+        },
+        {
+          "name": "total_der_gultigen_wahlzettel"
+        },
+        {
+          "name": "anteil_brieflich_wahlende"
+        },
+        {
+          "name": "stimmbeteiligung"
+        },
+        {
+          "name": "alter"
+        },
+        {
+          "name": "partei_ganzer_name"
+        }
+      ]
+    },
+    {
+      "dataset_id": "100400",
+      "metas": {
+        "default": {
+          "title": "Resultate der Regierungsratswahlen 20. Oktober 2024",
+          "modified": "2025-04-28T07:47:55.679000+00:00"
+        },
+        "dcat": {
+          "issued": "2024-10-19"
+        }
+      },
+      "fields": [
+        {
+          "name": "wahlbezeichnung"
+        },
+        {
+          "name": "amtsdauer"
+        },
+        {
+          "name": "wahltermin"
+        },
+        {
+          "name": "anzahl_sitze"
+        },
+        {
+          "name": "wahlkreis_nr"
+        },
+        {
+          "name": "wahlkreis_code"
+        },
+        {
+          "name": "bezeichnung_wahlkreis"
+        },
+        {
+          "name": "stimmberechtigte_manner"
+        },
+        {
+          "name": "stimmberechtigte_frauen"
+        },
+        {
+          "name": "stimmberechtigte"
+        },
+        {
+          "name": "stimmberechtigte_auslandschweizer"
+        },
+        {
+          "name": "wahlzettel"
+        },
+        {
+          "name": "briefliche_stimmabgaben"
+        },
+        {
+          "name": "ungultige_wahlzettel"
+        },
+        {
+          "name": "leere_wahlzettel"
+        },
+        {
+          "name": "leere_stimmen"
+        },
+        {
+          "name": "ungultige_stimmen"
+        },
+        {
+          "name": "vereinzelte_stimmen"
+        },
+        {
+          "name": "kandidaten_nr"
+        },
+        {
+          "name": "personen_id"
+        },
+        {
+          "name": "bisher"
+        },
+        {
+          "name": "gewahlt"
+        },
+        {
+          "name": "ganzer_name"
+        },
+        {
+          "name": "name"
+        },
+        {
+          "name": "vorname"
+        },
+        {
+          "name": "geschlecht"
+        },
+        {
+          "name": "jahrgang"
+        },
+        {
+          "name": "anrede"
+        },
+        {
+          "name": "beruf"
+        },
+        {
+          "name": "stimmen"
+        },
+        {
+          "name": "total_gultige_wahlzettel"
+        },
+        {
+          "name": "stimmbeteiligung"
+        },
+        {
+          "name": "anteil_brieflich_wahlende"
+        },
+        {
+          "name": "absolutes_mehr"
+        },
+        {
+          "name": "vereinzelte"
+        }
+      ]
+    },
+    {
+      "dataset_id": "100282",
+      "metas": {
+        "default": {
+          "title": "Resultate der Ständeratswahlen 22. Oktober 2023",
+          "modified": "2025-04-28T07:47:09.471000+00:00"
+        },
+        "dcat": {
+          "issued": "2023-10-22"
+        }
+      },
+      "fields": [
+        {
+          "name": "wahlbezeichnung"
+        },
+        {
+          "name": "amtsdauer"
+        },
+        {
+          "name": "wahltermin"
+        },
+        {
+          "name": "anzahl_sitze"
+        },
+        {
+          "name": "wahlkreis_nr"
+        },
+        {
+          "name": "wahlkreis_code"
+        },
+        {
+          "name": "bezeichnung_wahlkreis"
+        },
+        {
+          "name": "stimmberechtigte_manner"
+        },
+        {
+          "name": "stimmberechtigte_frauen"
+        },
+        {
+          "name": "stimmberechtigte"
+        },
+        {
+          "name": "stimmberechtigte_auslandschweizer"
+        },
+        {
+          "name": "wahlzettel"
+        },
+        {
+          "name": "briefliche_stimmabgaben"
+        },
+        {
+          "name": "ungestempelte_wahlzettel"
+        },
+        {
+          "name": "ungultige_wahlzettel"
+        },
+        {
+          "name": "leere_wahlzettel"
+        },
+        {
+          "name": "leere_stimmen"
+        },
+        {
+          "name": "ungultige_stimmen"
+        },
+        {
+          "name": "vereinzelte_stimmen"
+        },
+        {
+          "name": "kandidaten_nr"
+        },
+        {
+          "name": "personen_id"
+        },
+        {
+          "name": "bisher"
+        },
+        {
+          "name": "gewahlt"
+        },
+        {
+          "name": "ganzer_name"
+        },
+        {
+          "name": "name"
+        },
+        {
+          "name": "vorname"
+        },
+        {
+          "name": "geschlecht"
+        },
+        {
+          "name": "jahrgang"
+        },
+        {
+          "name": "alter_am_jahresende_2023"
+        },
+        {
+          "name": "anrede"
+        },
+        {
+          "name": "beruf"
+        },
+        {
+          "name": "heimatort"
+        },
+        {
+          "name": "stimmen"
+        },
+        {
+          "name": "total_gultige_wahlzettel"
+        },
+        {
+          "name": "stimmbeteiligung"
+        },
+        {
+          "name": "anteil_brieflich_wahlende"
+        },
+        {
+          "name": "column_44"
+        },
+        {
+          "name": "jahrgang_num"
+        }
+      ]
+    },
+    {
+      "dataset_id": "100102",
+      "metas": {
+        "default": {
+          "title": "Resultate der Regierungsrats- und Regierungspräsidiumswahlen 2020",
+          "modified": "2025-04-28T07:45:39.104000+00:00"
+        },
+        "dcat": {
+          "issued": "2020-10-25"
+        }
+      },
+      "fields": [
+        {
+          "name": "wahl_titel"
+        },
+        {
+          "name": "wahlgang"
+        },
+        {
+          "name": "art_der_wahl"
+        },
+        {
+          "name": "datum"
+        },
+        {
+          "name": "anzahl_sitze"
+        },
+        {
+          "name": "listen_nr"
+        },
+        {
+          "name": "liste"
+        },
+        {
+          "name": "kandidaten_nr"
+        },
+        {
+          "name": "bisher"
+        },
+        {
+          "name": "ganzer_name"
+        },
+        {
+          "name": "name"
+        },
+        {
+          "name": "vorname"
+        },
+        {
+          "name": "geschlecht"
+        },
+        {
+          "name": "jahrgang"
+        },
+        {
+          "name": "alter"
+        },
+        {
+          "name": "partei"
+        },
+        {
+          "name": "beruf"
+        },
+        {
+          "name": "gemeinde"
+        },
+        {
+          "name": "stimmen"
+        },
+        {
+          "name": "gewahlt"
+        },
+        {
+          "name": "wahlzettel"
+        },
+        {
+          "name": "briefliche_stimmabgaben"
+        },
+        {
+          "name": "leere_stimmzettel"
+        },
+        {
+          "name": "ungultige_stimmzettel"
+        },
+        {
+          "name": "gultige_stimmzettel"
+        },
+        {
+          "name": "vereinzelte_stimmen"
+        },
+        {
+          "name": "absolutes_mehr"
+        },
+        {
+          "name": "stimmbeteiligung"
+        },
+        {
+          "name": "stimmen_prasidium"
+        },
+        {
+          "name": "anteil_brieflich_stimmende"
+        },
+        {
+          "name": "prasidium"
+        },
+        {
+          "name": "kandidaten_nr_praidium"
+        },
+        {
+          "name": "bisher_prasidium"
+        },
+        {
+          "name": "gewahlt_prasidium"
+        },
+        {
+          "name": "wahlzettel_prasidium"
+        },
+        {
+          "name": "briefliche_stimmabgaben_prasidium"
+        },
+        {
+          "name": "leere_stimmzettel_prasidium"
+        },
+        {
+          "name": "ungultige_stimmzettel_prasidium"
+        },
+        {
+          "name": "gultige_stimmzettel_prasidium"
+        },
+        {
+          "name": "vereinzelte_stimmen_prasidium"
+        },
+        {
+          "name": "absolutes_mehr_prasidium"
+        },
+        {
+          "name": "stimmbeteiligung_prasidium"
+        },
+        {
+          "name": "anteil_brieflich_stimmende_prasidium"
+        },
+        {
+          "name": "gemeinde_id"
+        },
+        {
+          "name": "stimmberechtigte"
+        },
+        {
+          "name": "stimmberechtigte_manner"
+        },
+        {
+          "name": "stimmberechtigte_frauen"
+        },
+        {
+          "name": "stimmrechtsausweise"
+        },
+        {
+          "name": "jahrgang_num"
+        }
+      ]
+    }
+  ]
+}

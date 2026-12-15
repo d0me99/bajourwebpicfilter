@@ -30,7 +30,7 @@ apps/front/src/
 │       ├── auth/{login,logout,session}/
 │       ├── graphql/         the browser's only data endpoint
 │       ├── notes/[id]/summary/   calls the extension endpoint
-│       ├── carousel/[action]/    status|articles|fdt|news|article|votes (GET), slides|quotes|detect|chart (POST)
+│       ├── carousel/[action]/    status|articles|fdt|news|article|votes|elections (GET), slides|quotes|detect|chart (POST)
 │       ├── public/[action]/      portfolio|article (GET), no session: the public /portfolio
 │       └── health/          docker healthcheck
 ├── components/              MUI components; *.test.tsx next to them

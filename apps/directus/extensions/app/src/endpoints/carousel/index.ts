@@ -49,6 +49,15 @@ import {
   voteinfoClient,
   type VoteDay
 } from './votes'
+import {
+  DEFAULT_BS_OPENDATA_URL,
+  type Election,
+  type ElectionEntry,
+  electionId,
+  loadElection,
+  loadElectionList,
+  opendataClient
+} from './elections'
 
 // /carousel/* — backend of the Social-Media carousel generator.
 //
@@ -57,6 +66,7 @@ import {
 //   GET  /carousel/fdt             → latest «Frage des Tages» posts
 //   GET  /carousel/news            → latest «Kurz-News» with text and picture
 //   GET  /carousel/votes?date=…    → results of a voting Sunday (BFS open data, «VoteInfo»);
+//   GET  /carousel/elections[?id=] → majority elections of Basel-Stadt (data.bs.ch), list or one;
 //                                    without a date the latest Sunday of the last 20 weeks
 //   GET  /carousel/article?link=…  → one article: text, photos with credits, quotes;
 //                                    for a «Frage des Tages» also poll and answers
@@ -119,6 +129,16 @@ const NoVotesError = createError(
 const VotesSourceError = createError(
   'VOTES_SOURCE_FAILED',
   'Die Abstimmungsdaten des BFS konnten gerade nicht gelesen werden. Versuche es noch einmal.',
+  502
+)
+const NoElectionError = createError(
+  'ELECTION_NOT_FOUND',
+  'Diese Wahl gibt es auf data.bs.ch nicht (oder sie ist keine Majorzwahl).',
+  404
+)
+const ElectionSourceError = createError(
+  'ELECTION_SOURCE_FAILED',
+  'Die Wahldaten von data.bs.ch konnten gerade nicht gelesen werden. Versuche es noch einmal.',
   502
 )
 const NoAiError = createError(
@@ -281,6 +301,41 @@ export default defineEndpoint((router, { logger }) => {
       }
       if (cached.day === null) return next(new NoVotesError())
       return res.json({ data: cached.day })
+    }
+  )
+
+  // Basel-Stadt publishes an election on the day: keep the list and each election one minute.
+  const bsUrl = optionalEnv('BS_OPENDATA_URL', DEFAULT_BS_OPENDATA_URL)
+  const getOpendata = opendataClient()
+  const electionCache = new Map<
+    string,
+    { at: number; value: ElectionEntry[] | Election | null }
+  >()
+  router.get(
+    '/elections',
+    async (req: ApiRequest, res: Response, next: NextFunction) => {
+      const raw = String(req.query['id'] ?? '').trim()
+      const id = raw === '' ? null : electionId(raw)
+      if (raw !== '' && id === null) return next(new NoElectionError())
+      const key = id ?? 'list'
+      let cached = electionCache.get(key)
+      if (!cached || Date.now() - cached.at > 60_000) {
+        try {
+          cached = {
+            at: Date.now(),
+            value: id
+              ? await loadElection(getOpendata, bsUrl, id)
+              : await loadElectionList(getOpendata, bsUrl)
+          }
+        } catch (error) {
+          logger.error(error, `carousel: elections ${key} failed`)
+          return next(new ElectionSourceError())
+        }
+        if (electionCache.size > 50) electionCache.clear()
+        electionCache.set(key, cached)
+      }
+      if (cached.value === null) return next(new NoElectionError())
+      return res.json({ data: cached.value })
     }
   )
 

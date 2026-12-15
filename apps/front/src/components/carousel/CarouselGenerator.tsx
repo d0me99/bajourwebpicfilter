@@ -117,6 +117,9 @@ import {
   SERIES_W,
   drawSeriesSlide,
   newSeriesPost,
+  campaignProgress,
+  factFromData,
+  factValue,
   seriesCaption,
   seriesFileName,
   seriesPalette,
@@ -534,7 +537,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         abstimmung: newSeriesPost('abstimmung'),
         kulturtipp: newSeriesPost('kulturtipp'),
         waslauft: newSeriesPost('waslauft'),
-        wahl: newSeriesPost('wahl')
+        wahl: newSeriesPost('wahl'),
+        zitat: newSeriesPost('zitat'),
+        zahlen: newSeriesPost('zahlen'),
+        kampagne: newSeriesPost('kampagne')
       },
       seriesSender: 'redaktion',
       seriesPartner: '',
@@ -4270,6 +4276,80 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       )
   }
   /** The majority elections of Basel-Stadt on data.bs.ch, newest first (opening «Wahlsonntag»). */
+  /** «Basel in Zahlen»: the current figures of data.bs.ch, offered to pick from. */
+  loadFacts() {
+    this.factsTried = true
+    this.setState({ factsLoading: true, factsStatus: 'Zahlen werden auf data.bs.ch geholt …' })
+    this.api('facts', {})
+      .then((list) => this.setState({ factsList: list, factsLoading: false, factsStatus: '' }))
+      .catch((e) => this.setState({ factsList: [], factsLoading: false, factsStatus: e.message }))
+  }
+  /** Adds loaded figures: an empty fact is filled first, a figure already there is replaced. */
+  addFacts(list) {
+    const raw = this.state.seriesPosts.zahlen
+    let facts = (raw.facts || []).filter((f) => String(f.value).trim() || String(f.label).trim())
+    for (const d of list) {
+      const f = factFromData(d)
+      const at = facts.findIndex((x) => x.label === f.label)
+      facts = at >= 0 ? facts.map((x, i) => (i === at ? f : x)) : facts.concat([f])
+    }
+    this.setSeries({ facts })
+  }
+  renderFactLoader(group) {
+    const st = this.state
+    if (!this.factsTried && !this.props.portfolio && !this.props.publicView)
+      setTimeout(() => this.loadFacts(), 0)
+    this.factsTried = true
+    const list = st.factsList || []
+    const have = new Set((st.seriesPosts.zahlen.facts || []).map((f) => f.label))
+    return group(
+      <>
+        <div style={css('font-size: 14px; font-weight: 700')}>Aktuelle Zahlen von data.bs.ch</div>
+        <div style={css(HINT)}>
+          Offene Daten des Kantons: Rheintemperatur, die Velo-Zählstelle der Woche, Wetter in Basel-Binningen
+          und die Bevölkerung. Antippen übernimmt die Zahl samt Quelle; danach ist alles änderbar.
+        </div>
+        {list.map((d) => (
+          <button
+            key={d.key}
+            type="button"
+            className="btn"
+            onClick={() => this.addFacts([d])}
+            style={css(
+              BTN_OUTLINE +
+                '; min-height: 40px; text-align: left; justify-content: flex-start; font-weight: ' +
+                (have.has(d.label) ? '700' : '400')
+            )}
+          >
+            {(have.has(d.label) ? '✓ ' : '+ ') + d.label + ': ' + factValue(factFromData(d))}
+          </button>
+        ))}
+        <div style={css('display: flex; gap: 8px; flex-wrap: wrap')}>
+          {list.length ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => this.addFacts(list)}
+              style={css(BTN_OUTLINE)}
+            >
+              Alle übernehmen
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="btn"
+            disabled={st.factsLoading}
+            onClick={() => this.loadFacts()}
+            style={css(BTN_OUTLINE)}
+          >
+            {list.length ? 'Neu laden' : 'Zahlen laden'}
+          </button>
+        </div>
+        {st.factsStatus ? <div style={css(HINT)}>{st.factsStatus}</div> : null}
+      </>,
+      'facts-bs'
+    )
+  }
   loadElectionList() {
     this.elTried = true
     this.setState({ elStatus: 'Wahlen werden auf data.bs.ch gesucht …' })
@@ -4892,7 +4972,11 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 ? 'Titel'
                 : k === 'kulturtipp'
                   ? 'Titel (leer: Name des Anlasses)'
-                  : 'Titel (optional)',
+                  : k === 'zitat'
+                    ? 'Titel (leer: kein Titelbild, nur die Zitate)'
+                    : k === 'kampagne'
+                      ? 'Titel (leer und ohne Foto: kein Titelbild)'
+                      : 'Titel (optional)',
               raw.title,
               (v) => this.setSeries({ title: v }),
               k === 'abstimmung' ? 'Die Resultate' : k === 'kulturtipp' ? '«FOR SAND»' : ''
@@ -4902,7 +4986,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
               'Zeile unter dem Label',
               raw.sub,
               (v) => this.setSeries({ sub: v }),
-              k === 'abstimmung' ? '29. November 2026' : 'dieses Wochenende in Basel'
+              k === 'abstimmung'
+                ? '29. November 2026'
+                : k === 'zahlen'
+                  ? 'Woche vom 14. Dezember'
+                  : k === 'kampagne'
+                    ? 'Werde Member'
+                    : 'dieses Wochenende in Basel'
             )}
           </>,
           'titel'
@@ -5304,107 +5394,284 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   'r' + j
                 )
               })
-            : raw.events.map((ev, j) =>
-                group(
-                  <>
-                    <div style={css(LBL + '; font-weight: 700')}>
-                      {k === 'kulturtipp' ? 'Anlass' : 'Anlass ' + (j + 1)}
-                    </div>
-                    {input(
-                      'se-et' + j,
-                      'Name',
-                      ev.title,
-                      (v) => this.setSeriesItem('events', j, { title: v }),
-                      'Filmfestival Frauenstark'
-                    )}
-                    {k === 'waslauft'
-                      ? input(
-                          'se-ed' + j,
-                          'Tag',
-                          ev.day,
-                          (v) => this.setSeriesItem('events', j, { day: v }),
-                          'Freitag & Samstag'
-                        )
-                      : null}
-                    {input(
-                      'se-ex' + j,
-                      'Text',
-                      ev.text,
-                      (v) => this.setSeriesItem('events', j, { text: v }),
-                      'Zwei, drei Sätze zum Anlass',
-                      true
-                    )}
-                    {input(
-                      'se-ew' + j,
-                      'Wann?',
-                      ev.when,
-                      (v) => this.setSeriesItem('events', j, { when: v }),
-                      '27. November, 19 Uhr'
-                    )}
-                    {input(
-                      'se-eo' + j,
-                      'Wo?',
-                      ev.where,
-                      (v) => this.setSeriesItem('events', j, { where: v }),
-                      'Neues Kino Basel'
-                    )}
-                    {input(
-                      'se-ep' + j,
-                      'Wieviel?',
-                      ev.price,
-                      (v) => this.setSeriesItem('events', j, { price: v }),
-                      'Eintritt frei'
-                    )}
-                    {photoSelect('se-ef' + j, 'Foto', ev.photo, (v) =>
-                      this.setSeriesItem('events', j, { photo: v })
-                    )}
-                    {k === 'waslauft' ? (
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => this.setSeries({ events: raw.events.filter((_, i) => i !== j) })}
-                        style={css(BTN_OUTLINE + '; min-height: 34px')}
-                      >
-                        Anlass entfernen
-                      </button>
-                    ) : null}
-                  </>,
-                  'e' + j
+            : k === 'zitat'
+              ? (raw.quotes || []).map((q, j) =>
+                  group(
+                    <>
+                      <div style={css(LBL + '; font-weight: 700')}>{'Zitat ' + (j + 1)}</div>
+                      {input(
+                        'se-qt' + j,
+                        'Zitat (ohne Anführungszeichen)',
+                        q.text,
+                        (v) => this.setSeriesItem('quotes', j, { text: v }),
+                        'Wir wollen, dass Basel eine Stadt für alle bleibt.',
+                        true
+                      )}
+                      {input(
+                        'se-qn' + j,
+                        'Name',
+                        q.name,
+                        (v) => this.setSeriesItem('quotes', j, { name: v }),
+                        'Vorname Nachname'
+                      )}
+                      {input(
+                        'se-qr' + j,
+                        'Funktion',
+                        q.role,
+                        (v) => this.setSeriesItem('quotes', j, { role: v }),
+                        'Grossrätin, Quartierverein …'
+                      )}
+                      {photoSelect('se-qf' + j, 'Porträt', q.photo, (v) =>
+                        this.setSeriesItem('quotes', j, { photo: v })
+                      )}
+                      {(raw.quotes || []).length > 1 ? (
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => this.setSeries({ quotes: raw.quotes.filter((_, i) => i !== j) })}
+                          style={css(BTN_OUTLINE + '; min-height: 34px')}
+                        >
+                          Zitat entfernen
+                        </button>
+                      ) : null}
+                    </>,
+                    'q' + j
+                  )
                 )
-              )}
-        {k !== 'kulturtipp' ? (
+              : k === 'zahlen'
+                ? [this.renderFactLoader(group)].concat(
+                    (raw.facts || []).map((f, j) =>
+                      group(
+                        <>
+                          <div style={css(LBL + '; font-weight: 700')}>{'Zahl ' + (j + 1)}</div>
+                          {input(
+                            'se-fl' + j,
+                            'Worum geht es?',
+                            f.label,
+                            (v) => this.setSeriesItem('facts', j, { label: v }),
+                            'So warm ist der Rhein'
+                          )}
+                          <div style={css('display: grid; grid-template-columns: 2fr 1fr; gap: 8px')}>
+                            <div style={css('display: flex; flex-direction: column; gap: 8px')}>
+                              {input(
+                                'se-fv' + j,
+                                'Zahl',
+                                f.value,
+                                (v) => this.setSeriesItem('facts', j, { value: v }),
+                                '16,4'
+                              )}
+                            </div>
+                            <div style={css('display: flex; flex-direction: column; gap: 8px')}>
+                              {input(
+                                'se-fu' + j,
+                                'Einheit',
+                                f.unit,
+                                (v) => this.setSeriesItem('facts', j, { unit: v }),
+                                '°C'
+                              )}
+                            </div>
+                          </div>
+                          {input(
+                            'se-fx' + j,
+                            'Text (optional)',
+                            f.text,
+                            (v) => this.setSeriesItem('facts', j, { text: v }),
+                            'Ein Satz zur Einordnung',
+                            true
+                          )}
+                          {input(
+                            'se-fs' + j,
+                            'Quelle',
+                            f.source,
+                            (v) => this.setSeriesItem('facts', j, { source: v }),
+                            'data.bs.ch, Statistisches Amt'
+                          )}
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => this.setSeries({ facts: raw.facts.filter((_, i) => i !== j) })}
+                            style={css(BTN_OUTLINE + '; min-height: 34px')}
+                          >
+                            Zahl entfernen
+                          </button>
+                        </>,
+                        'f' + j
+                      )
+                    )
+                  )
+                : k === 'kampagne'
+                  ? group(
+                      <>
+                        <div style={css(LBL + '; font-weight: 700')}>Fortschritt</div>
+                        <div style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 8px')}>
+                          <div style={css('display: flex; flex-direction: column; gap: 8px')}>
+                            {input(
+                              'se-kc',
+                              'Stand',
+                              raw.campaign.current,
+                              (v) => this.setSeries({ campaign: { ...raw.campaign, current: v } }),
+                              '732'
+                            )}
+                          </div>
+                          <div style={css('display: flex; flex-direction: column; gap: 8px')}>
+                            {input(
+                              'se-kt',
+                              'Ziel',
+                              raw.campaign.target,
+                              (v) => this.setSeries({ campaign: { ...raw.campaign, target: v } }),
+                              '1000'
+                            )}
+                          </div>
+                        </div>
+                        {input(
+                          'se-ku',
+                          'Einheit',
+                          raw.campaign.unit,
+                          (v) => this.setSeries({ campaign: { ...raw.campaign, unit: v } }),
+                          'Members, Abos, Franken'
+                        )}
+                        {input(
+                          'se-kh',
+                          'Label über der Zahl',
+                          raw.campaign.heading,
+                          (v) => this.setSeries({ campaign: { ...raw.campaign, heading: v } }),
+                          'Unser Ziel'
+                        )}
+                        {input(
+                          'se-kx',
+                          'Satz unter den Punkten (optional)',
+                          raw.campaign.text,
+                          (v) => this.setSeries({ campaign: { ...raw.campaign, text: v } }),
+                          'Mit 1000 Members finanzieren wir eine zusätzliche Stelle im Lokaljournalismus.',
+                          true
+                        )}
+                        {!campaignProgress(raw.campaign) ? (
+                          <div style={css(HINT)}>
+                            Stand und Ziel als Zahlen eintragen, dann erscheint die Slide.
+                          </div>
+                        ) : null}
+                      </>,
+                      'k'
+                    )
+                  : raw.events.map((ev, j) =>
+                      group(
+                        <>
+                          <div style={css(LBL + '; font-weight: 700')}>
+                            {k === 'kulturtipp' ? 'Anlass' : 'Anlass ' + (j + 1)}
+                          </div>
+                          {input(
+                            'se-et' + j,
+                            'Name',
+                            ev.title,
+                            (v) => this.setSeriesItem('events', j, { title: v }),
+                            'Filmfestival Frauenstark'
+                          )}
+                          {k === 'waslauft'
+                            ? input(
+                                'se-ed' + j,
+                                'Tag',
+                                ev.day,
+                                (v) => this.setSeriesItem('events', j, { day: v }),
+                                'Freitag & Samstag'
+                              )
+                            : null}
+                          {input(
+                            'se-ex' + j,
+                            'Text',
+                            ev.text,
+                            (v) => this.setSeriesItem('events', j, { text: v }),
+                            'Zwei, drei Sätze zum Anlass',
+                            true
+                          )}
+                          {input(
+                            'se-ew' + j,
+                            'Wann?',
+                            ev.when,
+                            (v) => this.setSeriesItem('events', j, { when: v }),
+                            '27. November, 19 Uhr'
+                          )}
+                          {input(
+                            'se-eo' + j,
+                            'Wo?',
+                            ev.where,
+                            (v) => this.setSeriesItem('events', j, { where: v }),
+                            'Neues Kino Basel'
+                          )}
+                          {input(
+                            'se-ep' + j,
+                            'Wieviel?',
+                            ev.price,
+                            (v) => this.setSeriesItem('events', j, { price: v }),
+                            'Eintritt frei'
+                          )}
+                          {photoSelect('se-ef' + j, 'Foto', ev.photo, (v) =>
+                            this.setSeriesItem('events', j, { photo: v })
+                          )}
+                          {k === 'waslauft' ? (
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={() => this.setSeries({ events: raw.events.filter((_, i) => i !== j) })}
+                              style={css(BTN_OUTLINE + '; min-height: 34px')}
+                            >
+                              Anlass entfernen
+                            </button>
+                          ) : null}
+                        </>,
+                        'e' + j
+                      )
+                    )}
+        {k !== 'kulturtipp' && k !== 'kampagne' ? (
           <button
             type="button"
             className="btn"
             onClick={() =>
-              k === 'abstimmung'
+              k === 'zitat'
                 ? this.setSeries({
-                    votes: raw.votes.concat([{ heading: '', rows: [{ title: '', yes: '' }] }])
+                    quotes: (raw.quotes || []).concat([{ text: '', name: '', role: '', photo: -1 }])
                   })
-                : k === 'wahl'
+                : k === 'zahlen'
                   ? this.setSeries({
-                      races: (raw.races || []).concat([
-                        {
-                          heading: '',
-                          mode: 'duell',
-                          unit: 'prozent',
-                          note: '',
-                          candidates: [
-                            { name: '', party: '', value: '', photo: -1 },
-                            { name: '', party: '', value: '', photo: -1 }
-                          ]
-                        }
+                      facts: (raw.facts || []).concat([
+                        { value: '', unit: '', label: '', text: '', source: '' }
                       ])
                     })
-                  : this.setSeries({
-                      events: raw.events.concat([
-                        { title: '', text: '', when: '', where: '', price: '', day: '', photo: -1 }
-                      ])
-                    })
+                  : k === 'abstimmung'
+                    ? this.setSeries({
+                        votes: raw.votes.concat([{ heading: '', rows: [{ title: '', yes: '' }] }])
+                      })
+                    : k === 'wahl'
+                      ? this.setSeries({
+                          races: (raw.races || []).concat([
+                            {
+                              heading: '',
+                              mode: 'duell',
+                              unit: 'prozent',
+                              note: '',
+                              candidates: [
+                                { name: '', party: '', value: '', photo: -1 },
+                                { name: '', party: '', value: '', photo: -1 }
+                              ]
+                            }
+                          ])
+                        })
+                      : this.setSeries({
+                          events: raw.events.concat([
+                            { title: '', text: '', when: '', where: '', price: '', day: '', photo: -1 }
+                          ])
+                        })
             }
             style={css(BTN_OUTLINE)}
           >
-            {k === 'abstimmung' ? '+ Ebene' : k === 'wahl' ? '+ Wahl' : '+ Anlass'}
+            {k === 'abstimmung'
+              ? '+ Ebene'
+              : k === 'wahl'
+                ? '+ Wahl'
+                : k === 'zitat'
+                  ? '+ Zitat'
+                  : k === 'zahlen'
+                    ? '+ Zahl'
+                    : '+ Anlass'}
           </button>
         ) : null}
         {group(
@@ -8154,6 +8421,11 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     'Neu',
                     list([
                       <>
+                        {go('Wiederkehrende Posts')}: Zitat-Kachel mit Porträt im Raster, «Basel in Zahlen»
+                        mit aktuellen Werten von data.bs.ch (Rhein, Velos, Wetter, Bevölkerung) und eine
+                        Kampagne mit Fortschritt in 100 Punkten («732 von 1000 Members»).
+                      </>,
+                      <>
                         {go('Wiederkehrende Posts')}: Abstimmungssonntag mit den Resultaten des BFS
                         (VoteInfo), am Abstimmungstag jede Minute aktualisiert; Ja-Anteile mit Komma, Balken
                         im Punktraster, Label frei (z. B. «Wahlsonntag»).
@@ -8672,6 +8944,64 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     ev('Filmfestival', 'Ganzes Wochenende', jWide, 'Ein Satz, warum man hingehen sollte.'),
                     ev('Weihnachtsmarkt', 'Samstag', -1, 'Ein Anlass ohne Foto: der Text bekommt mehr Platz.')
                   ]
+                },
+                // Placeholder speakers: no real person is quoted in an example.
+                zitat: {
+                  ...newSeriesPost('zitat'),
+                  quotes: [
+                    {
+                      text: 'Ein Zitat aus dem Artikel, das neugierig macht und für sich allein steht.',
+                      name: 'Vorname Nachname',
+                      role: 'Funktion oder Quartier',
+                      photo: j1
+                    },
+                    {
+                      text: 'Ohne Porträt steht das Zitat gross auf der Fläche, die Punkte wachsen am Rand.',
+                      name: 'Vorname Nachname',
+                      role: 'Funktion',
+                      photo: -1
+                    }
+                  ]
+                },
+                zahlen: {
+                  ...newSeriesPost('zahlen'),
+                  sub: 'Beispielwerte',
+                  photo: jWide,
+                  facts: [
+                    {
+                      value: '7,9',
+                      unit: '°C',
+                      label: 'So warm ist der Rhein',
+                      text: 'Gemessen am Montag um 15.30 Uhr.',
+                      source: 'data.bs.ch, Amt für Umwelt und Energie'
+                    },
+                    {
+                      value: '54’031',
+                      unit: 'Velos',
+                      label: 'Velos an der Zählstelle Wettsteinbrücke in einer Woche',
+                      text: 'Die Zählstelle mit den meisten Velos, beide Richtungen.',
+                      source: 'data.bs.ch'
+                    },
+                    {
+                      value: '212’379',
+                      unit: '',
+                      label: 'So viele Menschen wohnen in Basel-Stadt',
+                      text: 'Stand Ende Oktober.',
+                      source: 'data.bs.ch, Statistisches Amt'
+                    }
+                  ]
+                },
+                kampagne: {
+                  ...newSeriesPost('kampagne'),
+                  photo: j0,
+                  sub: 'Werde Member',
+                  campaign: {
+                    current: '732',
+                    target: '1000',
+                    unit: 'Members',
+                    heading: 'Unser Ziel',
+                    text: 'Beispieltext: wofür die Kampagne Geld sammelt und was mit dem Ziel möglich wird.'
+                  }
                 }
               }
               const strip = (key, post, count) =>
@@ -8708,7 +9038,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 <>
                   {section(
                     'Wiederkehrende Posts',
-                    'Wiederkehrende Grafik-Posts, bisher in Adobe Express: Abstimmungssonntag, Wahlsonntag, Kulturtipp und «Bajour, was lauft?». Im Generator unter Social › Wiederkehrende Posts, Inhalte von Hand (beim Abstimmungssonntag vom BFS, beim Wahlsonntag für Basel-Stadt von data.bs.ch), Fotos zum Hochladen. Texte hier sind Platzhalter.',
+                    'Wiederkehrende Grafik-Posts, bisher in Adobe Express: Abstimmungssonntag, Wahlsonntag, Kulturtipp und «Bajour, was lauft?», neu auch Zitat-Kacheln, «Basel in Zahlen» (aktuelle Werte von data.bs.ch) und der Fortschritt einer Member-Kampagne. Im Generator unter Social › Wiederkehrende Posts, Inhalte von Hand (beim Abstimmungssonntag vom BFS, beim Wahlsonntag für Basel-Stadt von data.bs.ch), Fotos zum Hochladen. Texte hier sind Platzhalter.',
                     SERIES.map((x) => (
                       <div key={x.id} style={css('display: flex; flex-direction: column; gap: 12px')}>
                         <h3 style={css(H3 + '; font-size: 18px')}>{x.name}</h3>

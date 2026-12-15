@@ -1,4 +1,7 @@
 import {
+  campaignProgress,
+  factValue,
+  factFromData,
   eventInfo,
   newSeriesPost,
   parseVotes,
@@ -351,5 +354,78 @@ describe('Wahlsonntag', () => {
     const p = newSeriesPost('abstimmung')
     p.votes[0] = { heading: 'Basel-Stadt', rows: [{ title: 'A', yes: '40' }], emblem: 3 }
     expect(seriesSlides(p)[1]).toMatchObject({ type: 'vote', emblem: 3 })
+  })
+})
+
+describe('Zitat, Basel in Zahlen, Kampagne', () => {
+  it('quote cards: one slide per quote, a cover only with a title', () => {
+    const p = newSeriesPost('zitat')
+    expect(seriesSlides(p)).toEqual([])
+    p.quotes = [
+      { text: ' Basel braucht mehr Bäume. ', name: 'Anna Muster', role: 'Stadtgärtnerin', photo: 2 },
+      { text: '', name: 'Leer', role: '', photo: -1 }
+    ]
+    expect(seriesSlides(p).map((s) => s.type)).toEqual(['quote'])
+    expect(seriesSlides(p)[0]).toMatchObject({ quote: { text: 'Basel braucht mehr Bäume.', photo: 2 } })
+    p.title = 'Stimmen zum Budget'
+    expect(seriesSlides(p).map((s) => s.type)).toEqual(['cover', 'quote'])
+    expect(seriesCaption(p)).toContain('«Basel braucht mehr Bäume.»\n– Anna Muster, Stadtgärtnerin')
+  })
+
+  it('facts: cover listing them, one slide each, caption with the source', () => {
+    const p = newSeriesPost('zahlen')
+    p.facts = [
+      { value: '16,4', unit: '°C', label: 'So warm ist der Rhein', text: '', source: 'data.bs.ch' },
+      { value: '12’345', unit: 'Velos', label: 'Velos an der Wettsteinbrücke', text: '', source: '' },
+      { value: '', unit: '', label: 'leer', text: '', source: '' }
+    ]
+    const sl = seriesSlides(p)
+    expect(sl.map((s) => s.type)).toEqual(['cover', 'fact', 'fact', 'cta'])
+    expect(sl[0]).toMatchObject({ list: ['So warm ist der Rhein', 'Velos an der Wettsteinbrücke'] })
+    expect(sl[2]).toMatchObject({ index: 1, total: 2 })
+    expect(factValue({ value: '16,4', unit: '°C' })).toBe('16,4 °C')
+    expect(
+      factFromData({
+        key: 'bevoelkerung',
+        label: 'Einwohner',
+        value: 212379,
+        decimals: 0,
+        unit: '',
+        text: 't',
+        source: 's',
+        date: '2026-10-31'
+      })
+    ).toEqual({ value: '212’379', unit: '', label: 'Einwohner', text: 't', source: 's' })
+    expect(
+      factFromData({
+        key: 'r',
+        label: '',
+        value: 7.9,
+        decimals: 1,
+        unit: '°C',
+        text: '',
+        source: '',
+        date: ''
+      }).value
+    ).toBe('7,9')
+    expect(seriesCaption(p)).toContain('So warm ist der Rhein: 16,4 °C (Quelle: data.bs.ch)')
+  })
+
+  it('campaign: progress read from text, slide and caption', () => {
+    expect(campaignProgress({ current: '732', target: '1’000' })).toEqual({
+      current: 732,
+      target: 1000,
+      share: 73.2
+    })
+    expect(campaignProgress({ current: '5', target: '0' })).toBeNull()
+    expect(campaignProgress({ current: '', target: '100' })).toBeNull()
+    const p = newSeriesPost('kampagne')
+    p.campaign = { ...p.campaign!, current: '732' }
+    const sl = seriesSlides(p)
+    expect(sl.map((s) => s.type)).toEqual(['cover', 'progress', 'cta'])
+    expect(sl[1]).toMatchObject({ unit: 'Members', share: 73.2, heading: 'Unser Ziel' })
+    expect(seriesCaption(p)).toContain('732 von 1000 Members – noch 268 bis zum Ziel.')
+    p.campaign = { ...p.campaign!, current: '1200' }
+    expect(seriesCaption(p)).toContain('Ziel erreicht. Danke!')
   })
 })

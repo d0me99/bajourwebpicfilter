@@ -26,6 +26,17 @@ export const SERIES = [
     id: 'wahl',
     name: 'Wahlsonntag',
     hint: 'Pro Wahl ein Duell mit Porträts oder «Gewählt ist …», in Prozent oder Stimmen'
+  },
+  { id: 'zitat', name: 'Zitat-Kachel', hint: 'Ein Zitat pro Slide, mit Porträt im Raster oder ohne Foto' },
+  {
+    id: 'zahlen',
+    name: 'Basel in Zahlen',
+    hint: 'Eine Zahl pro Slide, mit Quelle; aktuelle Werte von data.bs.ch laden'
+  },
+  {
+    id: 'kampagne',
+    name: 'Kampagne',
+    hint: 'Fortschritt im Raster: «732 von 1000 Members», für Gönner- und Abo-Kampagnen'
   }
 ] as const
 export type SeriesKind = (typeof SERIES)[number]['id']
@@ -43,7 +54,59 @@ export const SERIES_LABELS: Record<SeriesKind, string> = {
   abstimmung: 'Abstimmungssonntag',
   kulturtipp: 'Kulturtipp',
   waslauft: '«Bajour, was lauft?»',
-  wahl: 'Wahlsonntag'
+  wahl: 'Wahlsonntag',
+  zitat: 'Zitat',
+  zahlen: 'Basel in Zahlen',
+  kampagne: 'Werde Member'
+}
+
+/** «Zitat-Kachel»: one quote with the speaker and an optional portrait. */
+export interface SeriesQuote {
+  text: string
+  name: string
+  /** «Grossrätin SP», «Wirt im Kleinbasel». */
+  role: string
+  photo: number
+}
+
+/** «Kampagne»: the count so far and the goal, as typed («732», «1’000»). */
+export interface Campaign {
+  current: string
+  target: string
+  /** «Members», «Abos», «Franken». */
+  unit: string
+  /** Box above the number: «Unser Ziel». */
+  heading: string
+  /** A sentence below the dots. */
+  text: string
+}
+
+/** «Basel in Zahlen»: one figure per slide. */
+export interface Fact {
+  /** As typed or loaded: «16,4», «12’345». */
+  value: string
+  /** «°C», «Velos», «%». */
+  unit: string
+  /** What the number is: «So warm ist der Rhein». */
+  label: string
+  text: string
+  /** «Quelle: data.bs.ch, Amt für Umwelt und Energie». */
+  source: string
+}
+
+export interface CampaignProgress {
+  current: number
+  target: number
+  /** 0 … 100, may pass 100 when the goal is beaten. */
+  share: number
+}
+
+/** Count and goal read as numbers; null while one of them is missing or the goal is zero. */
+export function campaignProgress(c: Pick<Campaign, 'current' | 'target'>): CampaignProgress | null {
+  const current = parseNumber(String(c.current || ''))
+  const target = parseNumber(String(c.target || ''))
+  if (current === null || target === null || target <= 0 || current < 0) return null
+  return { current, target, share: (current / target) * 100 }
 }
 
 export interface SeriesEvent {
@@ -197,6 +260,9 @@ export interface SeriesPost {
   /** Elections («wahl»). */
   races?: Race[]
   events: SeriesEvent[]
+  quotes?: SeriesQuote[]
+  campaign?: Campaign
+  facts?: Fact[]
   /** Question on the last slide; empty leaves the slide out. */
   cta: string
 }
@@ -417,6 +483,17 @@ export type SeriesSlide =
       emblem: number
     }
   | { type: 'event'; event: SeriesEvent }
+  | { type: 'quote'; quote: SeriesQuote }
+  | {
+      type: 'progress'
+      heading: string
+      current: number
+      target: number
+      share: number
+      unit: string
+      text: string
+    }
+  | { type: 'fact'; fact: Fact; index: number; total: number }
   | { type: 'cta'; text: string }
 
 /** The slides of a post, in order. Empty events and vote groups are left out. */
@@ -468,6 +545,54 @@ export function seriesSlides(post: SeriesPost): SeriesSlide[] {
         emblem: r.emblem ?? -1
       })
     }
+  } else if (post.kind === 'zitat') {
+    // A quote card stands alone: a cover only when a title is typed.
+    if (post.title.trim())
+      out.push({
+        type: 'cover',
+        label,
+        title: post.title.trim(),
+        sub: post.sub.trim(),
+        list: [],
+        photo: post.photo
+      })
+    for (const q of post.quotes || [])
+      if (q.text.trim())
+        out.push({
+          type: 'quote',
+          quote: { ...q, text: q.text.trim(), name: q.name.trim(), role: q.role.trim() }
+        })
+  } else if (post.kind === 'zahlen') {
+    const facts = (post.facts || []).filter((f) => String(f.value).trim())
+    out.push({
+      type: 'cover',
+      label,
+      title: post.title.trim(),
+      sub: post.sub.trim(),
+      list: facts.length > 1 ? facts.map((f) => f.label.trim()).filter(Boolean) : [],
+      photo: post.photo
+    })
+    facts.forEach((f, i) => out.push({ type: 'fact', fact: f, index: i, total: facts.length }))
+  } else if (post.kind === 'kampagne') {
+    const c = post.campaign
+    if (post.title.trim() || post.photo >= 0)
+      out.push({
+        type: 'cover',
+        label,
+        title: post.title.trim(),
+        sub: post.sub.trim(),
+        list: [],
+        photo: post.photo
+      })
+    const pr = c ? campaignProgress(c) : null
+    if (c && pr)
+      out.push({
+        type: 'progress',
+        heading: c.heading.trim(),
+        unit: c.unit.trim(),
+        text: c.text.trim(),
+        ...pr
+      })
   } else if (post.kind === 'kulturtipp') {
     const ev = events[0]
     out.push({
@@ -547,6 +672,39 @@ export function seriesCaption(post: SeriesPost): string {
       if (info) parts.push(info)
     }
     parts.push('#kulturtipp #agendabasel #bajour')
+  } else if (post.kind === 'zitat') {
+    for (const q of post.quotes || []) {
+      if (!q.text.trim()) continue
+      const who = [q.name.trim(), q.role.trim()].filter(Boolean).join(', ')
+      parts.push(`«${q.text.trim()}»${who ? `\n– ${who}` : ''}`)
+    }
+    if (post.sub.trim()) parts.push(post.sub.trim())
+    parts.push('#basel #bajour')
+  } else if (post.kind === 'zahlen') {
+    parts.push(post.title.trim() || 'Basel in Zahlen:')
+    const facts = (post.facts || []).filter((f) => String(f.value).trim())
+    for (const f of facts)
+      parts.push(
+        [
+          `${f.label.trim() || 'Zahl'}: ${factValue(f)}`,
+          f.text.trim(),
+          f.source.trim() ? `(Quelle: ${f.source.trim().replace(/^Quelle:\s*/i, '')})` : ''
+        ]
+          .filter(Boolean)
+          .join(' ')
+      )
+    parts.push('#baselinzahlen #basel #bajour')
+  } else if (post.kind === 'kampagne') {
+    const c = post.campaign
+    const pr = c ? campaignProgress(c) : null
+    if (post.title.trim()) parts.push(post.title.trim())
+    if (c && pr)
+      parts.push(
+        `${formatNumber(pr.current, 0)} von ${formatNumber(pr.target, 0)}${c.unit.trim() ? ' ' + c.unit.trim() : ''}` +
+          ` – ${pr.share >= 100 ? 'Ziel erreicht. Danke!' : `noch ${formatNumber(Math.max(0, pr.target - pr.current), 0)} bis zum Ziel.`}`
+      )
+    if (c && c.text.trim()) parts.push(c.text.trim())
+    parts.push('#bajour #basel #member')
   } else {
     parts.push(post.sub.trim() || 'Das läuft dieses Wochenende in Basel:')
     if (events.length)
@@ -557,6 +715,36 @@ export function seriesCaption(post: SeriesPost): string {
   if (post.sender === 'sales' && post.partner.trim())
     parts.push(`In Zusammenarbeit mit ${post.partner.trim()}.`)
   return parts.filter(Boolean).join('\n\n')
+}
+
+/** One figure as `GET /carousel/facts` returns it (data.bs.ch). */
+export interface FactData {
+  key: string
+  label: string
+  value: number
+  decimals: number
+  unit: string
+  text: string
+  source: string
+  date: string
+}
+
+/** A loaded figure as an editable fact, the number in Swiss format («212’379», «7,9»). */
+export function factFromData(f: FactData): Fact {
+  return {
+    value: formatNumber(f.value, f.decimals),
+    unit: f.unit,
+    label: f.label,
+    text: f.text,
+    source: f.source
+  }
+}
+
+/** A fact's number with its unit: «16,4 °C», «12’345 Velos», «41 %». */
+export function factValue(f: Pick<Fact, 'value' | 'unit'>): string {
+  const v = String(f.value || '').trim(),
+    u = String(f.unit || '').trim()
+  return u ? `${v} ${u}` : v
 }
 
 /** File name of one slide: «kulturtipp-01.png». */
@@ -580,7 +768,14 @@ export function newSeriesPost(kind: SeriesKind, sender: Sender = 'redaktion'): S
     sender,
     partner: '',
     label: '',
-    title: kind === 'abstimmung' || kind === 'wahl' ? 'Die Resultate' : '',
+    title:
+      kind === 'abstimmung' || kind === 'wahl'
+        ? 'Die Resultate'
+        : kind === 'zahlen'
+          ? 'Die Woche in Zahlen'
+          : kind === 'kampagne'
+            ? 'Unabhängiger Journalismus für Basel'
+            : '',
     sub: kind === 'waslauft' ? 'dieses Wochenende in Basel' : kind === 'abstimmung' ? '' : '',
     photo: -1,
     votes:
@@ -611,14 +806,26 @@ export function newSeriesPost(kind: SeriesKind, sender: Sender = 'redaktion'): S
         : kind === 'waslauft'
           ? [ev('', 'Freitag'), ev('', 'Samstag')]
           : [],
+    quotes: kind === 'zitat' ? [{ text: '', name: '', role: '', photo: -1 }] : [],
+    campaign:
+      kind === 'kampagne'
+        ? { current: '', target: '1000', unit: 'Members', heading: 'Unser Ziel', text: '' }
+        : undefined,
+    facts: kind === 'zahlen' ? [{ value: '', unit: '', label: '', text: '', source: '' }] : [],
     cta:
-      kind === 'abstimmung'
-        ? 'Hast du so abgestimmt? Schreib es in die Kommentare!'
-        : kind === 'wahl'
-          ? 'Hättest du so gewählt? Schreib es in die Kommentare!'
-          : kind === 'kulturtipp'
-            ? "Und wo zieht es dich heute hin? Schreib's in die Kommentare!"
-            : 'Was hast du für Pläne? Lass es uns wissen!'
+      kind === 'zitat'
+        ? ''
+        : kind === 'zahlen'
+          ? 'Welche Zahl überrascht dich? Schreib es in die Kommentare!'
+          : kind === 'kampagne'
+            ? 'Werde jetzt Member: Link in Bio'
+            : kind === 'abstimmung'
+              ? 'Hast du so abgestimmt? Schreib es in die Kommentare!'
+              : kind === 'wahl'
+                ? 'Hättest du so gewählt? Schreib es in die Kommentare!'
+                : kind === 'kulturtipp'
+                  ? "Und wo zieht es dich heute hin? Schreib's in die Kommentare!"
+                  : 'Was hast du für Pläne? Lass es uns wissen!'
   }
 }
 
@@ -945,6 +1152,208 @@ function drawRace(
   }
 }
 
+/**
+ * A quote card: the portrait rastered across the top (or a large dotted quotation mark without
+ * one), the quote in black type, the speaker in boxes below it.
+ */
+function drawQuote(
+  ctx: Ctx,
+  q: SeriesQuote,
+  d: SeriesDraw,
+  W: number,
+  H: number,
+  T: number,
+  B: number,
+  pad: number
+) {
+  const P = d.pal
+  const mark = P.accent === '#FFFFFF' || P.accent === P.bg ? P.dark : P.accent
+  const phH = Math.round((B - T) * 0.44)
+  const photo = q.photo >= 0 && d.photo(q.photo, 0, 0, W, T + phH)
+  let y: number
+  if (photo) {
+    creditTag(ctx, d.credit(q.photo), 0, T + phH)
+    y = T + phH + 40
+  } else {
+    y = T + pad + 100
+    dotRows(ctx, 0, B - 200, W, H - B + 200, P.accent, 30)
+  }
+  logo(ctx, W - pad - 96, T + pad - 10, 96)
+  const markH = Math.round(W * 0.15)
+  const who = [q.name, q.role].filter(Boolean)
+  const whoH = (q.name ? 55 : 0) + (q.role ? 45 : 0)
+  const foot = (d.sender === 'sales' && d.partner.trim() ? 110 : 50) + (photo ? 0 : 160)
+  const room = B - foot - whoH - 30 - y - markH
+  ctx.fillStyle = P.dark
+  const f = wrapFit(ctx, q.text + '»', '900', W - pad * 2, room, photo ? 68 : 92, 30, 1.16)
+  const textH = f.lines.length * f.size * 1.16
+  // Without a portrait the quote sits in the middle of the free space.
+  if (!photo) y += Math.max(0, (room - textH) / 2)
+  ctx.fillStyle = mark
+  ctx.font = `900 ${Math.round(W * 0.2)}px Roboto, sans-serif`
+  ctx.fillText('«', pad - 10, y + W * 0.13)
+  y += markH
+  ctx.fillStyle = P.dark
+  ctx.font = `900 ${f.size}px Roboto, sans-serif`
+  drawLines(ctx, f, pad, y + f.size, 1.16)
+  y += textH + 30
+  if (!who.length) return
+  if (q.name) y += boxLines(ctx, [q.name], pad - 12, y, 42, '900', P.dark, P.onDark, 1.3)
+  if (q.role) boxLines(ctx, [q.role], pad - 12, y, 34, '500', P.accent, P.onAccent, 1.3)
+}
+
+/**
+ * Campaign progress: the count large, «von 1000 Members» beside it and a field of dots, one per
+ * step of the goal: reached ones solid, the next few growing out of nothing, the rest tiny.
+ */
+function drawProgress(
+  ctx: Ctx,
+  s: Extract<SeriesSlide, { type: 'progress' }>,
+  d: SeriesDraw,
+  W: number,
+  _H: number,
+  T: number,
+  B: number,
+  pad: number
+) {
+  const P = d.pal
+  logo(ctx, W - pad - 96, T + pad - 10, 96)
+  let y = T + pad
+  if (s.heading) y += boxLines(ctx, [s.heading], pad - 12, y, 54, '900', P.accent, P.onAccent) + 40
+  else y += 110
+  ctx.fillStyle = P.dark
+  const big = formatNumber(s.current, 0)
+  let bs = 240
+  ctx.font = `900 ${bs}px Roboto, sans-serif`
+  while (bs > 90 && ctx.measureText(big).width > W - pad * 2) {
+    bs -= 6
+    ctx.font = `900 ${bs}px Roboto, sans-serif`
+  }
+  ctx.fillText(big, pad - 6, y + bs * 0.8)
+  y += bs * 0.86
+  const of = `von ${formatNumber(s.target, 0)}${s.unit ? ' ' + s.unit : ''}`
+  ctx.font = `700 ${Math.round(bs * 0.26)}px Roboto, sans-serif`
+  ctx.fillText(of, pad, y + bs * 0.26)
+  y += bs * 0.26 + 50
+  // 100 dots, one per percent; past 100 % every dot is solid.
+  const cols = 10,
+    rows = 10
+  const foot = d.sender === 'sales' && d.partner.trim() ? 110 : 40
+  const textH = s.text ? 120 : 0
+  const size = Math.min(W - pad * 2, B - foot - textH - 70 - y)
+  const cell = size / cols
+  const filled = Math.max(0, Math.min(100, s.share))
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < cols; i++) {
+      const n = j * cols + i
+      // The dot at the edge of the progress grows with the fraction; after it, three shrink away.
+      const r =
+        n + 1 <= filled
+          ? 0.46
+          : n < filled
+            ? 0.12 + 0.34 * (filled - n)
+            : Math.max(0.07, 0.16 - 0.03 * (n - Math.ceil(filled)))
+      ctx.fillStyle = n < filled ? P.dark : P.accent === P.bg ? P.dark : P.accent
+      ctx.beginPath()
+      ctx.arc(pad + (i + 0.5) * cell, y + (j + 0.5) * cell, cell * r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  y += size + 30
+  ctx.fillStyle = P.dark
+  const pct = `${formatNumber(Math.round(s.share), 0)} %`
+  ctx.font = '900 44px Roboto, sans-serif'
+  ctx.fillText(pct, pad, y + 36)
+  const left = Math.max(0, s.target - s.current)
+  ctx.font = '500 36px Roboto, sans-serif'
+  ctx.textAlign = 'right'
+  ctx.fillText(
+    left > 0 ? `noch ${formatNumber(left, 0)}${s.unit ? ' ' + s.unit : ''}` : 'Ziel erreicht!',
+    W - pad,
+    y + 36
+  )
+  ctx.textAlign = 'left'
+  if (s.text) {
+    const f = wrapFit(ctx, s.text, '500', W - pad * 2, B - foot - (y + 70), 38, 24, 1.25)
+    drawLines(ctx, f, pad, y + 70 + f.size, 1.25)
+  }
+}
+
+/** One figure: the number as large as it fits, its unit, what it means and the source at the foot. */
+function drawFact(
+  ctx: Ctx,
+  s: Extract<SeriesSlide, { type: 'fact' }>,
+  d: SeriesDraw,
+  W: number,
+  H: number,
+  T: number,
+  B: number,
+  pad: number
+) {
+  const P = d.pal,
+    f = s.fact
+  const band = Math.min(300, Math.round((B - T) * 0.22))
+  dotRows(ctx, 0, B - band, W, H - B + band, P.accent, 30)
+  logo(ctx, W - pad - 96, T + pad - 10, 96)
+  let y = T + pad
+  if (s.total > 1)
+    y += boxLines(ctx, [`${s.index + 1}/${s.total}`], pad - 12, y, 44, '900', P.accent, P.onAccent) + 60
+  else y += 120
+  const label = f.label.trim()
+  const foot = (d.sender === 'sales' && d.partner.trim() ? 110 : 40) + (f.source.trim() ? 50 : 0)
+  // Measure label, number and text first, then centre the block above the dots.
+  const fl = label ? wrapFit(ctx, label, '900', W - pad * 2 - 40, 220, 72, 40, 1.1) : null
+  const flH = fl ? fl.lines.length * fl.size * 1.1 + 40 : 0
+  const v = String(f.value).trim(),
+    u = f.unit.trim()
+  let ns = 340
+  const widthAt = (n: number) => {
+    ctx.font = `900 ${n}px Roboto, sans-serif`
+    const vw = ctx.measureText(v).width
+    ctx.font = `700 ${Math.round(n * 0.4)}px Roboto, sans-serif`
+    return vw + (u ? ctx.measureText(' ' + u).width : 0)
+  }
+  while (ns > 80 && widthAt(ns) > W - pad * 2 - 30) ns -= 6
+  const boxH = Math.round(ns * 1.02)
+  const textRoom = B - band * 0.5 - foot - (y + flH + boxH + 40)
+  const ft = f.text.trim() ? wrapFit(ctx, f.text.trim(), '500', W - pad * 2, textRoom, 44, 26, 1.28) : null
+  const ftH = ft ? ft.lines.length * ft.size * 1.28 : 0
+  const block = flH + boxH + 40 + ftH
+  y += Math.max(0, (B - band - 20 - y - block) / 2)
+  if (fl) {
+    ctx.fillStyle = P.dark
+    ctx.font = `900 ${fl.size}px Roboto, sans-serif`
+    drawLines(ctx, fl, pad, y + fl.size, 1.1)
+    y += flH
+  }
+  // The number with its unit on one box; the number shrinks until both fit the width.
+  ctx.fillStyle = P.dark
+  ctx.fillRect(pad - 12, y, widthAt(ns) + 40, boxH)
+  ctx.fillStyle = P.onDark
+  ctx.font = `900 ${ns}px Roboto, sans-serif`
+  ctx.textBaseline = 'middle'
+  ctx.fillText(v, pad + 8, y + boxH / 2 + ns * 0.04)
+  if (u) {
+    const vw = ctx.measureText(v).width
+    ctx.font = `700 ${Math.round(ns * 0.4)}px Roboto, sans-serif`
+    ctx.fillText(' ' + u, pad + 8 + vw, y + boxH / 2 + ns * 0.04)
+  }
+  ctx.textBaseline = 'alphabetic'
+  y += boxH + 40
+  if (ft) {
+    ctx.fillStyle = P.dark
+    ctx.font = `500 ${ft.size}px Roboto, sans-serif`
+    drawLines(ctx, ft, pad, y + ft.size, 1.28)
+  }
+  if (f.source.trim()) {
+    const src = /^quelle/i.test(f.source.trim()) ? f.source.trim() : 'Quelle: ' + f.source.trim()
+    ctx.font = '500 26px Roboto, sans-serif'
+    let line = src
+    while (line.length > 8 && ctx.measureText(line).width > W - pad * 2 - 16) line = line.slice(0, -2)
+    if (line !== src) line = line.trimEnd() + ' …'
+    boxLines(ctx, [line], pad - 12, B - foot - 4, 26, '500', P.bg, P.dark, 1.4)
+  }
+}
+
 /** Draws one slide of a series post at W × H (1080 × 1350). */
 export function drawSeriesSlide(ctx: Ctx, s: SeriesSlide, d: SeriesDraw, W = SERIES_W, H = SERIES_H) {
   const P = d.pal,
@@ -1128,6 +1537,21 @@ export function drawSeriesSlide(ctx: Ctx, s: SeriesSlide, d: SeriesDraw, W = SER
       ctx.fillRect(pad + bw / 2 - 2, by - 10, 4, barH + 20)
       y += step
     })
+    presented(ctx, d, W, B)
+    return
+  }
+  if (s.type === 'quote') {
+    drawQuote(ctx, s.quote, d, W, H, T, B, pad)
+    presented(ctx, d, W, B)
+    return
+  }
+  if (s.type === 'progress') {
+    drawProgress(ctx, s, d, W, H, T, B, pad)
+    presented(ctx, d, W, B)
+    return
+  }
+  if (s.type === 'fact') {
+    drawFact(ctx, s, d, W, H, T, B, pad)
     presented(ctx, d, W, B)
     return
   }

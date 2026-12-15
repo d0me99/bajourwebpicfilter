@@ -58,6 +58,7 @@ import {
   loadElectionList,
   opendataClient
 } from './elections'
+import { loadBaselFacts } from './baselfacts'
 
 // /carousel/* — backend of the Social-Media carousel generator.
 //
@@ -66,6 +67,7 @@ import {
 //   GET  /carousel/fdt             → latest «Frage des Tages» posts
 //   GET  /carousel/news            → latest «Kurz-News» with text and picture
 //   GET  /carousel/votes?date=…    → results of a voting Sunday (BFS open data, «VoteInfo»);
+//   GET  /carousel/facts            → «Basel in Zahlen»: current figures from data.bs.ch;
 //   GET  /carousel/elections[?id=] → majority elections of Basel-Stadt (data.bs.ch), list or one;
 //                                    without a date the latest Sunday of the last 20 weeks
 //   GET  /carousel/article?link=…  → one article: text, photos with credits, quotes;
@@ -139,6 +141,11 @@ const NoElectionError = createError(
 const ElectionSourceError = createError(
   'ELECTION_SOURCE_FAILED',
   'Die Wahldaten von data.bs.ch konnten gerade nicht gelesen werden. Versuche es noch einmal.',
+  502
+)
+const FactsSourceError = createError(
+  'FACTS_SOURCE_FAILED',
+  'Die Zahlen von data.bs.ch konnten gerade nicht gelesen werden. Versuche es noch einmal.',
   502
 )
 const NoAiError = createError(
@@ -336,6 +343,25 @@ export default defineEndpoint((router, { logger }) => {
       }
       if (cached.value === null) return next(new NoElectionError())
       return res.json({ data: cached.value })
+    }
+  )
+
+  // The figures change at most every quarter of an hour: keep them ten minutes.
+  const baselFacts = ttlCache(
+    () => loadBaselFacts(getOpendata, bsUrl),
+    10 * 60_000
+  )
+  router.get(
+    '/facts',
+    async (_req: ApiRequest, res: Response, next: NextFunction) => {
+      try {
+        const facts = await baselFacts()
+        if (!facts.length) return next(new FactsSourceError())
+        return res.json({ data: facts })
+      } catch (error) {
+        logger.error(error, 'carousel: facts failed')
+        return next(new FactsSourceError())
+      }
     }
   )
 

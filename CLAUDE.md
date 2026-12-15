@@ -67,7 +67,8 @@ them is wrong even if it works.
    reads articles, photos and credits from. A second one, decided by the owner: the BFS open
    data of voting Sundays («VoteInfo», `VOTEINFO_URL`, ogd-static.voteinfo-app.ch, read-only,
    no key) for «Abstimmungssonntag». A third one, also decided by the owner: the open data portal of Basel-Stadt
-   (`BS_OPENDATA_URL`, data.bs.ch, read-only, no key) for the results of majority elections («Wahlsonntag»).
+   (`BS_OPENDATA_URL`, data.bs.ch, read-only, no key) for the results of majority elections («Wahlsonntag») and,
+   likewise decided by the owner, the current figures of «Basel in Zahlen».
    A further one needs a deliberate decision, not a commit.
 5. **No persistent file storage outside Directus.** Application code never writes to
    the filesystem — no temp caches, no JSON state files, no log files, no
@@ -192,7 +193,12 @@ percent or votes, `raceCandidates`, `drawRace`; «Resultate von data.bs.ch laden
 the canton's total, takes parties from the matching «Kandidierende der …» dataset; `raceFromElection` in `series.ts`: nobody
 elected → «Duell», one seat → «Gewählt ist», several → «Gewählt sind» list (`elected`); Basel-Landschaft (no open API since
 its switch to «VeWork Publication») and proportional elections stay typed by hand), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by
-hand with uploaded photos, PNG or ZIP, with a caption (`seriesCaption`). «Absender: Sales»
+hand with uploaded photos, PNG or ZIP, with a caption (`seriesCaption`). Three more kinds: «Zitat-Kachel» (`quotes`,
+one quote per slide, portrait rastered across the top or a large «» without one, a cover only when a title is typed),
+«Basel in Zahlen» (`facts`, one figure per slide in a box, label, text, source; «Aktuelle Zahlen von data.bs.ch» fills
+them from `GET /carousel/facts` — `baselfacts.ts` reads Rhine temperature, the busiest bike counter of the week, the
+climate week of Basel-Binningen and the residents, each query on its own, a failing one left out, cached 10 minutes;
+`factFromData`) and «Kampagne» (`campaign`: count, goal, unit; `campaignProgress`, 100 dots, reached ones solid). «Absender: Sales»
 draws the same formats in the partner green (`SALES_COLORS`, measured on the sales team's posts) with
 «präsentiert von …» on every slide.
 Serien-Posts and Kurz-News share one format list (`lib/carousel/formats.ts`: Post 4:5, Post 3:4, Quadrat 1:1,

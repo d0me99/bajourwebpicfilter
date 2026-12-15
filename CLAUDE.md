@@ -153,6 +153,11 @@ the same cell grid at full frame (9:16 or 16:9) — «Punktblende» (covers, cut
 uncovers), «Raster-Maske» (black/white luma matte for Premiere's Track Matte Key) and
 «Raster-Glitch» (dot and pixel bands, a new pattern per frame from `cellHash`, so every
 export is identical); also exported as .mov or PNG sequence.
+«Social» → «Story-Overlay» (`renderOverlayTool`, `lib/carousel/overlay.ts`): a transparent 9:16 PNG (1080 × 1920)
+for story reportages — roof line, place or theme, an uploaded coat of arms or logo in a badge (kept in the page only),
+three layouts (`OV_STYLES`: Kopfzeile, Rahmen with raster edges and a foot line, Ecke), newsroom in the look's
+colours with the Bajour logo, sales in the partner green with «präsentiert von …» (`overlayFoot`); everything inside
+`storySafe` (Instagram's top 250 and bottom 340 px, shown in the preview only).
 «Social» → «Serien-Posts» (`renderSeriesTool`, `lib/carousel/series.ts`): the recurring graphic
 posts that were made in Adobe Express — «Abstimmungssonntag» (yes/no bars, votes typed one per line,
 `parseVotes`), «Kulturtipp» and «Bajour, was lauft?» (events with Wann?/Wo?/Wieviel?) — filled in by
@@ -168,7 +173,8 @@ chart: bars, columns, line, ring, 100-dot grid, big number; bars are
 dots growing to solid towards their end, marked values solid in their mark colour. Data sits in input fields, one label
 and one value per series in each row (`RawTable`: text per cell, read as numbers only for drawing,
 `notNumbers` marks the rest; ★ per row marks it, several rows at once, each click cycling Pink → Schwarz → Hell → off:
-`marks`, `cycleMark`, `followMarks`, `drawnMarks`, `markColor`); a table pasted
+`marks`, `cycleMark`, `followMarks`, `drawnMarks`, `markColor`; rows are dragged by their ⠿ handle or moved with the
+arrow keys on it, `moveRowTo`/`moveMarks`); a table pasted
 into any field replaces it (`parseTable`; `parseNumber` reads «1’234,5», «12 %», «CHF 12.50»). Swiss number format with decimal
 comma, francs with a point (`formatValue`). One chart in four formats (Web 16:10 and 3:2, Social 4:5,
 Story 9:16), PNG and alt text (`chartAlt`), hints where the form does not fit the data (`chartWarnings`).

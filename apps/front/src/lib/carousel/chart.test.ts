@@ -1,4 +1,7 @@
 import {
+  moveMarks,
+  moveRowTo,
+  movedIndex,
   cycleMark,
   drawnMarks,
   followMarks,
@@ -251,6 +254,36 @@ describe('marks', () => {
     expect(drawnMarks(r, m)).toEqual([
       { i: 0, color: 'akzent' },
       { i: 1, color: 'dunkel' }
+    ])
+  })
+})
+
+describe('dragging rows', () => {
+  const r = { labels: ['A', 'B', 'C', 'D'], names: [''], cells: [['1'], ['2'], ['3'], ['4']] }
+
+  it('moves a row down or up, the rows between close up', () => {
+    expect(moveRowTo(r, 0, 2).labels).toEqual(['B', 'C', 'A', 'D'])
+    expect(moveRowTo(r, 3, 1).labels).toEqual(['A', 'D', 'B', 'C'])
+    expect(moveRowTo(r, 3, 1).cells).toEqual([['1'], ['4'], ['2'], ['3']])
+    expect(moveRowTo(r, 1, 1)).toBe(r)
+    expect(moveRowTo(r, 1, 9)).toBe(r)
+  })
+
+  it('keeps every mark with its row', () => {
+    expect([0, 1, 2, 3].map((i) => movedIndex(i, 0, 2))).toEqual([2, 0, 1, 3])
+    expect([0, 1, 2, 3].map((i) => movedIndex(i, 3, 1))).toEqual([0, 2, 3, 1])
+    expect(
+      moveMarks(
+        [
+          { i: 0, color: 'akzent' },
+          { i: 3, color: 'hell' }
+        ],
+        3,
+        0
+      )
+    ).toEqual([
+      { i: 0, color: 'hell' },
+      { i: 1, color: 'akzent' }
     ])
   })
 })

@@ -1202,6 +1202,32 @@ export function moveRow(r: RawTable, row: number, dir: -1 | 1): RawTable {
   return { ...r, labels: swap(r.labels), cells: swap(r.cells) }
 }
 
+/** Where index i ends up when the row at `from` is taken out and put in at `to`. */
+export function movedIndex(i: number, from: number, to: number): number {
+  if (i === from) return to
+  if (from < to && i > from && i <= to) return i - 1
+  if (from > to && i >= to && i < from) return i + 1
+  return i
+}
+
+/** The row at `from` dragged to `to`; the rows between close up. */
+export function moveRowTo(r: RawTable, from: number, to: number): RawTable {
+  const n = r.labels.length
+  if (from === to || from < 0 || to < 0 || from >= n || to >= n) return r
+  const move = <T>(a: T[]): T[] => {
+    const b = a.slice()
+    const [x] = b.splice(from, 1)
+    b.splice(to, 0, x as T)
+    return b
+  }
+  return { ...r, labels: move(r.labels), cells: move(r.cells) }
+}
+
+/** Marks after a row was dragged from `from` to `to`: each stays with its row. */
+export function moveMarks(marks: ChartMark[], from: number, to: number): ChartMark[] {
+  return marks.map((m) => ({ ...m, i: movedIndex(m.i, from, to) })).sort((a, b) => a.i - b.i)
+}
+
 export const MAX_EDIT_SERIES = 4
 
 export function addSeries(r: RawTable): RawTable {

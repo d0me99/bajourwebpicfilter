@@ -82,6 +82,16 @@ import {
 } from '@/lib/carousel/lowerthird'
 import { zipStore } from '@/lib/carousel/zip'
 import { movPng } from '@/lib/carousel/mov'
+import {
+  OV_H,
+  OV_STYLES,
+  OV_W,
+  drawOverlay,
+  newOverlay,
+  overlayColors,
+  overlayFileName,
+  storySafe
+} from '@/lib/carousel/overlay'
 import { SCALE_WIDTH, edgeDensity, luminance, shotCellFactor } from '@/lib/carousel/scale'
 import { CUT_STYLES, edgeAlpha, haloDot } from '@/lib/carousel/cutout'
 import { CUT_CASES, LOOK_CASES } from '@/lib/carousel/cutcases'
@@ -129,7 +139,6 @@ import {
   markOf,
   MARK_COLORS,
   isTablePaste,
-  moveRow,
   notNumbers,
   parseTable,
   rawFromTable,
@@ -138,6 +147,8 @@ import {
   setCell,
   setLabel,
   setName,
+  moveMarks,
+  moveRowTo,
   tableFromRaw,
   MAX_EDIT_SERIES
 } from '@/lib/carousel/chart'
@@ -509,6 +520,12 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       chartUpload: null,
       chartHint: '',
       chartReaderPick: 'claude',
+      chartDrag: null,
+      ov: newOverlay(),
+      ovBg: 'karo',
+      ovSafe: true,
+      ovEmblemName: '',
+      ovStatus: '',
       chartBusy: false,
       chartStatus: '',
       chartEstimated: false,
@@ -885,6 +902,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       this.drawSeriesAll()
       this.drawChartAll()
       this.drawNewsAll()
+      this.drawOvAll()
     })
   }
   art() {
@@ -3095,6 +3113,144 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       this.schedule()
     }
   }
+  // --- Story-Overlay (lib/carousel/overlay.ts) ----------------------------------------------
+  // A transparent 9:16 PNG over the clips of a story reportage: roof line, place, an uploaded
+  // coat of arms or logo; sales in the partner green with «präsentiert von …».
+
+  setOv(patch) {
+    this.setState((s) => ({ ov: { ...s.ov, ...patch } }))
+  }
+  /** Canvas ref for an overlay preview; `spec` overrides the tool's (portfolio examples). */
+  ovRef(key, spec) {
+    if (!this.ovEls) this.ovEls = {}
+    if (!this.ovRefs) this.ovRefs = {}
+    if (!this.ovSpecs) this.ovSpecs = {}
+    this.ovSpecs[key] = spec || null
+    if (!this.ovRefs[key])
+      this.ovRefs[key] = (el) => {
+        if (el) this.ovEls[key] = el
+        else delete this.ovEls[key]
+        this.schedule()
+      }
+    return this.ovRefs[key]
+  }
+  ovDraw() {
+    const st = this.state,
+      em = this.ovEmblem
+    return {
+      colors: overlayColors(st.ov.sender, st.ink1, st.ink2, st.paper),
+      emblem: em ? em.img : null,
+      emblemW: em ? em.w : 0,
+      emblemH: em ? em.h : 0
+    }
+  }
+  drawOvAll() {
+    for (const [key, el] of Object.entries(this.ovEls || {}))
+      this.drawOvEl(el, true, (this.ovSpecs && this.ovSpecs[key]) || this.state.ov)
+  }
+  /** Preview: background (checkerboard, grey, a photo) and the free zone; export: the overlay alone. */
+  drawOvEl(el, preview, spec) {
+    const st = this.state,
+      o = spec || st.ov
+    const W = preview ? 540 : OV_W,
+      H = preview ? 960 : OV_H
+    if (el.width !== W) {
+      el.width = W
+      el.height = H
+    }
+    const ctx = el.getContext('2d')
+    ctx.clearRect(0, 0, W, H)
+    if (preview) {
+      const bg = st.ovBg
+      if (bg === 'bild' && this.ovBgImg) {
+        const im = this.ovBgImg,
+          sc = Math.max(W / im.naturalWidth, H / im.naturalHeight)
+        ctx.drawImage(
+          im,
+          (W - im.naturalWidth * sc) / 2,
+          (H - im.naturalHeight * sc) / 2,
+          im.naturalWidth * sc,
+          im.naturalHeight * sc
+        )
+      } else if (bg === 'dunkel' || bg === 'hell') {
+        ctx.fillStyle = bg === 'dunkel' ? '#3d3d3d' : '#f2ece8'
+        ctx.fillRect(0, 0, W, H)
+      } else
+        for (let y = 0; y < H; y += 20)
+          for (let x = 0; x < W; x += 20) {
+            ctx.fillStyle = (x + y) % 40 === 0 ? '#e9e9e9' : '#ffffff'
+            ctx.fillRect(x, y, 20, 20)
+          }
+    }
+    drawOverlay(
+      ctx,
+      o,
+      { ...this.ovDraw(), colors: overlayColors(o.sender, st.ink1, st.ink2, st.paper) },
+      W,
+      H
+    )
+    if (preview && st.ovSafe) {
+      // Where Instagram puts its own bars: shown, never exported.
+      const z = storySafe(W, H)
+      ctx.fillStyle = 'rgba(255,13,99,0.16)'
+      ctx.fillRect(0, 0, W, z.y)
+      ctx.fillRect(0, z.y + z.h, W, H - z.y - z.h)
+      ctx.setLineDash([6, 5])
+      ctx.strokeStyle = 'rgba(255,13,99,0.8)'
+      ctx.lineWidth = 1.5
+      ctx.strokeRect(z.x + 0.5, z.y + 0.5, z.w - 1, z.h - 1)
+      ctx.setLineDash([])
+    }
+  }
+  /** The coat of arms or logo: any picture, PNG with transparency looks best. Kept only in the page. */
+  ovEmblemFile(e) {
+    const f = e.target.files && e.target.files[0]
+    e.target.value = ''
+    if (!f) return
+    if (!isImageFile(f) || isHeic(f)) {
+      this.setState({ ovStatus: 'Bitte ein PNG, JPG, WebP oder SVG wählen.' })
+      return
+    }
+    const im = new Image()
+    im.onload = () => {
+      this.ovEmblem = { img: im, w: im.naturalWidth || 600, h: im.naturalHeight || 600 }
+      this.setState({ ovEmblemName: f.name, ovStatus: '' })
+    }
+    im.onerror = () => this.setState({ ovStatus: 'Diese Datei konnte nicht gelesen werden.' })
+    im.src = URL.createObjectURL(f)
+  }
+  ovBgFile(e) {
+    const f = e.target.files && e.target.files[0]
+    e.target.value = ''
+    if (!f) return
+    if (!isImageFile(f) || isHeic(f)) {
+      this.setState({ ovStatus: 'Bitte ein JPG oder PNG wählen (z. B. ein Bild aus der Story).' })
+      return
+    }
+    const im = new Image()
+    im.onload = () => {
+      this.ovBgImg = im
+      this.setState({ ovBg: 'bild', ovStatus: '' })
+    }
+    im.src = URL.createObjectURL(f)
+  }
+  saveOv() {
+    const cv = document.createElement('canvas')
+    this.drawOvEl(cv, false)
+    cv.toBlob((blob) => {
+      if (!blob) return
+      const u = URL.createObjectURL(blob),
+        link = document.createElement('a')
+      link.href = u
+      link.download = overlayFileName(this.state.ov)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 2000)
+      this.setState({ ovStatus: 'Overlay geladen (1080 × 1920, transparent).' })
+    }, 'image/png')
+  }
+
   saveReel(type) {
     const el = this.reelClean,
       it = this.art()
@@ -3820,6 +3976,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 ['reel', 'Reel-Titelbild 9:16'],
                 ['bauchbinde', 'Bauchbinde (animiert)'],
                 ['blenden', 'Blenden & Glitches'],
+                ['overlay', 'Story-Overlay'],
                 ['kurznews', 'Kurz-News'],
                 ['serien', 'Serien-Posts'],
                 ['grafik', 'Grafik & Statistik']
@@ -3842,7 +3999,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                       ? this.renderLowerThirdTool()
                       : st.socialTool === 'blenden'
                         ? this.renderTransitionTool()
-                        : this.renderSocialSteps(step, d)}
+                        : st.socialTool === 'overlay'
+                          ? this.renderOverlayTool()
+                          : this.renderSocialSteps(step, d)}
           </>
         )}
       </div>
@@ -4647,11 +4806,69 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     const put = (next) => this.setState({ chartRaw: next, chartEstimated: false })
     const marks = st.chart.marks || []
     // Marks stay with their rows when rows move or go.
-    const move = (i, dir) => {
-      if (i + dir < 0 || i + dir >= r.labels.length) return
-      put(moveRow(r, i, dir))
-      this.setChart({ marks: followMarks(marks, i, i + dir) })
+    const moveTo = (from, to, focus) => {
+      if (to < 0 || to >= r.labels.length || to === from) return
+      put(moveRowTo(r, from, to))
+      this.setChart({ marks: moveMarks(marks, from, to) })
+      // Keyboard: the handle of the moved row keeps the focus.
+      if (focus)
+        requestAnimationFrame(() => {
+          const h = document.querySelector('[data-chart-handle="' + to + '"]')
+          if (h) h.focus()
+        })
     }
+    // Dragging a row by its handle: the target is the row whose label field is nearest the pointer.
+    const drag = st.chartDrag
+    const rowAt = (y) => {
+      let best = -1,
+        bd = Infinity
+      document.querySelectorAll('[data-chart-row]').forEach((el) => {
+        const b = el.getBoundingClientRect(),
+          d = Math.abs(y - (b.top + b.height / 2))
+        if (d < bd) {
+          bd = d
+          best = Number(el.getAttribute('data-chart-row'))
+        }
+      })
+      return best
+    }
+    const handle = (i) => (
+      <button
+        type="button"
+        className="btn"
+        data-chart-handle={i}
+        aria-label={'Zeile ' + (i + 1) + ' verschieben: ziehen oder Pfeiltasten'}
+        title="Zeile verschieben: mit der Maus ziehen (oder Pfeiltasten)"
+        onPointerDown={(e) => {
+          e.preventDefault()
+          e.currentTarget.setPointerCapture(e.pointerId)
+          this.setState({ chartDrag: { from: i, to: i } })
+        }}
+        onPointerMove={(e) => {
+          const d = this.state.chartDrag
+          if (!d) return
+          const to = rowAt(e.clientY)
+          if (to >= 0 && to !== d.to) this.setState({ chartDrag: { from: d.from, to } })
+        }}
+        onPointerUp={() => {
+          const d = this.state.chartDrag
+          this.setState({ chartDrag: null })
+          if (d) moveTo(d.from, d.to, false)
+        }}
+        onPointerCancel={() => this.setState({ chartDrag: null })}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault()
+            moveTo(i, i + (e.key === 'ArrowUp' ? -1 : 1), true)
+          }
+        }}
+        style={css(
+          `width: 26px; min-height: 30px; padding: 0; border-radius: 6px; border: 1px solid #770A6A; background: ${drag && drag.from === i ? '#770A6A' : '#ffffff'}; color: ${drag && drag.from === i ? '#ffffff' : '#770A6A'}; font: 700 16px 'Roboto', sans-serif; line-height: 1; cursor: grab; touch-action: none`
+        )}
+      >
+        ⠿
+      </button>
+    )
     const remove = (i) => {
       put(removeRow(r, i))
       this.setChart({ marks: followMarks(marks, i, -1) })
@@ -4681,21 +4898,6 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         onClick={onClick}
         style={css(
           "min-width: 30px; min-height: 30px; padding: 0 6px; border-radius: 6px; border: 1px solid #770A6A; background: #ffffff; color: #770A6A; font: 700 13px 'Roboto', sans-serif; cursor: pointer"
-        )}
-      >
-        {text}
-      </button>
-    )
-    const arrow = (label, onClick, disabled, text) => (
-      <button
-        type="button"
-        className="btn"
-        aria-label={label}
-        title={label}
-        disabled={disabled}
-        onClick={onClick}
-        style={css(
-          "width: 24px; height: 16px; padding: 0; border-radius: 4px; border: 1px solid #770A6A; background: #ffffff; color: #770A6A; font: 700 8px 'Roboto', sans-serif; line-height: 1; cursor: pointer"
         )}
       >
         {text}
@@ -4739,12 +4941,21 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             <Fragment key={i}>
               <input
                 type="text"
+                data-chart-row={i}
                 aria-label={'Beschriftung Zeile ' + (i + 1)}
                 value={l}
                 placeholder={'Zeile ' + (i + 1)}
                 onPaste={onPaste}
                 onChange={(e) => put(setLabel(r, i, e.target.value))}
-                style={css(field + '; ' + cell)}
+                style={css(
+                  field +
+                    '; ' +
+                    cell +
+                    // While dragging: a pink line where the row will land.
+                    (drag && drag.to === i && drag.to !== drag.from
+                      ? `; box-shadow: 0 ${drag.to > drag.from ? 4 : -4}px 0 0 #FF0D63`
+                      : '')
+                )}
               />
               {r.names.map((n, k) => {
                 const isBad = bad.some(([a, b]) => a === i && b === k)
@@ -4794,15 +5005,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     </button>
                   )
                 })()}
-                <div style={css('display: flex; flex-direction: column; gap: 2px')}>
-                  {arrow('Zeile ' + (i + 1) + ' nach oben', () => move(i, -1), i === 0, '▲')}
-                  {arrow(
-                    'Zeile ' + (i + 1) + ' nach unten',
-                    () => move(i, 1),
-                    i === r.labels.length - 1,
-                    '▼'
-                  )}
-                </div>
+                {handle(i)}
                 {tiny('Zeile ' + (i + 1) + ' entfernen', () => remove(i), false, '×')}
               </div>
             </Fragment>
@@ -5926,6 +6129,235 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     return this.columns(left, right)
   }
 
+  /** Story-Overlay: a transparent 9:16 PNG for story reportages, with an uploaded coat of arms or logo. */
+  renderOverlayTool(): ReactNode {
+    const st = this.state,
+      o = st.ov
+    const field =
+      "width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 500 16px 'Roboto', sans-serif"
+    const btn = (on) =>
+      css(
+        `min-height: 40px; padding: 0 10px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`
+      )
+    const radios = (label, items, value, pick, cols = 2) => (
+      <>
+        <div style={css('font-size: 14px; font-weight: 500')}>{label}</div>
+        <div
+          role="radiogroup"
+          aria-label={label}
+          style={css(`display: grid; grid-template-columns: repeat(${cols}, 1fr); gap: 6px`)}
+        >
+          {items.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="radio"
+              aria-checked={value === x.id}
+              className="btn"
+              onClick={() => pick(x.id)}
+              style={btn(value === x.id)}
+            >
+              {x.name}
+            </button>
+          ))}
+        </div>
+      </>
+    )
+    const text = (id, label, value, key, placeholder) => (
+      <>
+        <label htmlFor={id} style={css('font-size: 14px; font-weight: 500')}>
+          {label}
+        </label>
+        <input
+          id={id}
+          type="text"
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => this.setOv({ [key]: e.target.value })}
+          style={css(field)}
+        />
+      </>
+    )
+    const sales = o.sender === 'sales'
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Story-Overlay für Story-Reportagen</div>
+        {radios(
+          'Absender',
+          [
+            { id: 'redaktion', name: 'Redaktion' },
+            { id: 'sales', name: 'Sales (Partner)' }
+          ],
+          o.sender,
+          (id) => this.setOv({ sender: id })
+        )}
+        {sales ? text('ov-partner', 'Partner', o.partner, 'partner', 'z. B. Kaserne Basel') : null}
+        {radios('Aufbau', OV_STYLES, o.style, (id) => this.setOv({ style: id }), 3)}
+        <div style={css(HINT)}>{(OV_STYLES.find((x) => x.id === o.style) || OV_STYLES[0]).hint}</div>
+        {text('ov-roof', 'Dachzeile', o.roof, 'roof', 'z. B. Live, Wahlsonntag, Story-Reportage')}
+        {o.style !== 'ecke'
+          ? text('ov-title', 'Ort oder Thema', o.title, 'title', 'z. B. Rathaus Basel')
+          : null}
+        {o.style === 'rahmen' && !(sales && o.partner.trim())
+          ? text('ov-foot', 'Fusszeile', o.foot, 'foot', 'z. B. Mehr auf bajour.ch')
+          : null}
+        <div
+          style={css(
+            'display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #e6c7bb; padding-top: 12px'
+          )}
+        >
+          <div style={css('font-size: 14px; font-weight: 700')}>
+            {sales ? 'Logo des Partners' : 'Wappen oder Logo'}
+          </div>
+          <div style={css(HINT)}>
+            {sales
+              ? 'Logo des Kunden oder des beworbenen Anlasses, damit klar ist, wo man ist.'
+              : 'Zum Beispiel das Wappen von Basel-Stadt oder Basel-Landschaft, damit man sieht, von wo berichtet wird.'}{' '}
+            Am besten ein PNG oder SVG mit transparentem Hintergrund. Die Datei bleibt im Browser.
+          </div>
+          <div style={css('display: flex; flex-wrap: wrap; gap: 6px; align-items: center')}>
+            <label
+              className="btn"
+              style={css(
+                BTN_MAIN_SM +
+                  '; position: relative; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px'
+              )}
+            >
+              {st.ovEmblemName ? 'Anderes Bild wählen …' : 'Bild hochladen …'}
+              <input
+                type="file"
+                accept="image/png,image/svg+xml,image/webp,image/jpeg,.svg"
+                onChange={(e) => this.ovEmblemFile(e)}
+                style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
+              />
+            </label>
+            {st.ovEmblemName ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  this.ovEmblem = null
+                  this.setState({ ovEmblemName: '' })
+                }}
+                style={css(BTN_OUTLINE + '; padding: 0 12px')}
+              >
+                Entfernen
+              </button>
+            ) : null}
+          </div>
+          {st.ovEmblemName ? <div style={css(HINT)}>{'«' + st.ovEmblemName + '»'}</div> : null}
+          {radios(
+            'Wappen oder Logo',
+            [
+              { id: 'links', name: 'Links' },
+              { id: 'rechts', name: 'Rechts' }
+            ],
+            o.side,
+            (id) => this.setOv({ side: id })
+          )}
+          {!sales && o.style !== 'ecke' ? (
+            <label
+              style={css('display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer')}
+            >
+              <input
+                type="checkbox"
+                checked={o.logo}
+                onChange={(e) => this.setOv({ logo: e.target.checked })}
+              />
+              Bajour-Logo
+            </label>
+          ) : null}
+        </div>
+        <div
+          style={css(
+            'display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #e6c7bb; padding-top: 12px'
+          )}
+        >
+          <button
+            type="button"
+            className="btn"
+            onClick={() => this.saveOv()}
+            style={css(BTN_MAIN + '; padding: 0 18px')}
+          >
+            Overlay laden (PNG, transparent)
+          </button>
+          <div role="status" style={css(STATUS)}>
+            {st.ovStatus}
+          </div>
+          <div style={css(HINT)}>
+            1080 × 1920 px. In Instagram: Story mit Foto oder Video anlegen, dann das PNG über «Sticker ›
+            Foto» darüberlegen und auf volle Grösse ziehen. In Premiere oder CapCut: auf eine Spur über die
+            Clips legen.
+          </div>
+        </div>
+      </>
+    )
+    const right = (
+      <div style={css('display: flex; flex-direction: column; gap: 10px; align-items: flex-start')}>
+        <canvas
+          ref={this.ovRef('main')}
+          role="img"
+          aria-label={'Story-Overlay: ' + [o.roof, o.title].filter(Boolean).join(', ')}
+          style={css(
+            `display: block; width: ${previewWidth(400, 9, 16)}; aspect-ratio: 9 / 16; height: auto; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
+          )}
+        />
+        <div
+          role="radiogroup"
+          aria-label="Hintergrund der Vorschau"
+          style={css('display: flex; flex-wrap: wrap; gap: 6px')}
+        >
+          {[
+            ['karo', 'Transparent'],
+            ['dunkel', 'Dunkel'],
+            ['hell', 'Hell'],
+            ...(this.ovBgImg ? [['bild', 'Foto']] : [])
+          ].map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={st.ovBg === id}
+              className="btn"
+              onClick={() => this.setState({ ovBg: id })}
+              style={btn(st.ovBg === id)}
+            >
+              {name}
+            </button>
+          ))}
+          <label
+            className="btn"
+            style={css(
+              BTN_OUTLINE +
+                '; position: relative; display: inline-flex; align-items: center; padding: 0 10px; border-style: dashed'
+            )}
+          >
+            Foto aus der Story …
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => this.ovBgFile(e)}
+              style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
+            />
+          </label>
+        </div>
+        <label style={css('display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer')}>
+          <input
+            type="checkbox"
+            checked={st.ovSafe}
+            onChange={(e) => this.setState({ ovSafe: e.target.checked })}
+          />
+          Instagram-Leisten zeigen (nur Vorschau, nicht im Export)
+        </label>
+        <div style={css(HINT + '; max-width: 400px')}>
+          Rosa: dort liegen Fortschrittsbalken, Profil und Antwortfeld. Das Overlay bleibt innerhalb der
+          gestrichelten Linie. Hintergrund nur für die Vorschau, exportiert wird das Overlay allein.
+        </div>
+      </div>
+    )
+    return this.columns(left, right)
+  }
+
   /** Raster transitions, a matte for Track Matte Key, and glitches, as videos for Premiere. */
   renderTransitionTool(): ReactNode {
     const st = this.state,
@@ -6313,6 +6745,16 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     'Neu',
                     list([
                       <>
+                        {go('Social')}: Story-Overlay 9:16 mit transparentem Hintergrund für Story-Reportagen,
+                        mit hochgeladenem Wappen oder Logo, für Redaktion und Sales. Bauchbinden, Blenden und
+                        Glitches als Video (.mov mit Transparenz) statt nur als Einzelbilder.
+                      </>,
+                      <>
+                        {go('Grafik & Statistik')}: Excel, CSV, PDF und Bilder von Grafiken werden ohne KI im
+                        Browser gelesen (Texterkennung). Mehrere Werte lassen sich hervorheben, je in Pink,
+                        Schwarz oder Hell.
+                      </>,
+                      <>
                         {go('Kurz-News')}: Wochenrückblick als Carousel oder eine Meldung als Karte, Texte
                         direkt aus bajour.ch. Im Generator unter Social › Kurz-News.
                       </>,
@@ -6608,7 +7050,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
 
         {section(
           'Social',
-          'Carousels aus dem Artikel, Reel-Titelbilder im 3:4-sicheren Bereich, animierte Bauchbinden, Blenden und Glitches für Reels und TikToks.',
+          'Carousels aus dem Artikel, Reel-Titelbilder im 3:4-sicheren Bereich, animierte Bauchbinden, Story-Overlays, Blenden und Glitches für Reels und TikToks.',
           <>
             <h3 style={css(H3 + '; font-size: 18px')}>Instagram-Carousel</h3>
             {row(
@@ -6633,6 +7075,28 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   ls.name,
                   ls.hint,
                   cv(lowerThird(ls.id), '9 / 16', '200px', 'Bauchbinde ' + ls.name),
+                  '200px'
+                )
+              )
+            )}
+            <h3 style={css(H3 + '; font-size: 18px')}>Story-Overlay (transparent)</h3>
+            {row(
+              OV_STYLES.map((os) =>
+                item(
+                  os.name,
+                  os.hint,
+                  cv(
+                    this.ovRef('pf-' + os.id, {
+                      ...newOverlay(),
+                      style: os.id,
+                      ...(os.id === 'rahmen'
+                        ? { sender: 'sales', partner: 'Partner', title: 'Festival' }
+                        : {})
+                    }),
+                    '9 / 16',
+                    '200px',
+                    'Story-Overlay ' + os.name
+                  ),
                   '200px'
                 )
               )

@@ -253,6 +253,8 @@ const GLOBAL_CSS = `
 .bjc .igtrack::-webkit-scrollbar { display: none }
 /* Phones: inline styles carry the desktop layout, these rules (with !important) fold it up. */
 @media (max-width: 700px) {
+  .bjc-channels .bjc-tabsub { display: none !important; }
+  .bjc-channels button { padding: 10px 4px !important; font-size: 16px !important; align-items: center !important; }
   .bjc.bjc-root { padding: 12px 14px 0 !important; gap: 16px !important }
   .bjc .bjc-h1 { font-size: 26px !important }
   .bjc .bjc-steps ol { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4px !important }
@@ -503,6 +505,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       webStatus: '',
       webTool: 'artikel',
       socialTool: 'carousel',
+      videoTool: 'bauchbinde',
       // «Serien-Posts»: one post per series, kept while switching; sender and partner apply to all.
       seriesKind: 'waslauft',
       seriesPosts: {
@@ -3967,6 +3970,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     const d = this.deck()
     const step = d ? st.step : 1,
       web = st.channel === 'web',
+      video = st.channel === 'video',
       pf = st.channel === 'portfolio'
     return (
       <div
@@ -3993,7 +3997,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
               className="bjc-h1"
               style={css('margin: 0; font-size: 34px; line-height: 1.1; font-weight: 900')}
             >
-              {pf ? 'Portfolio: der neue Bildlook' : web ? 'Bilder fürs Web' : 'Bilder für Social Media'}
+              {pf
+                ? 'Portfolio: der neue Bildlook'
+                : web
+                  ? 'Bilder fürs Web'
+                  : video
+                    ? 'Video-Elemente für Premiere'
+                    : 'Bilder für Social Media'}
             </h1>
           </div>
           {d && !pf ? (
@@ -4011,6 +4021,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           <CarouselGenerator portfolio />
         ) : web ? (
           this.renderWeb()
+        ) : video ? (
+          this.renderVideo()
         ) : (
           <>
             {this.renderToolSwitch(
@@ -4055,21 +4067,6 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                       'Titelbild 9:16 für ein Reel, mit dem Ausschnitt fürs Profilraster.'
                     ]
                   ]
-                },
-                {
-                  label: 'Video für Premiere',
-                  tools: [
-                    [
-                      'bauchbinde',
-                      'Bauchbinde',
-                      'Animierter Name und Funktion als transparentes Video, 9:16 oder 16:9.'
-                    ],
-                    [
-                      'blenden',
-                      'Blenden & Glitches',
-                      'Übergänge, Masken und Glitches aus dem Punktraster als Video.'
-                    ]
-                  ]
                 }
               ],
               (id) => {
@@ -4086,13 +4083,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   ? this.renderChartTool()
                   : st.socialTool === 'reel'
                     ? this.renderReelTool()
-                    : st.socialTool === 'bauchbinde'
-                      ? this.renderLowerThirdTool()
-                      : st.socialTool === 'blenden'
-                        ? this.renderTransitionTool()
-                        : st.socialTool === 'overlay'
-                          ? this.renderOverlayTool()
-                          : this.renderSocialSteps(step, d)}
+                    : st.socialTool === 'overlay'
+                      ? this.renderOverlayTool()
+                      : this.renderSocialSteps(step, d)}
           </>
         )}
       </div>
@@ -7443,8 +7436,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                         auch 16:9.
                       </>,
                       <>
-                        {go('Social')}: Werkzeuge in Gruppen (Posts, Story & Reel, Video für Premiere), unter
-                        den Knöpfen steht, was im gewählten Werkzeug steckt.
+                        Neue Reiter: Social (Posts, Story & Reel), Web und Video (Bauchbinde, Blenden &
+                        Glitches für Premiere); Werkzeuge in Gruppen, unter den Knöpfen steht, was im
+                        gewählten Werkzeug steckt.
                       </>,
                       <>
                         {go('Social')}: Story-Overlay 9:16 mit transparentem Hintergrund für Story-Reportagen,
@@ -8102,7 +8096,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           )}
         >
           {name}
-          <span style={css('font: 500 12px Roboto, sans-serif; color: #3d3d3d')}>{sub}</span>
+          <span className="bjc-tabsub" style={css('font: 500 12px Roboto, sans-serif; color: #3d3d3d')}>
+            {sub}
+          </span>
         </button>
       )
     }
@@ -8113,10 +8109,38 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         className="bjc-channels"
         style={css('display: flex; gap: 8px; border-bottom: 1px solid #e6d8d2')}
       >
-        {tab('social', 'Social', 'Posts, Stories, Reels und Video')}
+        {tab('social', 'Social', 'Posts, Stories und Reels')}
         {tab('web', 'Web', 'Bilder für bajour.ch')}
+        {tab('video', 'Video', 'Bauchbinden und Blenden für Premiere')}
         {tab('portfolio', 'Portfolio', 'So sieht der neue Look aus')}
       </div>
+    )
+  }
+
+  /** Video: animated elements for Premiere, exported as .mov with alpha or a PNG sequence. */
+  renderVideo(): ReactNode {
+    const st = this.state
+    return (
+      <>
+        {this.renderToolSwitch('videoTool', [
+          {
+            label: 'Für Premiere und After Effects',
+            tools: [
+              [
+                'bauchbinde',
+                'Bauchbinde',
+                'Animierter Name und Funktion als transparentes Video, 9:16 oder 16:9.'
+              ],
+              [
+                'blenden',
+                'Blenden & Glitches',
+                'Übergänge, Masken und Glitches aus dem Punktraster als Video.'
+              ]
+            ]
+          }
+        ])}
+        {st.videoTool === 'blenden' ? this.renderTransitionTool() : this.renderLowerThirdTool()}
+      </>
     )
   }
 

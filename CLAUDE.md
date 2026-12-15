@@ -121,9 +121,10 @@ Farbraster on the palette film), «flaeche» (colour field with a dotted halo), 
 Titles on reel covers and FdT title images carry no outline (not in the CI); like the
 carousel cover they take the colour with the most contrast (`plainTitle`).
 Tools sit in groups with a sentence on the chosen one below (`renderToolSwitch(field, groups)`): Social → Posts
-(Carousel, «Wiederkehrende Posts» = the series tool, Kurz-News, Grafik), Story & Reel (Story-Overlay, Reel-Titelbild),
-Video für Premiere (Bauchbinde, Blenden & Glitches); Web → Bilder für bajour.ch, Konzept (Baukasten). A new tool joins
-a group, with its hint. Two channels (tabs): «Social» is the carousel below; «Web» (`renderWeb`) shows the
+(Carousel, «Wiederkehrende Posts» = the series tool, Kurz-News, Grafik), Story & Reel (Story-Overlay, Reel-Titelbild);
+Web → Bilder für bajour.ch, Konzept (Baukasten); Video → Für Premiere (Bauchbinde, Blenden & Glitches). A new tool joins
+a group, with its hint. Top-level tabs (`renderChannels`, `state.channel`): Social · Web · Video · Portfolio.
+«Video» (`renderVideo`, `videoTool`) holds the animated tools for Premiere. «Social» is the carousel below; «Web» (`renderWeb`) shows the
 article as a page with every photo in the look at its place in the text (`flow`
 in the article payload: paragraphs, headings, pictures, quotes in reading order;
 `webItems` in `text.ts`), 1440 px wide in its own proportions, downloadable as JPG.
@@ -143,7 +144,7 @@ preview. A simulation only — nothing is written anywhere.
 `drawReel`, 1080 × 1920, no logo): title and roof line on the rastered photo or in a
 box, kept inside the 3:4 crop of the profile grid (`reelZones` in `text.ts`); the
 «Redzone» (above and below that crop) is preview only, never exported.
-«Social» → «Bauchbinde (animiert)» (`renderLowerThirdTool`, `lib/carousel/lowerthird.ts`):
+«Video» → «Bauchbinde (animiert)» (`renderLowerThirdTool`, `lib/carousel/lowerthird.ts`):
 name above, function below, built from one grid of cells; five variants (`LT_STYLES`,
 per-cell size in `cellSize`: dots growing, scattered, a diagonal wave with a pulsing tail,
 a long dot gradient, square pixels); text shows only where cells are full; exported as a transparent
@@ -152,7 +153,7 @@ codec «png », depth 32), which Premiere and After Effects import natively with
 (QuickTime Player, Final Cut) no longer decodes that codec, so a PNG sequence in a ZIP
 (`lib/carousel/zip.ts`, store only, «Bildsequenz») stays as the second button. Not a .mogrt: that format is
 an After Effects/Premiere project and cannot be written in the browser.
-«Social» → «Blenden & Glitches» (`renderTransitionTool`, `lib/carousel/transitions.ts`):
+«Video» → «Blenden & Glitches» (`renderTransitionTool`, `lib/carousel/transitions.ts`):
 the same cell grid at full frame (9:16 or 16:9) — «Punktblende» (covers, cut in the middle,
 uncovers), «Raster-Maske» (black/white luma matte for Premiere's Track Matte Key) and
 «Raster-Glitch» (dot and pixel bands, a new pattern per frame from `cellHash`, so every
@@ -207,7 +208,7 @@ pictures by Tesseract OCR. `readChartWords` in `chartread.ts` turns the words wi
 title and «Quelle:» found, values paired with labels on the same line (bars, tables, header row = series), below them (columns),
 or with a legend by the colour of swatch and bar (`pairByColor`), else in reading order with a hint to check. Tested on a real
 Excel column chart (`__fixtures__/ocr-saeulen.json`); pictures are not enlarged (that made Tesseract worse).
-A third channel, «Portfolio» (`renderPortfolio`), shows the look in every application: palette, type, one photo in each «Bildfarbe», carousel slides, reel
+The last channel, «Portfolio» (`renderPortfolio`), shows the look in every application: palette, type, one photo in each «Bildfarbe», carousel slides, reel
 cover, all lower-third variants and transitions (animated, `loopRef`), web photo, FdT title
 image, teaser and link preview. «CI im Härtetest» (`LOOK_CASES`) shows curated bajour.ch photos in the three «Bildfarben», where the
 look holds and where it struggles; «Serien-Posts» and «Sales» show the recurring formats.

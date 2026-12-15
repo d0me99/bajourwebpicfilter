@@ -34,19 +34,32 @@ const MATRIX = [
   ...u32(0x40000000)
 ]
 
-/** The bytes of a QuickTime movie holding `frames` (PNG files), one per 1/fps second. */
+/**
+ * The bytes of a QuickTime movie holding `frames` (PNG files), one per 1/fps second. A frame that is
+ * the same array as an earlier one is stored once and both samples point to it (subtitles: the
+ * same picture for seconds), so the frame rate stays constant and the file small.
+ */
 export function movPng(frames: Uint8Array[], o: MovOptions): Uint8Array {
   const n = frames.length
   const ftyp = box('ftyp', str('qt  '), u32(0x20050300), str('qt  '))
-  const dataSize = frames.reduce((s, f) => s + f.length, 0)
-  if (dataSize + 1024 > 0xffffffff) throw new Error('Das Video wird zu gross. Wähle eine kürzere Dauer.')
-  const mdatHead = [...u32(dataSize + 8), ...str('mdat')]
+  const unique: Uint8Array[] = []
+  const at0 = new Map<Uint8Array, number>()
   const offsets: number[] = []
   let at = ftyp.length + 8
   for (const f of frames) {
+    const had = at0.get(f)
+    if (had !== undefined) {
+      offsets.push(had)
+      continue
+    }
+    at0.set(f, at)
     offsets.push(at)
+    unique.push(f)
     at += f.length
   }
+  const dataSize = unique.reduce((s, f) => s + f.length, 0)
+  if (dataSize + 1024 > 0xffffffff) throw new Error('Das Video wird zu gross. Wähle eine kürzere Dauer.')
+  const mdatHead = [...u32(dataSize + 8), ...str('mdat')]
   const movieScale = 600,
     duration = Math.round((n * movieScale) / o.fps)
   const mvhd = box(
@@ -120,7 +133,7 @@ export function movPng(frames: Uint8Array[], o: MovOptions): Uint8Array {
   out.set(ftyp, 0)
   out.set(mdatHead, ftyp.length)
   let p = ftyp.length + 8
-  for (const f of frames) {
+  for (const f of unique) {
     out.set(f, p)
     p += f.length
   }

@@ -66,4 +66,18 @@ describe('movPng', () => {
     const mvhd = boxes(mov, moov[0]!, moov[1]!).mvhd![0]!
     expect(u32(mov, mvhd + 16) / u32(mov, mvhd + 12)).toBeCloseTo(3 / 25)
   })
+
+  it('stores a repeated frame once and points both samples at it', () => {
+    const a = fakePng(500),
+      b = fakePng(20)
+    const m = movPng([a, a, a, b, a], { width: 1080, height: 1920, fps: 25 })
+    const mdat = boxes(m, 0, m.length).mdat!
+    expect(mdat[1]! - mdat[0]!).toBe(a.length + b.length)
+    const stbl = inside(m, boxes(m, 0, m.length).moov!, ['trak', 'mdia', 'minf', 'stbl'])
+    const stco = boxes(m, stbl[0]!, stbl[1]!).stco![0]!
+    const offs = [0, 1, 2, 3, 4].map((k) => u32(m, stco + 8 + k * 4))
+    expect(new Set([offs[0], offs[1], offs[2], offs[4]]).size).toBe(1)
+    expect(offs[3]).toBe(offs[0]! + a.length)
+    expect(u32(m, inside(m, boxes(m, 0, m.length).moov!, ['trak', 'mdia', 'mdhd'])[0]! + 16)).toBe(5)
+  })
 })

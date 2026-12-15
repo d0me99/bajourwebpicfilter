@@ -124,7 +124,7 @@ Titles on reel covers and FdT title images carry no outline (not in the CI); lik
 carousel cover they take the colour with the most contrast (`plainTitle`).
 Tools sit in groups with a sentence on the chosen one below (`renderToolSwitch(field, groups)`): Social → Posts
 (Carousel, «Wiederkehrende Posts» = the series tool, Kurz-News, Grafik), Story & Reel (Story-Overlay, Reel-Titelbild);
-Web → Bilder für bajour.ch, Konzept (Baukasten); Video → Für Premiere (Bauchbinde, Blenden & Glitches). A new tool joins
+Web → Bilder für bajour.ch, Konzept (Baukasten); Video → Für Premiere (Bauchbinde, Blenden & Glitches, Untertitel). A new tool joins
 a group, with its hint. Top-level tabs (`renderChannels`, `state.channel`): Social · Web · Video · Portfolio.
 «Video» (`renderVideo`, `videoTool`) holds the animated tools for Premiere. «Social» is the carousel below; «Web» (`renderWeb`) shows the
 article as a page with every photo in the look at its place in the text (`flow`
@@ -160,6 +160,13 @@ the same cell grid at full frame (9:16 or 16:9) — «Punktblende» (covers, cut
 uncovers), «Raster-Maske» (black/white luma matte for Premiere's Track Matte Key) and
 «Raster-Glitch» (dot and pixel bands, a new pattern per frame from `cellHash`, so every
 export is identical); also exported as .mov or PNG sequence.
+«Video» → «Untertitel» (`renderSubtitleTool`, `lib/carousel/subtitles.ts`): no speech recognition here (Claude takes no
+audio, and no model is added); the transcript comes from Premiere («Speech to Text») or Canva (better at Swiss German)
+as .srt or .vtt (`parseSubtitles`), the texts are corrected in a list, previewed over the editor's own video (an object
+URL, never uploaded; its length sets the export's), drawn as «Balken» or «Punktkante» (`drawSubtitle`, two balanced
+lines via `splitLines`, hints from `cueWarnings`) and exported as a transparent .mov or a clean .srt (`toSrt`). Equal
+frames are drawn once and `movPng` stores a repeated frame (the same array) once, all samples pointing to it, so a
+minute of subtitles is a few hundred KB instead of ~100 MB.
 «Social» → «Story-Overlay» (`renderOverlayTool`, `lib/carousel/overlay.ts`): a transparent 9:16 PNG (1080 × 1920)
 for story reportages — roof line, place or theme, an uploaded coat of arms or logo in a badge (kept in the page only),
 three layouts (`OV_STYLES`: Kopfzeile, Rahmen with raster edges and a foot line, Ecke), text at the top or in

@@ -84,6 +84,20 @@ import {
 import { zipStore } from '@/lib/carousel/zip'
 import { movPng } from '@/lib/carousel/mov'
 import {
+  SUB_FORMATS,
+  SUB_FPS,
+  SUB_STYLES,
+  cueAt,
+  cueWarnings,
+  drawSubtitle,
+  parseSubtitles,
+  shortTime,
+  subMaxChars,
+  subtitleDuration,
+  subtitleFrames,
+  toSrt
+} from '@/lib/carousel/subtitles'
+import {
   OV_H,
   OV_STYLES,
   OV_W,
@@ -586,6 +600,16 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       ltPlay: true,
       ltStatus: '',
       ltBusy: false,
+      subCues: [],
+      subStyle: 'raster',
+      subPlace: 'unten',
+      subPreset: 'aubergine',
+      subFormat: '916',
+      subStatus: '',
+      subBusy: false,
+      subName: 'untertitel',
+      subVideo: '',
+      subCur: -1,
       bkLook: 'farbraster',
       bkView: 'desktop',
       bkSel: -1,
@@ -648,6 +672,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
   componentWillUnmount() {
     if (this.raf) cancelAnimationFrame(this.raf)
     if (this.ltRaf) cancelAnimationFrame(this.ltRaf)
+    if (this.subRaf) cancelAnimationFrame(this.subRaf)
+    if (this.state.subVideo) URL.revokeObjectURL(this.state.subVideo)
     if (this.trRaf) cancelAnimationFrame(this.trRaf)
     if (this.loopRaf) cancelAnimationFrame(this.loopRaf)
     if (this.voteTimer) clearInterval(this.voteTimer)
@@ -6691,6 +6717,454 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
   }
 
   /** Animated lower third for reels and TikToks: name above, function below, a transparent video for Premiere. */
+  // --- Untertitel: SRT/VTT from Premiere or Canva, drawn in the look, written as a transparent .mov ---
+
+  subSize() {
+    return this.state.subFormat === '169' ? [1920, 1080] : [1080, 1920]
+  }
+
+  subSpec() {
+    const st = this.state,
+      pr = LT_PRESETS.find((p) => p.id === st.subPreset) || LT_PRESETS[0]
+    return { style: st.subStyle, place: st.subPlace, bg: pr.nameBg, fg: pr.nameFg }
+  }
+
+  /** Length of the export: the video's when one is loaded (so the clip lines up), else the last cue. */
+  subDuration() {
+    const v = this.subVideoEl
+    const vd = v && Number.isFinite(v.duration) ? v.duration : 0
+    return Math.max(vd, subtitleDuration(this.state.subCues))
+  }
+
+  subTake(text, source) {
+    const cues = parseSubtitles(text)
+    if (!cues.length) {
+      this.setState({
+        subStatus:
+          'Keine Untertitel gefunden. Erwartet wird eine .srt- oder .vtt-Datei mit Zeiten wie «00:00:01,000 --> 00:00:03,500».'
+      })
+      return
+    }
+    this.subT = 0
+    this.setState({
+      subCues: cues,
+      subStatus:
+        cues.length + ' Untertitel aus ' + source + ' übernommen. Texte prüfen und bei Bedarf korrigieren.'
+    })
+  }
+
+  subFile(e) {
+    const f = e.target.files && e.target.files[0]
+    e.target.value = ''
+    if (!f) return
+    if (f.size > 5_000_000) {
+      this.setState({ subStatus: 'Die Datei ist zu gross für Untertitel.' })
+      return
+    }
+    f.text().then((t) => this.subTake(t, f.name))
+    if (!this.state.subName.trim() || this.state.subName === 'untertitel')
+      this.setState({ subName: f.name.replace(/\.(srt|vtt|txt)$/i, '') })
+  }
+
+  subVideoFile(e) {
+    const f = e.target.files && e.target.files[0]
+    e.target.value = ''
+    if (!f) return
+    if (!/^video\//.test(f.type) && !/\.(mp4|mov|m4v|webm)$/i.test(f.name)) {
+      this.setState({ subStatus: 'Bitte eine Videodatei wählen (MP4 oder MOV).' })
+      return
+    }
+    if (this.state.subVideo) URL.revokeObjectURL(this.state.subVideo)
+    this.setState({ subVideo: URL.createObjectURL(f) })
+  }
+
+  setCue(i, patch) {
+    this.setState({ subCues: this.state.subCues.map((c, j) => (j === i ? { ...c, ...patch } : c)) })
+  }
+
+  subRef = (el) => {
+    this.subEl = el
+    if (this.subRaf) cancelAnimationFrame(this.subRaf)
+    this.subRaf = 0
+    if (!el) return
+    const tick = () => {
+      this.drawSubPreview()
+      this.subRaf = requestAnimationFrame(tick)
+    }
+    this.subRaf = requestAnimationFrame(tick)
+  }
+
+  drawSubPreview() {
+    const el = this.subEl
+    if (!el) return
+    const [W, H] = this.state.subFormat === '169' ? [960, 540] : [540, 960]
+    if (el.width !== W) {
+      el.width = W
+      el.height = H
+    }
+    const v = this.subVideoEl
+    const t = v && this.state.subVideo ? v.currentTime : this.subT || 0
+    const cues = this.state.subCues
+    const i = cueAt(cues, t)
+    const key = [W, i, i >= 0 ? cues[i].text : '', JSON.stringify(this.subSpec())].join('|')
+    if (key === this.subKey) return // nothing changed since the last frame
+    this.subKey = key
+    const ctx = el.getContext('2d')
+    drawSubtitle(ctx, i >= 0 ? cues[i].text : '', this.subSpec(), W, H)
+    if (this.subSlider && !(v && this.state.subVideo)) this.subSlider.value = String(t)
+    const cur = i
+    if (cur !== this.state.subCur) this.setState({ subCur: cur })
+  }
+
+  async saveSubMov() {
+    const st = this.state
+    if (st.subBusy || !st.subCues.length) return
+    const dur = this.subDuration()
+    const plan = subtitleFrames(st.subCues, SUB_FPS, 0, dur)
+    const [W, H] = this.subSize()
+    this.setState({ subBusy: true, subStatus: 'Bilder werden berechnet …' })
+    try {
+      const cv = document.createElement('canvas')
+      cv.width = W
+      cv.height = H
+      const ctx = cv.getContext('2d')
+      const png = () =>
+        new Promise((res, rej) =>
+          cv.toBlob(
+            (b) => (b ? b.arrayBuffer().then((a) => res(new Uint8Array(a)), rej) : rej(new Error('png'))),
+            'image/png'
+          )
+        )
+      // Every distinct picture is drawn and encoded once; the frames refer to it.
+      const pics = new Map()
+      const ids = [...new Set(plan)]
+      for (let k = 0; k < ids.length; k++) {
+        const id = ids[k]
+        drawSubtitle(ctx, id >= 0 ? st.subCues[id].text : '', this.subSpec(), W, H)
+        pics.set(id, await png())
+        if (k % 5 === 4)
+          this.setState({ subStatus: 'Bilder werden berechnet … ' + (k + 1) + ' / ' + ids.length })
+      }
+      // Repeated frames are the same array: the .mov stores each picture once.
+      const frames = plan.map((id) => pics.get(id))
+      this.setState({ subStatus: 'Video wird geschrieben …' })
+      const blob = new Blob([movPng(frames, { width: W, height: H, fps: SUB_FPS })], {
+        type: 'video/quicktime'
+      })
+      const size = blob.size
+      this.download(
+        blob,
+        (st.subName.trim() || 'untertitel') + (st.subFormat === '169' ? '-16x9' : '') + '.mov'
+      )
+      this.setState({
+        subBusy: false,
+        subStatus:
+          'Video geladen: ' +
+          Math.round(dur) +
+          ' Sekunden, ' +
+          (size < 1_000_000 ? '< 1' : Math.round(size / 1_000_000)) +
+          ' MB, transparent. In Premiere am Anfang des Clips auf die Spur darüber legen.'
+      })
+    } catch (err) {
+      this.setState({ subBusy: false, subStatus: err.message || 'Export fehlgeschlagen.' })
+    }
+  }
+
+  saveSrt() {
+    const [W, H] = this.subSize()
+    const blob = new Blob([toSrt(this.state.subCues, subMaxChars(W, H))], { type: 'application/x-subrip' })
+    this.download(blob, (this.state.subName.trim() || 'untertitel') + '.srt')
+  }
+
+  download(blob, name) {
+    const u = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = u
+    link.download = name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(u), 4000)
+  }
+
+  renderSubtitleTool(): ReactNode {
+    const st = this.state
+    const field =
+      "width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 500 16px 'Roboto', sans-serif"
+    const btn = (on) =>
+      css(
+        `min-height: 40px; padding: 0 10px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`
+      )
+    const [W, H] = this.subSize()
+    const cues = st.subCues
+    const warnings = cueWarnings(cues, subMaxChars(W, H))
+    const fileBtn = (label, accept, onChange, main = false) => (
+      <label
+        className="btn"
+        style={css(
+          (main ? BTN_MAIN : BTN_OUTLINE) +
+            '; position: relative; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px'
+        )}
+      >
+        {label}
+        <input
+          type="file"
+          accept={accept}
+          onChange={onChange}
+          style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
+        />
+      </label>
+    )
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Untertitel im Raster-Look</div>
+        <div style={css(HINT)}>
+          Das Transkript macht Premiere oder Canva, hier bekommt es den Bajour-Look. Premiere: im Fenster
+          «Text» transkribieren, «Untertitel erstellen», dann «Untertitel exportieren» als .srt. Canva: die
+          Untertitel als .srt- oder .vtt-Datei herunterladen. Schweizerdeutsch transkribiert Canva oft besser.
+        </div>
+        {fileBtn(
+          'Untertitel-Datei laden (.srt, .vtt)',
+          '.srt,.vtt,.txt,text/plain,text/vtt',
+          (e) => this.subFile(e),
+          true
+        )}
+        <textarea
+          aria-label="Untertitel einfügen"
+          placeholder={'oder hier einfügen:\n1\n00:00:01,000 --> 00:00:03,500\nGrüezi mitenand'}
+          rows={3}
+          onPaste={(e) => {
+            const t = e.clipboardData.getData('text')
+            if (parseSubtitles(t).length) {
+              e.preventDefault()
+              this.subTake(t, 'der Zwischenablage')
+            }
+          }}
+          style={css(field + '; min-height: 70px; padding: 6px 8px; font-weight: 400; font-size: 14px')}
+        />
+        <div role="status" style={css(STATUS)}>
+          {st.subStatus}
+        </div>
+        {cues.length ? (
+          <>
+            <div style={css('font-size: 14px; font-weight: 500')}>
+              Texte ({cues.length} Untertitel, {shortTime(subtitleDuration(cues))})
+            </div>
+            <div
+              style={css(
+                'display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow: auto; padding-right: 4px'
+              )}
+            >
+              {cues.map((c, i) => (
+                <div
+                  key={i}
+                  style={css(
+                    `display: grid; grid-template-columns: 64px 1fr 26px; gap: 6px; align-items: start; padding: 4px; border-radius: 6px; background: ${i === st.subCur ? '#ffffff' : 'transparent'}`
+                  )}
+                >
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label={'Zu Untertitel ' + (i + 1) + ' springen'}
+                    onClick={() => {
+                      this.subT = c.start + 0.01
+                      if (this.subVideoEl && st.subVideo) this.subVideoEl.currentTime = c.start + 0.01
+                    }}
+                    style={css(
+                      "border: none; background: transparent; color: #770A6A; font: 500 12px 'Roboto', sans-serif; text-align: left; padding: 6px 0; cursor: pointer"
+                    )}
+                  >
+                    {shortTime(c.start)}
+                  </button>
+                  <textarea
+                    aria-label={'Text von Untertitel ' + (i + 1)}
+                    value={c.text}
+                    rows={2}
+                    onChange={(e) => this.setCue(i, { text: e.target.value })}
+                    style={css(
+                      field + '; min-height: 52px; padding: 4px 6px; font-size: 14px; resize: vertical'
+                    )}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label={'Untertitel ' + (i + 1) + ' entfernen'}
+                    onClick={() => this.setState({ subCues: cues.filter((_, j) => j !== i) })}
+                    style={css(
+                      "border: none; background: transparent; color: #770A6A; font: 700 18px 'Roboto', sans-serif; cursor: pointer; padding: 6px 0"
+                    )}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            {warnings.length ? (
+              <ul style={css(HINT + '; margin: 0; padding-left: 18px')}>
+                {warnings.slice(0, 6).map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        ) : null}
+        <div style={css('font-size: 14px; font-weight: 500')}>Darstellung</div>
+        <div
+          role="radiogroup"
+          aria-label="Darstellung"
+          style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
+        >
+          {SUB_STYLES.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="radio"
+              aria-checked={st.subStyle === v.id}
+              className="btn"
+              onClick={() => this.setState({ subStyle: v.id })}
+              style={btn(st.subStyle === v.id)}
+            >
+              {v.name}
+            </button>
+          ))}
+        </div>
+        <div style={css(HINT)}>{(SUB_STYLES.find((v) => v.id === st.subStyle) || SUB_STYLES[0]).hint}</div>
+        <div style={css('font-size: 14px; font-weight: 500')}>Farben</div>
+        <div
+          role="radiogroup"
+          aria-label="Farben"
+          style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
+        >
+          {LT_PRESETS.map((pr) => (
+            <button
+              key={pr.id}
+              type="button"
+              role="radio"
+              aria-checked={st.subPreset === pr.id}
+              className="btn"
+              onClick={() => this.setState({ subPreset: pr.id })}
+              style={css(
+                `display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; border-radius: 8px; cursor: pointer; background: #ffffff; font: 500 13px 'Roboto', sans-serif; color: #1a1a1a; border: 3px solid ${st.subPreset === pr.id ? '#FF0D63' : '#e6c7bb'}`
+              )}
+            >
+              <span
+                aria-hidden="true"
+                style={css(`width: 24px; height: 14px; background: ${pr.nameBg}; border: 1px solid #c9b2aa`)}
+              />
+              {pr.name.split(' / ')[0]}
+            </button>
+          ))}
+        </div>
+        <div style={css('font-size: 14px; font-weight: 500')}>Lage</div>
+        <div
+          role="radiogroup"
+          aria-label="Lage"
+          style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
+        >
+          {[
+            ['unten', 'Unten'],
+            ['mitte', 'Mitte']
+          ].map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={st.subPlace === id}
+              className="btn"
+              onClick={() => this.setState({ subPlace: id })}
+              style={btn(st.subPlace === id)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <div style={css('font-size: 14px; font-weight: 500')}>Format</div>
+        {this.formatPicker(SUB_FORMATS, st.subFormat, (id) => this.setState({ subFormat: id }))}
+        <div
+          style={css(
+            'display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #e6c7bb; padding-top: 12px'
+          )}
+        >
+          <button
+            type="button"
+            className="btn"
+            disabled={st.subBusy || !cues.length}
+            onClick={() => this.saveSubMov()}
+            style={css(BTN_MAIN + '; padding: 0 18px')}
+          >
+            {st.subBusy ? 'Wird berechnet …' : 'Video laden (.mov, transparent)'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!cues.length}
+            onClick={() => this.saveSrt()}
+            style={css(BTN_OUTLINE + '; padding: 0 14px')}
+          >
+            Korrigierte Untertitel (.srt)
+          </button>
+          <div style={css(HINT)}>
+            Das Video ({W} × {H} px, {SUB_FPS} Bilder pro Sekunde, PNG mit Transparenz) ist so lang wie das
+            geladene Video oder bis zum letzten Untertitel. In Premiere am Anfang des Clips auf die Spur
+            darüber legen. Die .srt-Datei geht zurück in Premiere oder Canva, wenn dort gestaltet wird.
+          </div>
+        </div>
+      </>
+    )
+    const right = (
+      <div style={css('display: flex; flex-direction: column; gap: 10px; align-items: flex-start')}>
+        <div
+          style={css(
+            `position: relative; width: ${st.subFormat === '169' ? previewWidth(560, 16, 9) : previewWidth(400, 9, 16)}; aspect-ratio: ${st.subFormat === '169' ? '16 / 9' : '9 / 16'}; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 6px rgba(0,0,0,0.18); background: repeating-conic-gradient(#e9e9e9 0% 25%, #ffffff 0% 50%) 0 0 / 40px 40px`
+          )}
+        >
+          {st.subVideo ? (
+            <video
+              ref={(el) => (this.subVideoEl = el)}
+              src={st.subVideo}
+              controls
+              playsInline
+              style={css(
+                'position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000'
+              )}
+            />
+          ) : null}
+          <canvas
+            ref={this.subRef}
+            role="img"
+            aria-label="Vorschau der Untertitel"
+            style={css('position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none')}
+          />
+        </div>
+        {!st.subVideo ? (
+          <input
+            ref={(el) => (this.subSlider = el)}
+            type="range"
+            aria-label="Zeitpunkt"
+            min={0}
+            max={Math.max(1, subtitleDuration(cues))}
+            step={1 / SUB_FPS}
+            defaultValue={0}
+            onInput={(e) => (this.subT = Number(e.target.value))}
+            style={css('width: min(100%, 400px)')}
+          />
+        ) : null}
+        <div style={css('display: flex; gap: 6px; flex-wrap: wrap')}>
+          {fileBtn(
+            st.subVideo ? 'Anderes Video …' : 'Video zur Vorschau laden …',
+            'video/*,.mp4,.mov,.m4v',
+            (e) => this.subVideoFile(e)
+          )}
+        </div>
+        <div style={css(HINT + '; max-width: 400px')}>
+          Das Video bleibt im Browser und wird nirgends hochgeladen: Es dient nur der Vorschau und bestimmt
+          die Länge des Exports. Die Untertitel stehen über Instagrams Bildtext und Knöpfen.
+        </div>
+      </div>
+    )
+    return this.columns(left, right)
+  }
+
   renderLowerThirdTool(): ReactNode {
     const st = this.state
     const field =
@@ -7443,6 +7917,28 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             : this.drawDemoClip(c, W, H, which)
         this.composeTr(ctx, W, H, Math.min(t, trDur), { ...tr, dur: trDur }, clip, false)
       })
+    // Subtitles: two cues taking turns over the example photo.
+    const subtitle = (style) =>
+      this.loopRef('sub-' + style, (el, now) => {
+        const W = 360,
+          H = 640,
+          ctx = this.pfSize(el, W, H),
+          t = now % 4
+        ctx.clearRect(0, 0, W, H)
+        this.pfPhoto(ctx, W, H, j0, 'A')
+        const pr = LT_PRESETS[0]
+        const c = (this.pfSubCv = this.pfSubCv || document.createElement('canvas'))
+        c.width = W
+        c.height = H
+        drawSubtitle(
+          c.getContext('2d'),
+          t < 2 ? 'So sehen Untertitel im Raster-Look aus' : 'aus Premiere oder Canva übernommen',
+          { style, place: 'unten', bg: pr.nameBg, fg: pr.nameFg },
+          W,
+          H
+        )
+        ctx.drawImage(c, 0, 0)
+      })
     const v = d ? this.vals() : null
     const slides = v ? v.slides.slice(0, 6) : []
     return (
@@ -7564,6 +8060,12 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                         Formate: Wiederkehrende Posts, Kurz-News und Grafiken auch als Post 3:4, Quadrat und
                         Story 9:16 (ohne Text in Instagrams Leisten); das Carousel auch in 3:4; die Bauchbinde
                         auch 16:9.
+                      </>,
+                      <>
+                        {go('Social', 'Untertitel')}: Untertitel aus Premiere oder Canva (.srt, .vtt) im
+                        Raster-Look, Texte korrigierbar, Vorschau über dem eigenen Video, Export als
+                        transparentes Video oder als bereinigte .srt-Datei. Wahlsonntag: Majorzwahlen in
+                        Basel-Stadt automatisch von data.bs.ch.
                       </>,
                       <>
                         Neue Reiter: Social (Posts, Story & Reel), Web und Video (Bauchbinde, Blenden &
@@ -7877,7 +8379,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
 
         {section(
           'Social',
-          'Carousels aus dem Artikel, Reel-Titelbilder im 3:4-sicheren Bereich, animierte Bauchbinden, Story-Overlays, Blenden und Glitches für Reels und TikToks.',
+          'Carousels aus dem Artikel, Reel-Titelbilder im 3:4-sicheren Bereich und Story-Overlays. Dazu aus dem Reiter Video: animierte Bauchbinden, Blenden und Glitches und Untertitel für Reels, TikToks und Videos.',
           <>
             <h3 style={css(H3 + '; font-size: 18px')}>Instagram-Carousel</h3>
             {row(
@@ -7963,6 +8465,19 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     'Raster-Glitch'
                   ),
                   '200px'
+                )}
+              </>
+            )}
+            <h3 style={css(H3 + '; font-size: 18px')}>Untertitel</h3>
+            {row(
+              <>
+                {SUB_STYLES.map((x) =>
+                  item(
+                    x.name,
+                    x.hint,
+                    cv(subtitle(x.id), '9 / 16', '200px', 'Untertitel: ' + x.name),
+                    '200px'
+                  )
                 )}
               </>
             )}
@@ -8091,7 +8606,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 <>
                   {section(
                     'Wiederkehrende Posts',
-                    'Wiederkehrende Grafik-Posts, bisher in Adobe Express: Abstimmungssonntag, Wahlsonntag, Kulturtipp und «Bajour, was lauft?». Im Generator unter Social › Wiederkehrende Posts, Inhalte von Hand (beim Abstimmungssonntag vom BFS), Fotos zum Hochladen. Texte hier sind Platzhalter.',
+                    'Wiederkehrende Grafik-Posts, bisher in Adobe Express: Abstimmungssonntag, Wahlsonntag, Kulturtipp und «Bajour, was lauft?». Im Generator unter Social › Wiederkehrende Posts, Inhalte von Hand (beim Abstimmungssonntag vom BFS, beim Wahlsonntag für Basel-Stadt von data.bs.ch), Fotos zum Hochladen. Texte hier sind Platzhalter.',
                     SERIES.map((x) => (
                       <div key={x.id} style={css('display: flex; flex-direction: column; gap: 12px')}>
                         <h3 style={css(H3 + '; font-size: 18px')}>{x.name}</h3>
@@ -8241,7 +8756,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       >
         {tab('social', 'Social', 'Posts, Stories und Reels')}
         {tab('web', 'Web', 'Bilder für bajour.ch')}
-        {tab('video', 'Video', 'Bauchbinden und Blenden für Premiere')}
+        {tab('video', 'Video', 'Bauchbinden, Blenden, Untertitel')}
         {tab('portfolio', 'Portfolio', 'So sieht der neue Look aus')}
       </div>
     )
@@ -8265,11 +8780,20 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 'blenden',
                 'Blenden & Glitches',
                 'Übergänge, Masken und Glitches aus dem Punktraster als Video.'
+              ],
+              [
+                'untertitel',
+                'Untertitel',
+                'Untertitel aus Premiere oder Canva (.srt) im Raster-Look, als transparentes Video.'
               ]
             ]
           }
         ])}
-        {st.videoTool === 'blenden' ? this.renderTransitionTool() : this.renderLowerThirdTool()}
+        {st.videoTool === 'blenden'
+          ? this.renderTransitionTool()
+          : st.videoTool === 'untertitel'
+            ? this.renderSubtitleTool()
+            : this.renderLowerThirdTool()}
       </>
     )
   }

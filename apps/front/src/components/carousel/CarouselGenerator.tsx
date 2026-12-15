@@ -336,6 +336,13 @@ const STEPS = [
   [4, 'Vorschau & Export']
 ]
 const HINT = 'font-size: 12px; line-height: 1.4; color: #3d3d3d'
+// Coats of arms built in (public domain, public/wappen): offered for vote and election slides and
+// the story overlay, so nobody has to look for the files.
+const WAPPEN = [
+  { key: 'bs', name: 'Basel-Stadt', src: '/wappen/bs.svg' },
+  { key: 'bl', name: 'Basel-Landschaft', src: '/wappen/bl.svg' },
+  { key: 'ch', name: 'Schweiz', src: '/wappen/ch.svg' }
+]
 const STATUS = 'font-size: 13px; line-height: 1.4; color: #3d3d3d'
 
 function makeDeck(art) {
@@ -3297,6 +3304,16 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     im.onerror = () => this.setState({ ovStatus: 'Diese Datei konnte nicht gelesen werden.' })
     im.src = URL.createObjectURL(f)
   }
+  ovWappen(key) {
+    const w = WAPPEN.find((x) => x.key === key)
+    if (!w) return
+    const im = new Image()
+    im.onload = () => {
+      this.ovEmblem = { img: im, w: im.naturalWidth || 600, h: im.naturalHeight || 600 }
+      this.setState({ ovEmblemName: 'Wappen ' + w.name, ovStatus: '' })
+    }
+    im.src = w.src
+  }
   ovBgFile(e) {
     const f = e.target.files && e.target.files[0]
     e.target.value = ''
@@ -4443,6 +4460,29 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       fmt.h
     )
   }
+  /** Index of a built-in coat of arms among the post's photos; added on first use. */
+  wappenPhoto(key) {
+    const w = WAPPEN.find((x) => x.key === key)
+    const list = this.state.seriesPhotos
+    const at = list.findIndex((p) => p.builtin === key)
+    if (at >= 0 || !w) return at
+    this.loadImg(w.src)
+    this.setState((st) => ({
+      seriesPhotos: st.seriesPhotos.concat([
+        {
+          img: w.src,
+          credit: '',
+          caption: 'Wappen ' + w.name,
+          full: true,
+          use: false,
+          own: false,
+          builtin: key,
+          regions: []
+        }
+      ])
+    }))
+    return list.length
+  }
   seriesUpload(e) {
     this.takeUpload(e, (ph) => this.setState((s) => ({ seriesPhotos: s.seriesPhotos.concat([ph]) })))
   }
@@ -4665,14 +4705,59 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         </label>
         <select id={id} value={value} onChange={(e) => onChange(Number(e.target.value))} style={css(field)}>
           <option value={-1}>Kein Foto</option>
-          {photos.map((p, j) => (
-            <option key={j} value={j}>
-              {'Foto ' + (j + 1) + ' · ' + String(p.caption || '').slice(0, 40)}
-            </option>
-          ))}
+          {photos.map((p, j) =>
+            p.builtin ? null : (
+              <option key={j} value={j}>
+                {'Foto ' + (j + 1) + ' · ' + String(p.caption || '').slice(0, 40)}
+              </option>
+            )
+          )}
         </select>
       </>
     )
+    // Coat of arms: the built-in ones first (added to the photos on first use), then uploads.
+    const emblemSelect = (id, value, onChange) => {
+      const wv = (w) => {
+        const at = photos.findIndex((p) => p.builtin === w.key)
+        return at >= 0 ? String(at) : 'w:' + w.key
+      }
+      return (
+        <>
+          <label htmlFor={id} style={css(LBL)}>
+            Wappen (gross und blass unten links)
+          </label>
+          <select
+            id={id}
+            value={String(value)}
+            onChange={(e) => {
+              const v = e.target.value
+              onChange(v.startsWith('w:') ? this.wappenPhoto(v.slice(2)) : Number(v))
+            }}
+            style={css(field)}
+          >
+            <option value="-1">Kein Wappen</option>
+            <optgroup label="Wappen">
+              {WAPPEN.map((w) => (
+                <option key={w.key} value={wv(w)}>
+                  {w.name}
+                </option>
+              ))}
+            </optgroup>
+            {photos.some((p) => !p.builtin) ? (
+              <optgroup label="Hochgeladen">
+                {photos.map((p, j) =>
+                  p.builtin ? null : (
+                    <option key={j} value={String(j)}>
+                      {'Foto ' + (j + 1) + ' · ' + String(p.caption || '').slice(0, 40)}
+                    </option>
+                  )
+                )}
+              </optgroup>
+            ) : null}
+          </select>
+        </>
+      )
+    }
     const group = (children, key) => (
       <div
         key={key}
@@ -4748,25 +4833,27 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         {group(
           <>
             <div style={css(LBL)}>Fotos</div>
-            {photos.map((p, j) => (
-              <div key={j} style={css('display: flex; gap: 6px; align-items: center')}>
-                <span style={css('font-size: 13px; flex: 0 0 auto')}>{'Foto ' + (j + 1)}</span>
-                <input
-                  type="text"
-                  aria-label={'Credit Foto ' + (j + 1)}
-                  value={p.credit}
-                  placeholder="Credit, z. B. Name / Agentur"
-                  onChange={(e) =>
-                    this.setState((s) => ({
-                      seriesPhotos: s.seriesPhotos.map((q, i) =>
-                        i === j ? { ...q, credit: e.target.value } : q
-                      )
-                    }))
-                  }
-                  style={css(field + '; min-height: 34px; font-size: 14px')}
-                />
-              </div>
-            ))}
+            {photos.map((p, j) =>
+              p.builtin ? null : (
+                <div key={j} style={css('display: flex; gap: 6px; align-items: center')}>
+                  <span style={css('font-size: 13px; flex: 0 0 auto')}>{'Foto ' + (j + 1)}</span>
+                  <input
+                    type="text"
+                    aria-label={'Credit Foto ' + (j + 1)}
+                    value={p.credit}
+                    placeholder="Credit, z. B. Name / Agentur"
+                    onChange={(e) =>
+                      this.setState((s) => ({
+                        seriesPhotos: s.seriesPhotos.map((q, i) =>
+                          i === j ? { ...q, credit: e.target.value } : q
+                        )
+                      }))
+                    }
+                    style={css(field + '; min-height: 34px; font-size: 14px')}
+                  />
+                </div>
+              )
+            )}
             <label
               className="btn"
               style={css(
@@ -5034,7 +5121,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     'Basel-Stadt'
                   )}
                   {this.renderVoteRows(g, j)}
-                  {photoSelect('se-ve' + j, 'Wappen (gross und blass unten links)', g.emblem ?? -1, (v) =>
+                  {emblemSelect('se-ve' + j, g.emblem ?? -1, (v) =>
                     this.setSeriesItem('votes', j, { emblem: v })
                   )}
                   <button
@@ -5200,9 +5287,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                       (v) => setRace({ note: v }),
                       'Absolutes Mehr: 21’345 · Stimmbeteiligung 41 %'
                     )}
-                    {photoSelect('se-re' + j, 'Wappen (gross und blass unten links)', r.emblem ?? -1, (v) =>
-                      setRace({ emblem: v })
-                    )}
+                    {emblemSelect('se-re' + j, r.emblem ?? -1, (v) => setRace({ emblem: v }))}
                     <div style={css(HINT)}>
                       Porträts und Wappen zuerst oben unter «Fotos» hochladen, dann hier wählen. Freigestellte
                       Porträts (PNG) wirken am besten.
@@ -7529,6 +7614,23 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
               </button>
             ) : null}
           </div>
+          {!sales ? (
+            <div style={css('display: flex; flex-wrap: wrap; gap: 6px; align-items: center')}>
+              <span style={css('font-size: 13px')}>oder:</span>
+              {WAPPEN.map((w) => (
+                <button
+                  key={w.key}
+                  type="button"
+                  className="btn"
+                  aria-pressed={st.ovEmblemName === 'Wappen ' + w.name}
+                  onClick={() => this.ovWappen(w.key)}
+                  style={css(BTN_OUTLINE + '; padding: 0 10px; min-height: 36px')}
+                >
+                  {w.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
           {st.ovEmblemName ? <div style={css(HINT)}>{'«' + st.ovEmblemName + '»'}</div> : null}
           {radios(
             'Wappen oder Logo',

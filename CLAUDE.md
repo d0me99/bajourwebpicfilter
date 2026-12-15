@@ -183,7 +183,8 @@ cantons' federal results, shortens the official titles (`shortTitle`), no date =
 questions and uncounted votes become notes, `voteDayGroups` in `series.ts`; opening the tool shows the newest
 state with «ausgezählt / Zwischenstand / noch offen» per vote, `voteDayHeadline`, and «Jede Minute automatisch
 aktualisieren» refills the levels when the BFS publishes new numbers; a level may carry a coat of arms, `emblem`,
-an uploaded picture drawn large and faint at the bottom left, kept when numbers refresh), «Wahlsonntag» (`races`:
+Basel-Stadt, Basel-Landschaft or Schweiz built in (`WAPPEN`, `public/wappen`, public domain; `wappenPhoto` adds one to the
+post's photos on first use) or an uploaded picture, drawn large and faint at the bottom left, kept when numbers refresh), «Wahlsonntag» (`races`:
 per election «Duell» — 2–3 candidates side by side, portrait or dotted monogram, «Name, Partei», value, one raster bar
 split between them, the leader solid — or «Gewählt ist …» — banner, large portrait, the others listed; values in
 percent or votes, `raceCandidates`, `drawRace`; «Resultate von data.bs.ch laden» fills them from `GET /carousel/elections[?id=]`

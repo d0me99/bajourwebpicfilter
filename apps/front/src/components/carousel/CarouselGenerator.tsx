@@ -8432,7 +8432,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   'Sales',
                   'Kurz-News',
                   'Web',
-                  'Grafik & Statistik'
+                  'Grafik & Statistik',
+                  'Präsentation'
                 ].map((t) => (
                   <span key={t} style={css('font-size: 15px')}>
                     {go(t)}
@@ -8444,6 +8445,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   {box(
                     'Neu',
                     list([
+                      <>
+                        {go('Präsentation')}: PowerPoint-Vorlage im Rasterfilm-Look zum Herunterladen, mit
+                        Layouts für Titel, Kapitel, Text, Bild, Zahl, Grafik und Zitat.
+                      </>,
                       <>
                         {go('Video')}: Foto in Bewegung. Ein Foto im Look als kurzes Video (H.264, .mov) für
                         Reels und Stories: Raster baut sich auf, langsamer Zoom oder wanderndes Fenster.
@@ -9187,6 +9192,21 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
               )}
             </>
           ) : null
+        )}
+        {section(
+          'Präsentation',
+          'Eine PowerPoint-Vorlage im selben Look: Titel, Kapitel, Text, Bild und Text, grosse Zahl, Grafik, Zitat und Schluss, mit Logo und Punktraster in den Layouts und den Bajour-Farben als Designfarben. Schrift Roboto (gratis bei Google Fonts). Fotos vorher im Generator rastern und als PNG einfügen.',
+          <a
+            href="/vorlagen/bajour-praesentation.pptx"
+            download
+            className="btn"
+            style={css(
+              BTN_MAIN +
+                '; display: inline-flex; align-items: center; padding: 0 18px; text-decoration: none; align-self: flex-start'
+            )}
+          >
+            PowerPoint-Vorlage herunterladen (.pptx)
+          </a>
         )}
         {section(
           'Kurz-News',

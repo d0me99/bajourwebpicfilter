@@ -245,6 +245,9 @@ image, teaser and link preview. «CI im Härtetest» (`LOOK_CASES`) shows curate
 look holds and where it struggles; «Serien-Posts» and «Sales» show the recurring formats.
 «Freistellen im Härtetest» shows curated bajour.ch photos where the person cut-out works or
 is still unclear (`CUT_CASES` in `lib/carousel/cutcases.ts`, normal look beside «Person fein»).
+Its section «Präsentation» links the PowerPoint template `public/vorlagen/bajour-praesentation.pptx`, built by
+`node scripts/make-template.mts` (pptxgenjs, jszip; logo from `LOGO_PATHS` and the dot raster rasterised with sharp,
+eight layouts, the palette as theme colours) — run it and commit the .pptx after a change to the look.
 It is also public, without sign-in, at `/portfolio` (`PublicPortfolio`, `publicView`, not indexed): the
 generator then talks to `/api/public/*` → `/carousel/public/portfolio` (latest articles and Kurz-News, cached
 10 minutes in memory, `ttlCache` in `public.ts`) and `/carousel/public/article` (only articles from that list),

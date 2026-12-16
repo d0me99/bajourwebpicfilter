@@ -83,6 +83,18 @@ import {
 } from '@/lib/carousel/lowerthird'
 import { zipStore } from '@/lib/carousel/zip'
 import {
+  MOTION_FORMATS,
+  MOTION_FPS,
+  MOTION_SECONDS,
+  MOTION_STYLES,
+  motionFileName,
+  motionFormat,
+  motionFrames,
+  revealRadius,
+  windowAt,
+  zoomRect
+} from '@/lib/carousel/motion'
+import {
   PORTRAIT_LOOKS,
   PORTRAIT_SHAPES,
   PORTRAIT_SIZES,
@@ -90,7 +102,7 @@ import {
   portraitFileNames,
   portraitSize
 } from '@/lib/carousel/portrait'
-import { movPng } from '@/lib/carousel/mov'
+import { movH264, movPng } from '@/lib/carousel/mov'
 import {
   SUB_FORMATS,
   SUB_FPS,
@@ -692,6 +704,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
   }
   componentWillUnmount() {
     if (this.raf) cancelAnimationFrame(this.raf)
+    if (this.motionRaf) cancelAnimationFrame(this.motionRaf)
     if (this.ltRaf) cancelAnimationFrame(this.ltRaf)
     if (this.subRaf) cancelAnimationFrame(this.subRaf)
     if (this.state.subVideo) URL.revokeObjectURL(this.state.subVideo)
@@ -1429,6 +1442,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       )
     // Where the coarse windows ended up (0 … 1 of the layer), for the unrastered window and the editor.
     res.win = ex.winOut || []
+    // A moving picture asks for a new layer every frame: keeping them would fill the memory.
+    if (o.noCache) return res
     if (Object.keys(this.layerCache).length > 80) this.layerCache = {}
     this.layerCache[cacheKey] = res
     return res
@@ -8430,6 +8445,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     'Neu',
                     list([
                       <>
+                        {go('Video')}: Foto in Bewegung. Ein Foto im Look als kurzes Video (H.264, .mov) für
+                        Reels und Stories: Raster baut sich auf, langsamer Zoom oder wanderndes Fenster.
+                      </>,
+                      <>
                         {go('Web')}: Porträts für Teamseite, Autorenzeilen und Antworten. Mehrere Fotos auf
                         einmal, freigestellt, gleich zugeschnitten, rund, quadratisch oder 4:5, als ZIP.
                       </>,
@@ -8868,6 +8887,36 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 )}
               </>
             )}
+            <h3 style={css(H3 + '; font-size: 18px')}>Foto in Bewegung</h3>
+            {row(
+              <>
+                {MOTION_STYLES.filter((x) => x.id !== 'fenster').map((x) =>
+                  item(
+                    x.name,
+                    x.hint,
+                    cv(
+                      this.loopRef('pf-motion-' + x.id, (el, now) => {
+                        const ctx = this.pfSize(el, 216, 384)
+                        const d2 = this.deck()
+                        const ph = d2 && d2.photos[x.id === 'zoom' ? j1 : j0]
+                        this.drawMotionFrame(
+                          ctx,
+                          216,
+                          384,
+                          (now % 4) / 3.4,
+                          ph ? { ...ph, full: true } : null,
+                          x.id
+                        )
+                      }),
+                      '9 / 16',
+                      '200px',
+                      'Foto in Bewegung: ' + x.name
+                    ),
+                    '200px'
+                  )
+                )}
+              </>
+            )}
           </>
         )}
 
@@ -9227,6 +9276,379 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     )
   }
 
+  /** «Foto in Bewegung»: the photos to choose from, the article's first, then uploads. */
+  motionPhotos() {
+    const d = this.deck()
+    return [...(d ? d.photos.map((p) => ({ ...p, full: true })) : []), ...(this.state.motionUploads || [])]
+  }
+  motionPhoto() {
+    const all = this.motionPhotos()
+    return all.find((p) => p.img === this.state.motionPick) || all[0] || null
+  }
+  /**
+   * One frame at time t (0 … 1) of the clip, W × H. The raster is the editor's look; its cell is
+   * fixed in pixels of the frame, so zooming makes the raster finer, never coarser.
+   */
+  drawMotionFrame(ctx, W, H, t, photo, style) {
+    const st = this.state
+    ctx.fillStyle = st.paper
+    ctx.fillRect(0, 0, W, H)
+    const img = photo ? this.ready(this.imgs[photo.img]) : null
+    if (!img) {
+      if (photo) this.loadImg(photo.img)
+      return
+    }
+    const fr = this.frame(img, true),
+      on = this.onRegs(photo),
+      f0 = on[0]
+    const fx = f0 ? f0.x + f0.w / 2 : 0.5,
+      fy = f0 ? f0.y + f0.h / 2 : 0.45
+    const base = this.cropRect(fr, fx, fy, 1, W / H)
+    const unit = Math.min(W, H) / 1080
+    const cell0 = st.autoCell ? st.cell * this.shotFactor(photo) : st.cell
+    const fixedCell = Math.max(1.5, Math.round(cell0 * unit * 100) / 100)
+    const ph = { ...photo, full: true }
+    const layer = (rect, o) => {
+      const regs = this.mapRegions(on, rect)
+      return this.rasterLayer(
+        ph,
+        rect,
+        W,
+        H,
+        'weingart',
+        regs,
+        regs.length ? 'ort' : 'aus',
+        false,
+        'motion',
+        {
+          fixedCell,
+          ...o
+        }
+      )
+    }
+    if (style === 'zoom') {
+      const zr = zoomRect(base, t, (fx - base.x) / base.w, (fy - base.y) / base.h)
+      ctx.putImageData(layer(zr, { noCache: true }), 0, 0)
+    } else if (style === 'fenster') {
+      // Exactly one window (no face windows), placed by hand on its path.
+      const data = this.rasterLayer(ph, base, W, H, 'weingart', [], 'collage', false, 'motion', {
+        fixedCell,
+        noCache: true,
+        win: windowAt(t, W / H)
+      })
+      ctx.putImageData(data, 0, 0)
+    } else {
+      // «aufbau»: the finished picture once, shown through dots that grow in a wave.
+      const key = [
+        photo.img,
+        W,
+        H,
+        fixedCell,
+        st.ink1,
+        st.ink2,
+        st.paper,
+        st.seed,
+        st.colorMode,
+        st.ocol,
+        st.oalpha
+      ].join('|')
+      if (!this.motionBase || this.motionBase.key !== key) {
+        const cv = document.createElement('canvas')
+        cv.width = W
+        cv.height = H
+        cv.getContext('2d').putImageData(layer(base, {}), 0, 0)
+        this.motionBase = { key, cv }
+      }
+      const g = Math.max(fixedCell * 3, Math.min(W, H) / 22)
+      const cols = Math.ceil(W / g),
+        rows = Math.ceil(H / g)
+      if (t >= 0.75) ctx.drawImage(this.motionBase.cv, 0, 0)
+      else {
+        ctx.save()
+        ctx.beginPath()
+        for (let j = 0; j < rows; j++)
+          for (let i = 0; i < cols; i++) {
+            const r = revealRadius(i, j, cols, rows, t) * g * 0.72
+            if (r < 0.5) continue
+            ctx.moveTo((i + 0.5) * g + r, (j + 0.5) * g)
+            ctx.arc((i + 0.5) * g, (j + 0.5) * g, r, 0, Math.PI * 2)
+          }
+        ctx.clip()
+        ctx.drawImage(this.motionBase.cv, 0, 0)
+        ctx.restore()
+      }
+    }
+    if (photo.credit && st.motionCredit !== false)
+      this.credit(ctx, photo, W, H - Math.round(40 * unit), Math.round(40 * unit))
+  }
+  motionRef = (el) => {
+    this.motionEl = el
+    if (this.motionRaf) cancelAnimationFrame(this.motionRaf)
+    this.motionRaf = 0
+    if (!el) return
+    let last = 0
+    const tick = (now) => {
+      this.motionRaf = requestAnimationFrame(tick)
+      if (now - last < 1000 / MOTION_FPS) return
+      last = now
+      const st = this.state,
+        fmt = motionFormat(st.motionFormat || '916')
+      // The preview at about a third of the size, the same picture as the export.
+      const k = fmt.w > fmt.h ? 0.25 : 0.3
+      const W = Math.round(fmt.w * k),
+        H = Math.round(fmt.h * k)
+      if (el.width !== W || el.height !== H) {
+        el.width = W
+        el.height = H
+      }
+      const dur = (st.motionSec || 5) * 1000
+      this.drawMotionFrame(
+        el.getContext('2d'),
+        W,
+        H,
+        (now % (dur + 600)) / dur,
+        this.motionPhoto(),
+        st.motionStyle || 'aufbau'
+      )
+    }
+    this.motionRaf = requestAnimationFrame(tick)
+  }
+  motionUpload(e) {
+    this.takeUpload(e, (p) =>
+      this.setState((s) => ({ motionUploads: (s.motionUploads || []).concat([p]), motionPick: p.img }))
+    )
+  }
+  /** Encodes the clip with the browser's H.264 encoder (WebCodecs) into a QuickTime .mov. */
+  async saveMotion() {
+    const st = this.state,
+      photo = this.motionPhoto()
+    if (!photo || st.motionBusy) return
+    if (typeof VideoEncoder === 'undefined') {
+      this.setState({
+        motionStatus:
+          'Dieser Browser kann kein Video erzeugen. Nimm einen aktuellen Chrome, Edge oder Safari.'
+      })
+      return
+    }
+    const fmt = motionFormat(st.motionFormat || '916'),
+      style = st.motionStyle || 'aufbau',
+      n = motionFrames(st.motionSec || 5)
+    const W = fmt.w,
+      H = fmt.h
+    const config = {
+      codec: 'avc1.640028',
+      width: W,
+      height: H,
+      bitrate: 10_000_000,
+      framerate: MOTION_FPS,
+      avc: { format: 'avc' }
+    }
+    const ok = await VideoEncoder.isConfigSupported(config).catch(() => ({ supported: false }))
+    if (!ok.supported) {
+      this.setState({
+        motionStatus: 'Dieser Browser kann dieses Video nicht kodieren. Versuche Chrome oder Edge.'
+      })
+      return
+    }
+    this.setState({ motionBusy: true, motionStatus: 'Video wird gerechnet …' })
+    const samples = []
+    let avcC = null,
+      failed = null
+    const enc = new VideoEncoder({
+      output: (chunk, meta) => {
+        const data = new Uint8Array(chunk.byteLength)
+        chunk.copyTo(data)
+        samples.push({ data, key: chunk.type === 'key' })
+        const desc = meta && meta.decoderConfig && meta.decoderConfig.description
+        if (desc && !avcC)
+          avcC = new Uint8Array(
+            desc instanceof ArrayBuffer
+              ? desc
+              : desc.buffer.slice(desc.byteOffset, desc.byteOffset + desc.byteLength)
+          )
+      },
+      error: (e) => (failed = e)
+    })
+    try {
+      enc.configure(config)
+      const cv = document.createElement('canvas')
+      cv.width = W
+      cv.height = H
+      const ctx = cv.getContext('2d', { willReadFrequently: true })
+      for (let i = 0; i < n; i++) {
+        this.drawMotionFrame(ctx, W, H, i / (n - 1), photo, style)
+        const frame = new VideoFrame(cv, {
+          timestamp: Math.round((i * 1e6) / MOTION_FPS),
+          duration: Math.round(1e6 / MOTION_FPS)
+        })
+        enc.encode(frame, { keyFrame: i % 50 === 0 })
+        frame.close()
+        if (failed) throw failed
+        if (i % 5 === 4) {
+          this.setState({ motionStatus: 'Video wird gerechnet … ' + Math.round(((i + 1) / n) * 100) + ' %' })
+          await new Promise((r) => setTimeout(r, 0))
+        }
+        while (enc.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 5))
+      }
+      await enc.flush()
+      if (failed) throw failed
+      if (!avcC) throw new Error('no avcC')
+      const mov = movH264(samples, avcC, { width: W, height: H, fps: MOTION_FPS })
+      this.download(new Blob([mov], { type: 'video/quicktime' }), motionFileName(style, fmt.id))
+      this.setState({
+        motionBusy: false,
+        motionStatus:
+          'Fertig: ' +
+          n / MOTION_FPS +
+          ' s, ' +
+          (mov.length / 1e6).toFixed(1).replace('.', ',') +
+          ' MB, H.264.'
+      })
+    } catch (err) {
+      this.setState({
+        motionBusy: false,
+        motionStatus: 'Das Video konnte nicht erzeugt werden. Bitte nochmals versuchen.'
+      })
+    } finally {
+      if (enc.state !== 'closed') enc.close()
+    }
+  }
+  renderMotionTool(): ReactNode {
+    const st = this.state,
+      all = this.motionPhotos(),
+      photo = this.motionPhoto(),
+      fmt = motionFormat(st.motionFormat || '916'),
+      style = st.motionStyle || 'aufbau',
+      sec = st.motionSec || 5
+    const field =
+      "width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid #770A6A; border-radius: 6px; padding: 0 8px; font: 400 16px 'Roboto', sans-serif; background: #ffffff"
+    const pills = (label, items, value, pick, cols) => (
+      <>
+        <div style={css('font-size: 14px; font-weight: 500')}>{label}</div>
+        <div
+          role="radiogroup"
+          aria-label={label}
+          style={css(`display: grid; grid-template-columns: repeat(${cols}, 1fr); gap: 6px`)}
+        >
+          {items.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="radio"
+              aria-checked={value === x.id}
+              className="btn"
+              onClick={() => pick(x.id)}
+              style={css(
+                `min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${value === x.id ? '#770A6A' : 'transparent'}; color: ${value === x.id ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`
+              )}
+            >
+              {x.name}
+            </button>
+          ))}
+        </div>
+      </>
+    )
+    const own = photo && (photo.own || /^blob:/.test(photo.img))
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Foto in Bewegung</div>
+        <div style={css(HINT)}>
+          Ein Foto im Look als kurzes Video (H.264, .mov) für den Anfang eines Reels, als Story-Hintergrund
+          oder als Schnittbild. Farben und Raster wie unter Gestaltung. Das Video entsteht im Browser.
+        </div>
+        <label htmlFor="mo-photo" style={css('font-size: 14px; font-weight: 500')}>
+          Foto
+        </label>
+        <select
+          id="mo-photo"
+          value={photo ? photo.img : ''}
+          onChange={(e) => this.setState({ motionPick: e.target.value })}
+          style={css(field)}
+        >
+          {all.length ? null : <option value="">Noch kein Foto: Artikel wählen oder hochladen</option>}
+          {all.map((p, j) => (
+            <option key={p.img} value={p.img}>
+              {(p.own || /^blob:/.test(p.img) ? 'Hochgeladen · ' : 'Artikel · ') +
+                String(p.caption || 'Foto ' + (j + 1)).slice(0, 50)}
+            </option>
+          ))}
+        </select>
+        <label
+          className="btn"
+          style={css(
+            BTN_OUTLINE +
+              '; position: relative; display: inline-flex; align-items: center; justify-content: center; border-style: dashed'
+          )}
+        >
+          Eigenes Foto hochladen …
+          <input
+            type="file"
+            accept="image/*,.heic,.heif"
+            onChange={(e) => this.motionUpload(e)}
+            style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
+          />
+        </label>
+        {st.uploadStatus ? <div style={css(HINT)}>{st.uploadStatus}</div> : null}
+        {own ? (
+          <input
+            type="text"
+            aria-label="Credit des Fotos"
+            placeholder="Credit, z. B. Name / Agentur"
+            value={photo.credit || ''}
+            onChange={(e) => {
+              const v = e.target.value
+              this.setState((s) => ({
+                motionUploads: s.motionUploads.map((q) => (q.img === photo.img ? { ...q, credit: v } : q))
+              }))
+            }}
+            style={css(field)}
+          />
+        ) : null}
+        {pills('Bewegung', MOTION_STYLES, style, (v) => this.setState({ motionStyle: v }), 1)}
+        <div style={css(HINT)}>{MOTION_STYLES.find((x) => x.id === style).hint}</div>
+        {pills('Format', MOTION_FORMATS, fmt.id, (v) => this.setState({ motionFormat: v }), 3)}
+        {pills(
+          'Dauer',
+          MOTION_SECONDS.map((n) => ({ id: n, name: n + ' Sekunden' })),
+          sec,
+          (v) => this.setState({ motionSec: v }),
+          3
+        )}
+        <label style={css('display: flex; gap: 8px; align-items: center; font-size: 14px')}>
+          <input
+            type="checkbox"
+            checked={st.motionCredit !== false}
+            onChange={(e) => this.setState({ motionCredit: e.target.checked })}
+          />
+          Credit im Bild
+        </label>
+        <button
+          type="button"
+          className="btn"
+          disabled={!photo || st.motionBusy}
+          onClick={() => this.saveMotion()}
+          style={css(BTN_MAIN)}
+        >
+          {st.motionBusy ? 'Wird gerechnet …' : 'Video herunterladen (.mov)'}
+        </button>
+        <div role="status" style={css(STATUS)}>
+          {st.motionStatus}
+        </div>
+      </>
+    )
+    const right = (
+      <canvas
+        ref={this.motionRef}
+        role="img"
+        aria-label={'Vorschau: ' + MOTION_STYLES.find((x) => x.id === style).name}
+        style={css(
+          `display: block; width: ${previewWidth(fmt.w > fmt.h ? 900 : 420, fmt.w, fmt.h)}; aspect-ratio: ${fmt.w} / ${fmt.h}; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,0.18)`
+        )}
+      />
+    )
+    return this.columns(left, right)
+  }
+
   /** Video: animated elements for Premiere, exported as .mov with alpha or a PNG sequence. */
   renderVideo(): ReactNode {
     const st = this.state
@@ -9252,13 +9674,25 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 'Untertitel aus Premiere oder Canva (.srt) im Raster-Look, als transparentes Video.'
               ]
             ]
+          },
+          {
+            label: 'Für Reels und Stories',
+            tools: [
+              [
+                'foto',
+                'Foto in Bewegung',
+                'Ein Foto im Look als kurzes Video: Raster baut sich auf, langsamer Zoom oder wanderndes Fenster.'
+              ]
+            ]
           }
         ])}
-        {st.videoTool === 'blenden'
-          ? this.renderTransitionTool()
-          : st.videoTool === 'untertitel'
-            ? this.renderSubtitleTool()
-            : this.renderLowerThirdTool()}
+        {st.videoTool === 'foto'
+          ? this.renderMotionTool()
+          : st.videoTool === 'blenden'
+            ? this.renderTransitionTool()
+            : st.videoTool === 'untertitel'
+              ? this.renderSubtitleTool()
+              : this.renderLowerThirdTool()}
       </>
     )
   }

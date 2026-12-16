@@ -1,4 +1,4 @@
-import { movPng } from './mov'
+import { movH264, movPng } from './mov'
 
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47]
 const fakePng = (n: number) => new Uint8Array([...PNG_SIG, 13, 10, 26, 10, ...new Array(n).fill(n & 255)])
@@ -79,5 +79,40 @@ describe('movPng', () => {
     expect(new Set([offs[0], offs[1], offs[2], offs[4]]).size).toBe(1)
     expect(offs[3]).toBe(offs[0]! + a.length)
     expect(u32(m, inside(m, boxes(m, 0, m.length).moov!, ['trak', 'mdia', 'mdhd'])[0]! + 16)).toBe(5)
+  })
+})
+
+describe('movH264', () => {
+  const avcC = new Uint8Array([1, 0x64, 0, 0x28, 0xff, 0xe1, 0, 2, 0x67, 0x64, 1, 0, 2, 0x68, 0xee])
+  const samples = [
+    { data: new Uint8Array([0, 0, 0, 3, 0x65, 1, 2]), key: true },
+    { data: new Uint8Array([0, 0, 0, 2, 0x41, 9]), key: false },
+    { data: new Uint8Array([0, 0, 0, 2, 0x65, 7]), key: true }
+  ]
+  const mov = movH264(samples, avcC, { width: 1080, height: 1920, fps: 25 })
+  const moov = boxes(mov, 0, mov.length).moov!
+  const stbl = inside(mov, moov, ['trak', 'mdia', 'minf', 'stbl'])
+
+  it("describes H.264 with the encoder's avcC", () => {
+    const stsd = boxes(mov, stbl[0]!, stbl[1]!).stsd!
+    const entryAt = stsd[0]! + 8
+    expect(type(mov, entryAt + 4)).toBe('avc1')
+    const entryEnd = entryAt + u32(mov, entryAt)
+    // The avcC box closes the 86-byte sample entry.
+    const avcAt = entryAt + 86
+    expect(type(mov, avcAt + 4)).toBe('avcC')
+    expect(Array.from(mov.slice(avcAt + 8, entryEnd))).toEqual(Array.from(avcC))
+  })
+
+  it('lists the key frames and points at every sample', () => {
+    const b = boxes(mov, stbl[0]!, stbl[1]!)
+    const stss = b.stss!
+    expect(u32(mov, stss[0]! + 4)).toBe(2)
+    expect([u32(mov, stss[0]! + 8), u32(mov, stss[0]! + 12)]).toEqual([1, 3])
+    const stco = b.stco!
+    samples.forEach((sm, i) => {
+      const off = u32(mov, stco[0]! + 8 + i * 4)
+      expect(Array.from(mov.slice(off, off + sm.data.length))).toEqual(Array.from(sm.data))
+    })
   })
 })

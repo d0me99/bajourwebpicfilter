@@ -125,7 +125,7 @@ Titles on reel covers and FdT title images carry no outline (not in the CI); lik
 carousel cover they take the colour with the most contrast (`plainTitle`).
 Tools sit in groups with a sentence on the chosen one below (`renderToolSwitch(field, groups)`): Social → Posts
 (Carousel, «Wiederkehrende Posts» = the series tool, Kurz-News, Grafik), Story & Reel (Story-Overlay, Reel-Titelbild);
-Web → Bilder für bajour.ch (Fotos im Artikel, Titelbild FdT, Grafik, Porträts), Konzept (Baukasten); Video → Für Premiere (Bauchbinde, Blenden & Glitches, Untertitel). A new tool joins
+Web → Bilder für bajour.ch (Fotos im Artikel, Titelbild FdT, Grafik, Porträts), Konzept (Baukasten); Video → Für Premiere (Bauchbinde, Blenden & Glitches, Untertitel), Für Reels und Stories (Foto in Bewegung). A new tool joins
 a group, with its hint. Top-level tabs (`renderChannels`, `state.channel`): Social · Web · Video · Portfolio.
 «Video» (`renderVideo`, `videoTool`) holds the animated tools for Premiere. «Social» is the carousel below; «Web» (`renderWeb`) shows the
 article as a page with every photo in the look at its place in the text (`flow`
@@ -173,6 +173,12 @@ URL, never uploaded; its length sets the export's), drawn as «Balken» or «Pun
 lines via `splitLines`, hints from `cueWarnings`) and exported as a transparent .mov or a clean .srt (`toSrt`). Equal
 frames are drawn once and `movPng` stores a repeated frame (the same array) once, all samples pointing to it, so a
 minute of subtitles is a few hundred KB instead of ~100 MB.
+«Video» → «Foto in Bewegung» (`renderMotionTool`, `drawMotionFrame`, `lib/carousel/motion.ts`): a photo of the article
+or an upload in the look as a short opaque clip (9:16, 4:5, 16:9; 3/5/8 s): «Raster baut sich auf» (the finished
+picture shown through dots growing in a wave, `revealRadius`), «Langsamer Zoom» (`zoomRect`, cell fixed in pixels, so
+the raster gets finer) and «Fenster wandert» (one coarse window on a path, `windowAt`, `ex.win`). Per-frame layers
+pass `noCache` to `rasterLayer`. Encoded in the browser with WebCodecs H.264 into a QuickTime .mov (`movH264` in
+`mov.ts`, avcC from the encoder, key frames in `stss`); no PNG frames, a 3 s clip is a few MB.
 «Social» → «Story-Overlay» (`renderOverlayTool`, `lib/carousel/overlay.ts`): a transparent 9:16 PNG (1080 × 1920)
 for story reportages — roof line, place or theme, an uploaded coat of arms or logo in a badge (kept in the page only),
 three layouts (`OV_STYLES`: Kopfzeile, Rahmen with raster edges and a foot line, Ecke), text at the top or in

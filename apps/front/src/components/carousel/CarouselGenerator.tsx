@@ -82,6 +82,14 @@ import {
   ltFrames
 } from '@/lib/carousel/lowerthird'
 import { zipStore } from '@/lib/carousel/zip'
+import {
+  PORTRAIT_LOOKS,
+  PORTRAIT_SHAPES,
+  PORTRAIT_SIZES,
+  headCrop,
+  portraitFileNames,
+  portraitSize
+} from '@/lib/carousel/portrait'
 import { movPng } from '@/lib/carousel/mov'
 import {
   SUB_FORMATS,
@@ -977,6 +985,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       this.drawChartAll()
       this.drawNewsAll()
       this.drawOvAll()
+      this.drawPortraitAll()
     })
   }
   art() {
@@ -8421,6 +8430,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     'Neu',
                     list([
                       <>
+                        {go('Web')}: Porträts für Teamseite, Autorenzeilen und Antworten. Mehrere Fotos auf
+                        einmal, freigestellt, gleich zugeschnitten, rund, quadratisch oder 4:5, als ZIP.
+                      </>,
+                      <>
                         {go('Wiederkehrende Posts')}: Zitat-Kachel mit Porträt im Raster, «Basel in Zahlen»
                         mit aktuellen Werten von data.bs.ch (Rhein, Velos, Wetter, Bevölkerung) und eine
                         Kampagne mit Fortschritt in 100 Punkten («732 von 1000 Members»).
@@ -9058,7 +9071,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
 
         {section(
           'Web',
-          'Auf bajour.ch: jedes Foto im Artikel im Look, Titelbilder für die «Frage des Tages», Teaser und Linkvorschau.',
+          'Auf bajour.ch: jedes Foto im Artikel im Look, Titelbilder für die «Frage des Tages», Porträts, Teaser und Linkvorschau.',
           d && n ? (
             <>
               {row(
@@ -9075,6 +9088,26 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     cv(this.fdtRef, '3 / 2', '460px', 'Titelbild Frage des Tages'),
                     '460px'
                   )}
+                </>
+              )}
+              {row(
+                <>
+                  {[0, 1, 2, 4]
+                    .map((k) => this.cutCases()[k])
+                    .filter(Boolean)
+                    .map((c, k) =>
+                      item(
+                        k === 0 ? 'Porträts' : '',
+                        k === 0 ? 'Freigestellt, auf Kopf und Schultern zugeschnitten, rund' : '',
+                        cv(
+                          this.portraitRef({ ...this.casePhoto(c), zoom: 1 }),
+                          '1 / 1',
+                          '200px',
+                          'Porträt im Look'
+                        ),
+                        '200px'
+                      )
+                    )}
                 </>
               )}
               {row(
@@ -9260,6 +9293,11 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   'grafik',
                   'Grafik & Statistik',
                   'Dieselbe Grafik wie unter Social, hier in den Web-Formaten.'
+                ],
+                [
+                  'portraets',
+                  'Porträts',
+                  'Einheitliche Porträts für Teamseite, Autorenzeilen und Antworten: freigestellt, gleich zugeschnitten, im Look.'
                 ]
               ]
             },
@@ -9276,15 +9314,308 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           ],
           pick
         )}
-        {st.webTool === 'grafik'
-          ? this.renderChartTool()
-          : st.webTool === 'fdt'
-            ? this.renderFdtTool()
-            : st.webTool === 'baukasten'
-              ? this.renderBaukasten()
-              : this.renderWebArticle()}
+        {st.webTool === 'portraets'
+          ? this.renderPortraitTool()
+          : st.webTool === 'grafik'
+            ? this.renderChartTool()
+            : st.webTool === 'fdt'
+              ? this.renderFdtTool()
+              : st.webTool === 'baukasten'
+                ? this.renderBaukasten()
+                : this.renderWebArticle()}
       </>
     )
+  }
+
+  /** «Porträts»: pictures uploaded by hand (object URLs, never sent anywhere). */
+  portraitUpload(e) {
+    const files = Array.prototype.slice.call(e.target.files || [])
+    e.target.value = ''
+    const ok = files.filter(isImageFile)
+    if (!ok.length) {
+      this.setState({ portraitStatus: 'Das sind keine Bilder. Erlaubt sind JPG, PNG, WebP oder HEIC.' })
+      return
+    }
+    const add = ok.map((file) => {
+      const u = URL.createObjectURL(file)
+      this.loadImg(u, () =>
+        this.setState({
+          portraitStatus: isHeic(file)
+            ? '«' +
+              file.name +
+              '» ist ein iPhone-Foto (HEIC), das der Browser nicht lesen kann. Bitte als JPG exportieren.'
+            : '«' + file.name + '» konnte nicht gelesen werden.'
+        })
+      )
+      return { img: u, caption: file.name, full: true, regions: [], zoom: 1 }
+    })
+    this.setState((s) => ({
+      portraits: (s.portraits || []).concat(add),
+      portraitStatus:
+        ok.length +
+        (ok.length === 1 ? ' Foto' : ' Fotos') +
+        ' geladen. Die Personen werden im Browser gesucht, das kann einen Moment dauern.'
+    }))
+  }
+  /** Draws one portrait into `el` at export size: head-and-shoulders crop, look, shape. */
+  drawPortrait(el, p) {
+    const st = this.state
+    this.loadImg(p.img)
+    const img = this.ready(this.imgs[p.img])
+    const shape = st.portraitShape || 'rund',
+      look = st.portraitLook || 'flaeche',
+      size = portraitSize(shape, st.portraitSize || 800)
+    this.masks = this.masks || {}
+    if (img && this.masks[p.img] === undefined) this.ensureMask(p)
+    const mask = this.masks[p.img]
+    const key = JSON.stringify([
+      p.img,
+      !!img,
+      mask === undefined ? 'wait' : !!mask,
+      shape,
+      look,
+      size,
+      p.zoom,
+      st.cell,
+      st.ink1,
+      st.ink2,
+      st.paper,
+      st.seed,
+      st.maskVer
+    ])
+    if (el.dataset.key === key) return
+    el.dataset.key = key
+    el.width = size.w
+    el.height = size.h
+    const ctx = el.getContext('2d')
+    ctx.clearRect(0, 0, size.w, size.h)
+    if (!img) return
+    const fr = this.frame(img, true)
+    const c = headCrop(mask || null, fr.sw / fr.sh, p.zoom || 1)
+    const rect = this.cropRect(fr, c.cx, c.cy, c.hN, size.w / size.h)
+    // Wait for the mask: the person's outline decides the look.
+    if (mask === undefined) {
+      ctx.fillStyle = st.paper
+      ctx.fillRect(0, 0, size.w, size.h)
+      return
+    }
+    const data = this.rasterLayer(
+      { ...p, full: true },
+      rect,
+      size.w,
+      size.h,
+      'weingart',
+      [],
+      'aus',
+      false,
+      'portrait',
+      {
+        cut: mask ? look : 'aus',
+        // No coarse film window beside a face: shrunk to nothing in the corner.
+        win: { x: 0, y: 0, w: 0, h: 0 },
+        fixedCell: Math.max(3, Math.round(((st.cell || 6) * size.w) / 1080))
+      }
+    )
+    ctx.putImageData(data, 0, 0)
+    if (shape === 'rund') {
+      ctx.globalCompositeOperation = 'destination-in'
+      ctx.beginPath()
+      ctx.arc(size.w / 2, size.h / 2, size.w / 2, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalCompositeOperation = 'source-over'
+    }
+  }
+  drawPortraitAll() {
+    const list = this.state.portraits || []
+    for (const k in this.portraitEls || {}) {
+      const el = this.portraitEls[k],
+        p = list.find((x) => x.img === k)
+      if (el && p) this.drawPortrait(el, p)
+    }
+  }
+  portraitRef(p) {
+    return (el) => {
+      this.portraitEls = this.portraitEls || {}
+      this.portraitEls[p.img] = el
+      if (el) this.drawPortrait(el, p)
+    }
+  }
+  async savePortraits(only) {
+    const list = this.state.portraits || []
+    const names = portraitFileNames(list.map((p) => p.caption))
+    const png = (p) =>
+      new Promise((res, rej) => {
+        const cv = document.createElement('canvas')
+        this.drawPortrait(cv, p)
+        cv.toBlob(
+          (b) => (b ? b.arrayBuffer().then((a) => res(new Uint8Array(a))) : rej(new Error('png'))),
+          'image/png'
+        )
+      })
+    try {
+      if (only != null) {
+        this.download(new Blob([await png(list[only])], { type: 'image/png' }), names[only])
+        return
+      }
+      const files = []
+      for (let i = 0; i < list.length; i++) files.push({ name: names[i], data: await png(list[i]) })
+      this.download(new Blob([zipStore(files)], { type: 'application/zip' }), 'portraets.zip')
+      this.setState({ portraitStatus: list.length + ' Porträts als ZIP geladen.' })
+    } catch (err) {
+      this.setState({ portraitStatus: 'Export fehlgeschlagen. Bitte nochmals versuchen.' })
+    }
+  }
+  renderPortraitTool(): ReactNode {
+    const st = this.state,
+      list = st.portraits || [],
+      shape = st.portraitShape || 'rund',
+      look = st.portraitLook || 'flaeche',
+      sz = st.portraitSize || 800,
+      dim = portraitSize(shape, sz)
+    const pills = (label, items, value, pick, cols) => (
+      <>
+        <div style={css('font-size: 14px; font-weight: 500')}>{label}</div>
+        <div
+          role="radiogroup"
+          aria-label={label}
+          style={css(`display: grid; grid-template-columns: repeat(${cols}, 1fr); gap: 6px`)}
+        >
+          {items.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="radio"
+              aria-checked={value === x.id}
+              className="btn"
+              onClick={() => pick(x.id)}
+              style={css(
+                `min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${value === x.id ? '#770A6A' : 'transparent'}; color: ${value === x.id ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`
+              )}
+            >
+              {x.name}
+            </button>
+          ))}
+        </div>
+      </>
+    )
+    const left = (
+      <>
+        <div style={css(SECTION_HEAD)}>Porträts</div>
+        <div style={css(HINT)}>
+          Fotos hochladen: Die Person wird im Browser freigestellt und auf Kopf und Schultern zugeschnitten,
+          alle in derselben Form und im selben Look. Kein Bild verlässt den Rechner.
+        </div>
+        <label
+          className="btn"
+          style={css(
+            BTN_MAIN +
+              '; position: relative; display: inline-flex; align-items: center; justify-content: center'
+          )}
+        >
+          Fotos hochladen …
+          <input
+            type="file"
+            multiple
+            accept="image/*,.heic,.heif"
+            onChange={(e) => this.portraitUpload(e)}
+            style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
+          />
+        </label>
+        {pills('Form', PORTRAIT_SHAPES, shape, (v) => this.setState({ portraitShape: v }), 3)}
+        <div style={css(HINT)}>{PORTRAIT_SHAPES.find((x) => x.id === shape).hint}</div>
+        {pills('Look', PORTRAIT_LOOKS, look, (v) => this.setState({ portraitLook: v }), 3)}
+        <div style={css(HINT)}>{PORTRAIT_LOOKS.find((x) => x.id === look).hint}</div>
+        {pills(
+          'Grösse',
+          PORTRAIT_SIZES.map((n) => ({ id: n, name: n + ' px' })),
+          sz,
+          (v) => this.setState({ portraitSize: v }),
+          3
+        )}
+        <div style={css(HINT)}>
+          {dim.w + ' × ' + dim.h + ' px, PNG' + (shape === 'rund' ? ' mit transparentem Rand.' : '.')} Farben
+          und Rastergrösse wie unter Gestaltung.
+        </div>
+        {list.length ? (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => this.savePortraits(null)}
+            style={css(BTN_MAIN)}
+          >
+            {'Alle ' + list.length + ' als ZIP herunterladen'}
+          </button>
+        ) : null}
+        <div role="status" style={css(STATUS)}>
+          {st.portraitStatus || st.cutStatus}
+        </div>
+      </>
+    )
+    const right = list.length ? (
+      <div style={css('display: flex; flex-wrap: wrap; gap: 20px')}>
+        {list.map((p, i) => (
+          <figure
+            key={p.img}
+            style={css('margin: 0; display: flex; flex-direction: column; gap: 6px; width: 220px')}
+          >
+            <canvas
+              ref={this.portraitRef(p)}
+              role="img"
+              aria-label={'Porträt ' + (i + 1) + ': ' + p.caption}
+              style={css(
+                `display: block; width: 220px; aspect-ratio: ${dim.w} / ${dim.h}; height: auto; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 16px 16px`
+              )}
+            />
+            <figcaption style={css('font-size: 13px; color: #3d3d3d; overflow-wrap: anywhere')}>
+              {p.caption}
+            </figcaption>
+            <label style={css('font-size: 13px; display: flex; flex-direction: column; gap: 2px')}>
+              Ausschnitt
+              <input
+                type="range"
+                min="0.6"
+                max="1.8"
+                step="0.05"
+                value={p.zoom || 1}
+                aria-label={'Ausschnitt ' + p.caption}
+                onChange={(e) => {
+                  const z = Number(e.target.value)
+                  this.setState((s) => ({
+                    portraits: s.portraits.map((q) => (q.img === p.img ? { ...q, zoom: z } : q))
+                  }))
+                }}
+              />
+            </label>
+            <div style={css('display: flex; gap: 6px')}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => this.savePortraits(i)}
+                style={css(BTN_OUTLINE + '; min-height: 34px; flex: 1')}
+              >
+                PNG
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  this.setState((s) => ({ portraits: s.portraits.filter((q) => q.img !== p.img) }))
+                }
+                style={css(BTN_OUTLINE + '; min-height: 34px; flex: 1')}
+              >
+                Entfernen
+              </button>
+            </div>
+          </figure>
+        ))}
+      </div>
+    ) : (
+      <div style={css('font-size: 16px; line-height: 1.5; color: #3d3d3d; max-width: 560px')}>
+        Noch keine Fotos. Am besten eignen sich Fotos, auf denen eine Person von vorne zu sehen ist, mit etwas
+        Platz über dem Kopf. Gruppenbilder gehen auch, zugeschnitten wird dann auf die oberste Person.
+      </div>
+    )
+    return this.columns(left, right)
   }
 
   /**

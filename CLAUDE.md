@@ -125,7 +125,7 @@ Titles on reel covers and FdT title images carry no outline (not in the CI); lik
 carousel cover they take the colour with the most contrast (`plainTitle`).
 Tools sit in groups with a sentence on the chosen one below (`renderToolSwitch(field, groups)`): Social → Posts
 (Carousel, «Wiederkehrende Posts» = the series tool, Kurz-News, Grafik), Story & Reel (Story-Overlay, Reel-Titelbild);
-Web → Bilder für bajour.ch, Konzept (Baukasten); Video → Für Premiere (Bauchbinde, Blenden & Glitches, Untertitel). A new tool joins
+Web → Bilder für bajour.ch (Fotos im Artikel, Titelbild FdT, Grafik, Porträts), Konzept (Baukasten); Video → Für Premiere (Bauchbinde, Blenden & Glitches, Untertitel). A new tool joins
 a group, with its hint. Top-level tabs (`renderChannels`, `state.channel`): Social · Web · Video · Portfolio.
 «Video» (`renderVideo`, `videoTool`) holds the animated tools for Premiere. «Social» is the carousel below; «Web» (`renderWeb`) shows the
 article as a page with every photo in the look at its place in the text (`flow`
@@ -138,6 +138,11 @@ photo uploaded by hand (`fdtPhotoIndex` in `text.ts`), not from the article's ti
 image, which is a finished graphic with the question already on it. The question is centred;
 «+ Neue Frage» starts one that is not published yet (`newPost` with `fdtManual`).
 Uploads in the title-image tools go through `takeUpload` (`isImageFile`, `isHeic`).
+«Web» → «Porträts» (`renderPortraitTool`, `lib/carousel/portrait.ts`): several uploaded photos (object URLs,
+never sent) as uniform portraits for the team page, bylines and answers: the person mask (`ensureMask`) gives a
+head-and-shoulders crop (`headCrop`, the topmost person of a group), one shape for all (`PORTRAIT_SHAPES`: round with a
+transparent edge, square, 4:5), one look (`PORTRAIT_LOOKS`, a cut-out style, no coarse window), 400/800/1200 px,
+PNG or ZIP (`portraitFileNames`); per picture a zoom slider. In the portfolio with the cut-out test photos.
 «Web» → «Baukasten-Simulation» (`renderBaukasten`, `drawSim`) mocks how the look
 could live in a website builder such as WePublish: a site-wide «Bildlook», per picture
 «Look / Original behalten», an image server that renders every width with the same dot

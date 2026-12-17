@@ -129,6 +129,7 @@ import {
   storySafe
 } from '@/lib/carousel/overlay'
 import { SCALE_WIDTH, edgeDensity, luminance, shotCellFactor } from '@/lib/carousel/scale'
+import { boldCell, RASTER_SIZES, RASTER_STYLES, renderBold } from '@/lib/carousel/bold'
 import { CUT_STYLES, edgeAlpha, haloDot } from '@/lib/carousel/cutout'
 import { CUT_CASES, LOOK_CASES } from '@/lib/carousel/cutcases'
 import {
@@ -631,6 +632,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       ltStyle: 'wachsen',
       autoCell: true,
       cutout: 'aus',
+      // Raster of the picture posts: «fein» = the Basler Rasterfilm, else a bold style (bold.ts).
+      rasterStyle: 'fein',
+      rasterSize: 'mittel',
       maskVer: 0,
       cutStatus: '',
       trKind: 'blende',
@@ -1385,6 +1389,25 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       bright = o.bright != null ? o.bright : st.bright,
       rseed = st.seed + (o.seedOff || 0)
     const cm = o.colorMode || st.colorMode
+    // Bold styles belong to the picture posts (`social`); a caller may also ask for one itself.
+    const bold = o.style || (o.social ? st.rasterStyle : 'fein'),
+      isBold = bold !== 'fein'
+    const boldOpts = isBold
+      ? {
+          cell: o.fixedCell != null ? o.fixedCell : boldCell(W, st.rasterSize),
+          dark: hexRgb(o.pal ? o.pal.dark : st.ink1),
+          accent: hexRgb(o.pal ? o.pal.accent : st.ink2),
+          paper: hexRgb(o.ground && bold === 'aufloesung' ? o.ground : o.pal ? o.pal.paper : st.paper),
+          bright: (bright / 100) * 0.6,
+          fade: o.fade || 'unten',
+          faces: this.mapRegions(
+            this.onRegs(photo).filter((r) => r.kind === 'gesicht'),
+            rect
+          )
+        }
+      : null
+    // The fine steps of «Stufen» lie where the face is.
+    if (boldOpts && boldOpts.faces[0]) boldOpts.flip = boldOpts.faces[0].x + boldOpts.faces[0].w / 2 > 0.5
     // «Personen freistellen»: the person mask is computed once per photo, in the background.
     const cut = o.noCut ? 'aus' : o.cut || st.cutout || 'aus'
     this.masks = this.masks || {}
@@ -1418,7 +1441,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         st.ocol,
         st.oalpha,
         st.winColor,
-        cutKey
+        cutKey,
+        bold,
+        boldOpts
       ])
     if (this.layerCache[cacheKey]) return this.layerCache[cacheKey]
     const img = this.imgs[photo.img],
@@ -1462,7 +1487,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     let seed = 0
     for (let i = 0; i < photo.img.length; i++) seed = (seed * 31 + photo.img.charCodeAt(i)) % 9973
     let res
-    if (cm === 'film') {
+    if (isBold) {
+      res = new ImageData(renderBold(bold, data.data, W, H, boldOpts), W, H)
+    } else if (cm === 'film') {
       res = renderLookReal(
         look,
         data,
@@ -1533,12 +1560,37 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       )
     }
     if (cutKey !== 'aus')
-      res = this.applyCut(res, data, photo, rect, W, H, s, cell, mask, cutKey, (extra) =>
-        this.rasterLayer(photo, rect, W, H, look, regions, mode, band, key + '|cut', {
-          ...o,
-          ...extra,
-          noCut: true
-        })
+      res = this.applyCut(
+        res,
+        data,
+        photo,
+        rect,
+        W,
+        H,
+        s,
+        cell,
+        mask,
+        cutKey,
+        (extra) =>
+          this.rasterLayer(
+            photo,
+            rect,
+            W,
+            H,
+            look,
+            isBold ? [] : regions,
+            isBold ? 'aus' : mode,
+            band && !isBold,
+            key + '|cut',
+            {
+              ...o,
+              ...extra,
+              // Beside a bold background the person stands in the fine screen.
+              style: 'fein',
+              noCut: true
+            }
+          ),
+        isBold
       )
     // Where the coarse windows ended up (0 … 1 of the layer), for the unrastered window and the editor.
     res.win = ex.winOut || []
@@ -1577,7 +1629,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
    * the palette film; «flaeche»: the person on a colour field with a dotted halo; «original»:
    * the person stays the photo.
    */
-  applyCut(base, src, photo, rect, W, H, s, cell, mask, cut, layer) {
+  applyCut(base, src, photo, rect, W, H, s, cell, mask, cut, layer, bold) {
     const st = this.state,
       img = this.imgs[photo.img],
       fr = this.frame(img, photo.full)
@@ -1621,7 +1673,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     if (cut === 'fein') person = layer({ fixedCell: Math.max(2, cell * 0.5) })
     else if (cut === 'echt') {
       person = layer({ fixedCell: Math.max(2, cell * 0.75), colorMode: 'farbraster' })
-      back = layer({ colorMode: 'palette' })
+      if (!bold) back = layer({ colorMode: 'palette' })
     } else if (cut === 'flaeche') person = layer({ fixedCell: Math.max(2, cell * 0.7) })
     const out = new ImageData(W, H),
       o = out.data,
@@ -1728,6 +1780,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       H = f.h
     const key = JSON.stringify([
       slide.tstyle,
+      st.rasterStyle,
+      st.rasterSize,
       st.logoOn,
       st.logoPos,
       st.logoColor,
@@ -1819,7 +1873,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     }
     const paint = (rect, w, h, look, rg, mode, band, k, x, y, o) => {
       if (img) {
-        const layer = self.rasterLayer(photo, rect, w, h, look, rg, mode, band, k, o)
+        const layer = self.rasterLayer(photo, rect, w, h, look, rg, mode, band, k, {
+          ...(o || {}),
+          social: true,
+          // «Auflösung»: towards the text, into the colour the slide has there.
+          fade: y > 0 && w === W ? 'oben' : onTop && h === H ? 'oben' : 'unten',
+          ground: k.startsWith('strip') && !k.startsWith('strip-u') ? I1 : PA
+        })
         ctx.putImageData(layer, x || 0, y || 0)
         return layer
       }
@@ -1899,9 +1959,19 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       const blockR = 60 + fitR.lines.length * fitR.size * 1.08,
         yR = H - pad - bb - blockR
       pickColor(pad, yR, W - pad * 2, blockR + fitR.size * 0.3)
-      ctx.fillStyle = tc
+      const boxedR = !!img && this.boldTitle(),
+        preR = String(art.pre || 'Frage des Tages').toUpperCase()
       ctx.font = '700 30px Roboto, sans-serif'
-      ctx.fillText(String(art.pre || 'Frage des Tages').toUpperCase(), pad, yR + 30)
+      if (boxedR) {
+        if (preR) {
+          ctx.fillStyle = I2
+          ctx.fillRect(pad - 16, yR - 6, ctx.measureText(preR).width + 32, 50)
+        }
+        ctx.fillStyle = '#ffffff'
+      } else ctx.fillStyle = tc
+      ctx.fillText(preR, pad, yR + 30)
+      if (boxedR) this.titleBoxes(ctx, fitR, pad, yR + 60 + fitR.size * 0.85, 1.08)
+      ctx.fillStyle = boxedR ? '#1a1a1a' : tc
       ctx.font = '900 ' + fitR.size + 'px Roboto, sans-serif'
       drawLines(ctx, fitR, pad, yR + 60 + fitR.size * 0.85, 1.08)
       this.credit(ctx, photo, W, pad + lt + 36, pad)
@@ -1927,7 +1997,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             bright: sp.bright,
             seedOff: sp.seedOff,
             coarse: sp.coarse,
-            zoom: sp.lzoom
+            zoom: sp.lzoom,
+            // Dissolving, the question mark would lose its dot.
+            style: st.rasterStyle === 'aufloesung' ? 'punkte' : st.rasterStyle
           }),
           0,
           0
@@ -1960,9 +2032,19 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       const blockC = 60 + fitC.lines.length * fitC.size * 1.08,
         yC = onTop ? pad + lt : H - pad - bb - blockC
       pickColor(pad, yC, W - pad * 2, blockC + fitC.size * 0.3)
-      ctx.fillStyle = tc
+      const boxedC = !!img && this.boldTitle(),
+        preC = String(art.pre || '').toUpperCase()
       ctx.font = '700 30px Roboto, sans-serif'
-      ctx.fillText(String(art.pre || '').toUpperCase(), pad, yC + 30)
+      if (boxedC) {
+        if (preC) {
+          ctx.fillStyle = I2
+          ctx.fillRect(pad - 16, yC - 6, ctx.measureText(preC).width + 32, 50)
+        }
+        ctx.fillStyle = '#ffffff'
+      } else ctx.fillStyle = tc
+      ctx.fillText(preC, pad, yC + 30)
+      if (boxedC) this.titleBoxes(ctx, fitC, pad, yC + 60 + fitC.size * 0.85, 1.08)
+      ctx.fillStyle = boxedC ? '#1a1a1a' : tc
       ctx.font = '900 ' + fitC.size + 'px Roboto, sans-serif'
       drawLines(ctx, fitC, pad, yC + 60 + fitC.size * 0.85, 1.08)
       this.credit(ctx, photo, W, onTop ? H - pad - bb : pad + lt + 36, pad)
@@ -2578,6 +2660,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       st.ocol,
       st.oalpha,
       st.winColor,
+      st.rasterStyle,
+      st.rasterSize,
+      st.cutout,
+      st.maskVer,
       this.fontKey
     ])
     if (el.dataset.key === key) return
@@ -2680,6 +2766,23 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
    * A title set from its last line up, without outline (not in the CI). Without a fill colour
    * it takes the one with the most contrast to the pixels beneath. Returns the top of the first line.
    */
+  /** Paper behind each line of a title: on a bold raster, letters alone would drown in the dots. */
+  titleBoxes(ctx, ft, x, yBase, lh) {
+    ctx.font = '900 ' + ft.size + 'px Roboto, sans-serif'
+    ctx.fillStyle = this.state.paper
+    ft.lines.forEach((l, i) =>
+      ctx.fillRect(
+        x - 16,
+        Math.round(yBase + i * ft.size * lh - ft.size * 0.87),
+        Math.ceil(ctx.measureText(l).width) + 32,
+        Math.ceil(ft.size * lh) + 1
+      )
+    )
+  }
+  /** Titles on the photo need `titleBoxes` in every bold style; in «Auflösung» they melt into the paper. */
+  boldTitle() {
+    return this.state.rasterStyle !== 'fein'
+  }
   plainTitle(ctx, W, H, text, x, yBottom, maxW, maxH, maxSize, fill, opts) {
     const st = this.state,
       I1 = st.ink1,
@@ -2693,6 +2796,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     const y0 = yBottom - (ft.lines.length - 1) * lh,
       left = o.center ? x - maxW / 2 : x
     let tc = fill
+    if (o.boxes) {
+      tc = '#1a1a1a'
+      this.titleBoxes(ctx, ft, left, y0, 1.04)
+    }
     if (!tc) {
       const top = Math.max(0, Math.round(y0 - ft.size)),
         hh = Math.min(H - top, Math.round(yBottom - y0 + ft.size * 1.2))
@@ -2753,6 +2860,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       st.ocol,
       st.oalpha,
       st.winColor,
+      st.rasterStyle,
+      st.rasterSize,
+      st.cutout,
+      st.maskVer,
       this.fontKey
     ])
     if (el.dataset.key === key) return
@@ -2776,7 +2887,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       const rect = this.cropRect(fr, f0 ? f0.x + f0.w / 2 : 0.5, f0 ? f0.y + f0.h / 2 : 0.5, 1, W / H),
         regs = this.mapRegions(on, rect)
       ctx.putImageData(
-        this.rasterLayer(ph, rect, W, H, 'weingart', regs, regs.length ? 'ort' : 'aus', false, 'reel'),
+        this.rasterLayer(ph, rect, W, H, 'weingart', regs, regs.length ? 'ort' : 'aus', false, 'reel', {
+          social: true
+        }),
         0,
         0
       )
@@ -2817,7 +2930,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         S.w,
         S.h * 0.5,
         120,
-        img ? '' : PA
+        img ? '' : PA,
+        { boxes: !!img && this.boldTitle() }
       )
       if (pre) {
         ctx.font = '900 32px Roboto, sans-serif'
@@ -2920,7 +3034,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         spec.full ? 'collage' : regs.length ? 'ort' : 'aus',
         !!spec.full,
         'sim',
-        { cell: lookCell(st.cell, spec.css), colorMode: look, cut: spec.cut }
+        { cell: lookCell(st.cell, spec.css), colorMode: look, cut: spec.cut, style: spec.style }
       ),
       0,
       0
@@ -4659,6 +4773,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       st.ocol,
       st.oalpha,
       st.winColor,
+      st.rasterStyle,
+      st.rasterSize,
+      st.cutout,
+      st.maskVer,
       this.fontKey
     ])
     const fmt = socialFormat(spec.format || st.seriesFormat)
@@ -4666,7 +4784,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     el.dataset.key = key + fmt.id
     el.width = fmt.w
     el.height = fmt.h
-    const ctx = el.getContext('2d')
+    const ctx = el.getContext('2d'),
+      sp = seriesPalette(spec.post.sender, st.ink1, st.ink2, st.paper),
+      boldPal = { dark: sp.dark, accent: sp.accent, paper: sp.bg }
     drawSeriesSlide(
       ctx,
       spec.slide,
@@ -4692,7 +4812,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
               // Full-bleed covers get the whole film (coarse windows, moiré band), pictures in a slide the screen.
               'collage',
               w >= fmt.w,
-              'serie'
+              'serie',
+              { social: true, pal: boldPal, ground: boldPal.paper }
             ),
             Math.round(x),
             Math.round(y)
@@ -5133,6 +5254,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           </>,
           'fotos'
         )}
+        {photos.some((p) => !p.builtin) ? group(this.renderRasterStyle(), 'raster') : null}
         {group(
           <>
             <div style={css(LBL + '; font-weight: 700')}>Titelbild</div>
@@ -6880,6 +7002,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       st.ocol,
       st.oalpha,
       st.winColor,
+      st.rasterStyle,
+      st.rasterSize,
+      st.cutout,
+      st.maskVer,
       this.fontKey
     ])
     const fmt = socialFormat(format || st.newsFormat)
@@ -6894,6 +7020,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       {
         inset: formatInset(fmt.w, fmt.h),
         pal: { bg: st.paper, dark: st.ink1, accent: st.ink2 },
+        bold: st.rasterStyle !== 'fein',
         photo: (item, x, y, w, h) => {
           const img = item.photo ? this.ready(this.imgs[item.photo.img]) : null
           if (!img) return false
@@ -6909,7 +7036,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             )
           ctx.putImageData(
             this.rasterLayer(p, rect, Math.round(w), Math.round(h), 'weingart', [], 'collage', true, 'news', {
-              noCut: true
+              social: true,
+              noCut: st.rasterStyle === 'fein'
             }),
             Math.round(x),
             Math.round(y)
@@ -7017,6 +7145,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             Dahinter der ganze Text
           </label>
         ) : null}
+        {this.renderRasterStyle()}
         <div style={css('display: flex; justify-content: space-between; align-items: center; gap: 8px')}>
           <span style={css(LBL + '; font-weight: 700')}>
             {week ? 'Meldungen (' + st.newsPick.length + ' gewählt)' : 'Meldung'}
@@ -7335,6 +7464,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             <div role="status" style={css(STATUS)}>
               {st.detectStatus}
             </div>
+            {this.renderRasterStyle()}
             {this.renderLookControls(v, true)}
           </>
         ) : null}
@@ -8749,6 +8879,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                     'Neu',
                     list([
                       <>
+                        Raster-Stile: neben «Fein» fünf kräftige für alle Bildposts (Grosse Punkte, Plakat,
+                        Stufen, Auflösung, Linien). {go('Kurz-News')}: eigenes Foto pro Meldung hochladen.
+                      </>,
+                      <>
                         {go('Präsentation')}: PowerPoint-Vorlage im Rasterfilm-Look zum Herunterladen, mit
                         Layouts für Titel, Kapitel, Text, Bild, Zahl, Grafik und Zitat.
                       </>,
@@ -8893,6 +9027,30 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 </div>
               </>
             )}
+            <h3 style={css(H3 + '; font-size: 18px')}>Ein Foto, sechs Raster-Stile</h3>
+            {d && n
+              ? row(
+                  RASTER_STYLES.map((x) =>
+                    item(
+                      x.name,
+                      x.hint,
+                      cv(
+                        this.simRef('pf-style-' + x.id, {
+                          j: j0,
+                          css: 540,
+                          aspect: 4 / 5,
+                          look: 'farbraster',
+                          style: x.id
+                        }),
+                        '4 / 5',
+                        '300px',
+                        x.name
+                      ),
+                      '300px'
+                    )
+                  )
+                )
+              : null}
             <h3 style={css(H3 + '; font-size: 18px')}>Ein Foto, vier Bildfarben</h3>
             {d && n
               ? row(
@@ -12520,6 +12678,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                 </button>
               ))}
             </div>
+            {this.renderRasterStyle()}
+            {st.rasterStyle !== 'fein' ? (
+              <div style={css(HINT)}>
+                Bildfarbe, Rasterweite und Fenster gelten nur für den Stil «Fein». Der gewählte Stil bringt
+                seine Farben mit.
+              </div>
+            ) : null}
             {this.renderLookControls(v)}
             <div style={css('display: flex; flex-direction: column; gap: 8px')}>
               <button
@@ -12608,6 +12773,84 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
   }
 
   /** Raster width, brightness, colour mode and palette: shared by Social (step 3) and Web. */
+  /** The raster of the picture posts: fine or one of the bold styles, dot size, person on top. */
+  renderRasterStyle(): ReactNode {
+    const st = this.state,
+      cur = RASTER_STYLES.find((x) => x.id === st.rasterStyle) || RASTER_STYLES[0],
+      bold = cur.id !== 'fein'
+    const btn = (on) =>
+      css(
+        `min-height: 40px; padding: 0 6px; border-radius: 8px; border: 2px solid #770A6A; background: ${on ? '#770A6A' : 'transparent'}; color: ${on ? '#ffffff' : '#770A6A'}; font: 500 13px 'Roboto', sans-serif; cursor: pointer`
+      )
+    return (
+      <div style={css('display: flex; flex-direction: column; gap: 6px')}>
+        <div style={css('font-size: 14px; font-weight: 500')}>Raster-Stil</div>
+        <div
+          role="radiogroup"
+          aria-label="Raster-Stil"
+          style={css('display: grid; grid-template-columns: 1fr 1fr; gap: 6px')}
+        >
+          {RASTER_STYLES.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="radio"
+              aria-checked={cur.id === x.id}
+              className="btn"
+              onClick={() => this.setState({ rasterStyle: x.id })}
+              style={btn(cur.id === x.id)}
+            >
+              {x.name}
+            </button>
+          ))}
+        </div>
+        <div style={css(HINT)}>{cur.hint}</div>
+        {bold ? (
+          <>
+            <div
+              role="radiogroup"
+              aria-label="Grösse des Rasters"
+              style={css('display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px')}
+            >
+              {RASTER_SIZES.map((z) => (
+                <button
+                  key={z.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={st.rasterSize === z.id}
+                  className="btn"
+                  onClick={() => this.setState({ rasterSize: z.id })}
+                  style={btn(st.rasterSize === z.id)}
+                >
+                  {z.name}
+                </button>
+              ))}
+            </div>
+            <label
+              style={css(
+                'display: flex; gap: 8px; align-items: flex-start; font-size: 13px; cursor: pointer'
+              )}
+            >
+              <input
+                type="checkbox"
+                checked={(st.cutout || 'aus') !== 'aus'}
+                onChange={(e) => this.setState({ cutout: e.target.checked ? 'fein' : 'aus' })}
+              />
+              <span>
+                Personen freistellen: fein gerastert vor dem groben Hintergrund, damit man sie erkennt.
+              </span>
+            </label>
+            {st.cutStatus ? (
+              <div role="status" style={css(STATUS)}>
+                {st.cutStatus}
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    )
+  }
+
   renderLookControls(v, web): ReactNode {
     const st = this.state
     return (

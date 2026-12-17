@@ -202,6 +202,8 @@ export interface NewsPalette {
 
 export interface NewsDraw {
   pal: NewsPalette
+  /** A bold raster style is chosen: the dots on slides without a photo are large too. */
+  bold?: boolean
   /** Paints the item's photo rastered into the rectangle; false when there is none or not loaded. */
   photo: (item: NewsItem, x: number, y: number, w: number, h: number) => boolean
   /** Story: room kept free at the top and bottom (formats.ts `formatInset`). */
@@ -280,7 +282,7 @@ export function drawNewsSlide(ctx: Ctx, s: NewsSlide, d: NewsDraw, W = NEWS_W, H
   if (s.type === 'cover' || s.type === 'end') {
     ctx.fillStyle = P.dark
     ctx.fillRect(0, 0, W, H)
-    dotField(ctx, 0, B - (B - T) * 0.36, W, H - B + (B - T) * 0.36, P.accent, 40, 0.1, 1.05)
+    dotField(ctx, 0, B - (B - T) * 0.36, W, H - B + (B - T) * 0.36, P.accent, d.bold ? 90 : 40, 0.1, 1.05)
     drawLogo(ctx, pad, T + pad, 120, '#000000', '#FFFFFF')
     let y = T + Math.min(330, Math.round((B - T) * 0.25))
     y += boxLines(ctx, ['Kurz-News'], pad - 14, y, 64, '900', P.accent, '#FFFFFF') + 40
@@ -346,7 +348,8 @@ export function drawNewsSlide(ctx: Ctx, s: NewsSlide, d: NewsDraw, W = NEWS_W, H
     y = photoH + 60
   } else {
     drawLogo(ctx, W - pad - 96, T + pad, 96, '#000000', '#FFFFFF')
-    dotRows(ctx, 0, B - 300, W, H - B + 300, P.accent, 30)
+    if (d.bold) dotRows(ctx, 0, B - 300, W, H - B + 300, P.accent, 60)
+    else dotRows(ctx, 0, B - 300, W, H - B + 300, P.accent, 30)
     y = T + pad + 150
   }
   const label = s.total > 1 ? `Kurz-News ${s.index + 1}/${s.total}` : 'Kurz-News'

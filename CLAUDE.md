@@ -114,6 +114,11 @@ both engines).
 Rasterfilm — fine screen, coarse film window, moiré band — printed with the photo's own
 colours (`ex.real` in the «weingart» branch of `renderLook`; in a magnifier window the
 colour comes from the enlarged spot).
+«Raster-Stil» (`rasterStyle`, `rasterSize`; `renderRasterStyle`, `lib/carousel/bold.ts`, pure and tested): beside «Fein»
+(everything above, the default) five bold styles for picture posts — Grosse Punkte, Plakat (two inks), Stufen, Auflösung
+(dissolves towards the text; `fade`, `ground`), Linien. Each brings its own colours, so «Bildfarbe», cell and window do not
+apply. `rasterLayer` uses them only for callers passing `social: true` (carousel, series, Kurz-News, reel cover) or `style`;
+faces get half the pitch, cut-out people stand in the fine screen, titles on the photo get paper behind them (`titleBoxes`).
 The raster follows the shot size (`autoCell`, on by default; `lib/carousel/scale.ts`):
 the share of fine edges in the photo, calibrated on bajour.ch photos, scales the cell
 from ×1.3 (calm close-up) to ×0.65 (crowd, street).

@@ -71,6 +71,13 @@ describe('newsSlides', () => {
     expect(s[1]).toMatchObject({ index: 0, total: 3, item: { slug: 'a' } })
   })
 
+  it('spreads a long text over several slides', () => {
+    const s = newsSlides('einzel', [items[0]!], true, () => ({ size: 32, pages: ['Eins.', 'Zwei.'] }))
+    expect(s.map((x) => x.type)).toEqual(['news', 'text', 'text'])
+    expect(s[2]).toMatchObject({ text: 'Zwei.', page: 1, pages: 2, size: 32 })
+    expect(newsAlt(s[2]!)).toBe('Titel c. Teil 2 von 2. Zwei.')
+  })
+
   it('makes a single card with an optional text slide', () => {
     expect(newsSlides('einzel', [items[0]!]).map((x) => x.type)).toEqual(['news', 'text'])
     expect(newsSlides('einzel', [items[0]!], false).map((x) => x.type)).toEqual(['news'])

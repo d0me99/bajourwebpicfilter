@@ -709,27 +709,10 @@ export interface NewsItem {
   pre: string
   title: string
   lead: string
-  /** The text, plain, shortened at a sentence end (at most `NEWS_TEXT_MAX` characters). */
+  /** The whole text without sub-headings, plain; the slides turn the page instead of shortening it. */
   text: string
   publishedAt: string
   photo: ArticlePhoto | null
-}
-
-export const NEWS_TEXT_MAX = 700
-
-/** Text up to `max` characters, cut after the last full sentence that fits. */
-export function shortenAtSentence(text: string, max: number): string {
-  const t = text.replace(/\s+/g, ' ').trim()
-  if (t.length <= max) return t
-  const cut = t.slice(0, max)
-  const end = Math.max(
-    cut.lastIndexOf('. '),
-    cut.lastIndexOf('! '),
-    cut.lastIndexOf('? ')
-  )
-  return end > max * 0.4
-    ? cut.slice(0, end + 1)
-    : cut.replace(/\s+\S*$/, '') + ' …'
 }
 
 export function normalizeNews(data: unknown): NewsItem[] {
@@ -745,7 +728,9 @@ export function normalizeNews(data: unknown): NewsItem[] {
     for (const raw of list(latest['blocks'])) {
       const b = obj(raw)
       if (b?.['__typename'] === 'RichTextBlock')
-        parts.push(richTextToPlain(b['richText']))
+        // Sub-headings would run into the sentence after them on a slide.
+        for (const part of richTextParts(b['richText']))
+          if (part.kind === 'text') parts.push(part.text)
       if (b?.['__typename'] === 'ImageBlock' && photo === null)
         photo = photoOf(b['image'], str(b['caption']), false)
     }
@@ -756,7 +741,7 @@ export function normalizeNews(data: unknown): NewsItem[] {
       pre: str(latest['preTitle']),
       title: str(latest['title']),
       lead: str(latest['lead']),
-      text: shortenAtSentence(parts.filter(Boolean).join(' '), NEWS_TEXT_MAX),
+      text: parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
       publishedAt: str(latest['publishedAt']),
       photo
     })

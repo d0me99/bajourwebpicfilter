@@ -269,19 +269,22 @@ export function pollShares(answers: PollAnswer[]): number[] {
   return shares
 }
 
-/** The context of the question as at most `slides` slide texts of whole sentences. */
+/**
+ * The context of the question as at most `slides` slide texts of whole sentences; a sentence longer
+ * than `max` stays whole (the slide makes the type smaller).
+ */
 export function contextSlides(context: string, slides = 2, max = 240): string[] {
   const out: string[] = []
   let cur = ''
   for (const s of sentences(context)) {
     if (cur && (cur + ' ' + s).length > max) {
-      out.push(shortenTo(cur, max))
+      out.push(cur)
       cur = ''
       if (out.length === slides) break
     }
     cur = cur ? cur + ' ' + s : s
   }
-  if (cur && out.length < slides) out.push(shortenTo(cur, max))
+  if (cur && out.length < slides) out.push(cur)
   return out
 }
 
@@ -330,7 +333,7 @@ export function keyFact(text: string): { big: string; sentence: string } | null 
   for (const [re, fmt] of patterns) {
     for (const s of all) {
       const m = s.match(re)
-      if (m) return { big: fmt(m), sentence: shortenTo(s, 140) }
+      if (m) return { big: fmt(m), sentence: s }
     }
   }
   return null
@@ -369,6 +372,9 @@ export interface AltInput {
   answers?: PollAnswer[]
   /** The stance word on an answer slide. */
   stance?: string
+  /** A quote that goes on over several slides: which part this is, from 1. */
+  part?: number
+  parts?: number
 }
 
 const tidy = (t: string | undefined): string =>
@@ -419,6 +425,7 @@ export function altText(s: AltInput): string {
       if (s.stance) parts.push(sentence(`Position: ${tidy(s.stance)}`))
       if (head) parts.push(`Frage: ${head}`)
       const quote = text.replace(/^[«"„“]+|[»"“”]+$/g, '')
+      if ((s.parts ?? 1) > 1) parts.push(`Teil ${s.part} von ${s.parts}.`)
       parts.push(`${s.author ? `Zitat von ${tidy(s.author)}` : 'Zitat'}: «${quote}»`)
       if (s.ratings) {
         const n = s.ratings === 1 ? '1 Leser*in' : `${s.ratings} Leser*innen`

@@ -166,8 +166,10 @@ import {
   newsCaption,
   newsFileName,
   newsSlides,
+  newsTextFlow,
   pickedNews
 } from '@/lib/carousel/news'
+import { flowText } from '@/lib/carousel/flow'
 import {
   CHART_BGS,
   CHART_EXAMPLES,
@@ -452,7 +454,7 @@ function makePollDeck(art) {
   const quotes = (art.comments || []).map((c, k) => ({
     on: k < 4,
     src: answerKey(c.author, c.text || c.title),
-    text: '«' + shortenTo(c.text || c.title, 200) + '»',
+    text: '«' + (c.text || c.title) + '»',
     author: c.author,
     photo: photoOf(c),
     rating: c.rating,
@@ -668,6 +670,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       ])
         .then(() => {
           this.fontKey = 'ready'
+          // The number of slides of a long text depends on the font.
+          this.flowCache = {}
+          this.forceUpdate()
           this.forceAll()
         })
         .catch(() => {})
@@ -1072,24 +1077,26 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     const qa = []
     ;(d.quotes || []).forEach((q, k) => {
       if (q.on)
-        qa.push({
-          kind: 'zitat',
-          text: q.text,
-          author: q.author,
-          field: 'q' + k,
-          qi: k,
-          photo: !noPh && q.photo >= 0 && d.photos[q.photo] ? q.photo : -1,
-          head: q.head || '',
-          ...(d.poll
-            ? {
-                mono: q.mono || '',
-                rating: q.rating || 0,
-                ratings: q.ratings || 0,
-                stance: q.stance >= 0 ? q.stance : -1,
-                answers: d.poll.answers
-              }
-            : {})
-        })
+        qa.push(
+          self.quotePages({
+            kind: 'zitat',
+            text: q.text,
+            author: q.author,
+            field: 'q' + k,
+            qi: k,
+            photo: !noPh && q.photo >= 0 && d.photos[q.photo] ? q.photo : -1,
+            head: q.head || '',
+            ...(d.poll
+              ? {
+                  mono: q.mono || '',
+                  rating: q.rating || 0,
+                  ratings: q.ratings || 0,
+                  stance: q.stance >= 0 ? q.stance : -1,
+                  answers: d.poll.answers
+                }
+              : {})
+          })
+        )
     })
     for (let i = 0; i < d.texts.length; i++) {
       const p = d.pick[i]
@@ -1106,14 +1113,14 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         ...v,
         ...(d.poll && i === 0 && d.fact ? { fact: d.fact } : {})
       })
-      if (qa[i] && !d.poll) out.push(qa[i])
+      if (qa[i] && !d.poll) out.push(...qa[i])
     }
     if (d.poll) {
       // Frage des Tages: the result of the vote, then all answers that are switched on.
       if (d.poll.answers.length)
         out.push({ kind: 'umfrage', text: d.poll.head, field: 'poll', photo: -1, answers: d.poll.answers })
-      qa.forEach((q) => out.push(q))
-    } else for (let qi = d.texts.length; qi < qa.length; qi++) out.push(qa[qi])
+      qa.forEach((q) => out.push(...q))
+    } else for (let qi = d.texts.length; qi < qa.length; qi++) out.push(...qa[qi])
     out.push({
       kind: 'end',
       text: d.end,
@@ -1142,6 +1149,82 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       }
       return s
     })
+  }
+  /**
+   * Room for the text of a quote slide: below the portrait, beside the monogram, or under the big «.
+   * The same numbers place it in `drawSlide`.
+   */
+  quoteBox(ctx, s, page) {
+    const st = this.state,
+      f = this.fmt(),
+      W = f.w,
+      H = f.h,
+      pad = 64,
+      logo = st.logoOn && st.logoWhere === 'alle' ? Math.round(W * 0.11) + 24 : 0,
+      bb = st.logoPos.charAt(0) === 'b' ? logo : 0,
+      lt = st.logoPos.charAt(0) === 't' ? logo : 0,
+      w = W - pad * 2
+    const headLines = (size, width, n) => {
+      const q = String(s.head || '').trim()
+      if (!q) return 0
+      ctx.font = '700 ' + size + 'px Roboto, sans-serif'
+      return wrapLines(ctx, q, width).slice(0, n).length
+    }
+    if (page > 0) {
+      const y = pad + Math.max(110, lt + 20)
+      return { y, w, h: H - y - pad - bb - 70, max: 64 }
+    }
+    if (s.photo >= 0) {
+      const ph = Math.round(H * 0.42),
+        n = s.answers ? 0 : headLines(28, w, 2),
+        y = ph + 200 + (n ? 46 + n * 34 : 0)
+      return { y, w, h: H - y - 140 - bb - (s.ratings ? 52 : 0), max: 60 }
+    }
+    if (s.mono !== undefined) {
+      const y = pad + lt + 470
+      return { y, w, h: H - y - pad - bb - 90 - (s.ratings ? 56 : 0), max: 64 }
+    }
+    const tr = logo && st.logoPos === 'tr' ? Math.round(W * 0.11) + 20 : 0,
+      n = headLines(32, w - tr, 3),
+      y = 360 + (st.logoOn && st.logoPos === 'tl' ? Math.round(W * 0.11) + 10 : 0) + (n ? 50 + n * 40 : 0)
+    return { y, w, h: H - y - 160 - bb, max: 76 }
+  }
+  /** A quote as one slide, or as several when it is too long for a readable size (lib/carousel/flow.ts). */
+  quotePages(s) {
+    const text = bareQuote(s.text)
+    const ctx = (this.measureCtx = this.measureCtx || document.createElement('canvas').getContext('2d'))
+    const b0 = this.quoteBox(ctx, s, 0),
+      b1 = this.quoteBox(ctx, s, 1)
+    const key = JSON.stringify([text, b0, b1])
+    this.flowCache = this.flowCache || {}
+    const flow = (this.flowCache[key] =
+      this.flowCache[key] ||
+      flowText(
+        (t, size) => {
+          ctx.font = '900 ' + size + 'px Roboto, sans-serif'
+          return ctx.measureText(t).width
+        },
+        text,
+        (page) => (page === 0 ? b0 : b1),
+        { max: b0.max, lh: 1.15 }
+      ))
+    const pages = flow.pages.length
+    return flow.pages.map((t, page) => ({
+      ...s,
+      text: pages > 1 ? '«' + t + '»' : s.text,
+      whole: s.text,
+      size: flow.size,
+      page,
+      pages,
+      ...(page > 0
+        ? {
+            photo: -1,
+            onPaper: s.photo >= 0,
+            head: '',
+            ...(s.answers ? { mono: '', rating: 0, ratings: 0, stance: -1 } : {})
+          }
+        : {})
+    }))
   }
   autoSpec(s, A) {
     const regs = this.onRegs(s.photoObj).map((r) => ({ ...r }))
@@ -1639,6 +1722,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       slide.head,
       slide.author,
       slide.stance,
+      slide.page,
+      slide.pages,
+      slide.size,
+      slide.onPaper,
       slide.fact,
       slide.answers,
       slide.frage,
@@ -1923,8 +2010,52 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       }
     } else if (slide.kind === 'zitat') {
       const qt = bareQuote(slide.text),
-        au = String(slide.author || '').trim()
-      if (img && slide.spec) {
+        au = String(slide.author || '').trim(),
+        page = slide.page || 0,
+        pages = slide.pages || 1,
+        box = this.quoteBox(ctx, { ...slide, photo: img && slide.spec ? slide.photo : -1 }, page),
+        size = slide.size || box.max,
+        auW = W - pad * 2 - (pages > 1 ? 150 : 0)
+      // The quote goes on: «1/2 →» at the bottom right.
+      const pageMark = (color) => {
+        if (pages < 2) return
+        ctx.fillStyle = color
+        ctx.font = '700 32px Roboto, sans-serif'
+        ctx.textAlign = 'right'
+        ctx.fillText(page + 1 + '/' + pages + (page < pages - 1 ? ' →' : ''), W - pad, H - pad - bb)
+        ctx.textAlign = 'left'
+      }
+      const setQuote = (color) => {
+        ctx.fillStyle = color
+        const fq = fitText(ctx, qt, '900', box.w, box.h, size, Math.min(size, 20), 1.15)
+        drawLines(ctx, fq, pad, box.y + fq.size, 1.15)
+      }
+      if (page > 0) {
+        // Continuation: only text, who speaks small above it.
+        const fg = slide.onPaper ? '#1a1a1a' : PA,
+          soft = slide.onPaper ? I1 : PA
+        ctx.fillStyle = slide.onPaper ? PA : I1
+        ctx.fillRect(0, 0, W, H)
+        ctx.fillStyle = soft
+        ctx.font = '700 32px Roboto, sans-serif'
+        wrapLines(ctx, au, W - pad * 2 - (lt ? Math.round(W * 0.11) + 24 : 0))
+          .slice(0, 1)
+          .forEach((l) => ctx.fillText(l, st.logoPos === 'tl' && lt ? pad + lt : pad, pad + 34))
+        ctx.fillStyle = I2
+        for (let k = 0; k < 9; k++) {
+          ctx.beginPath()
+          ctx.arc(
+            (st.logoPos === 'tl' && lt ? pad + lt : pad) + 9 + k * 24,
+            pad + 66,
+            9 - k * 0.85,
+            0,
+            Math.PI * 2
+          )
+          ctx.fill()
+        }
+        setQuote(fg)
+        pageMark(soft)
+      } else if (img && slide.spec) {
         const ph = Math.round(H * 0.42)
         ctx.fillStyle = PA
         ctx.fillRect(0, 0, W, H)
@@ -1960,17 +2091,15 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             8
           )
         }
-        const rateH = slide.ratings ? 52 : 0
-        ctx.fillStyle = '#1a1a1a'
-        const fq = fitText(ctx, qt, '900', W - pad * 2, H - ph - 230 - 110 - bb - rateH - hOff, 60, 30, 1.18)
-        drawLines(ctx, fq, pad, ph + 200 + hOff + fq.size, 1.18)
+        setQuote('#1a1a1a')
         ctx.fillStyle = I1
         ctx.font = '700 30px Roboto, sans-serif'
-        const al = wrapLines(ctx, au ? '— ' + au : '', W - pad * 2).slice(0, 2)
+        const al = wrapLines(ctx, au ? '— ' + au : '', auW).slice(0, 2)
         for (let ai = 0; ai < al.length; ai++)
           ctx.fillText(al[ai], pad, H - pad - bb - (al.length - 1 - ai) * 38)
         if (slide.ratings)
           this.ratingRow(ctx, slide.rating, slide.ratings, pad, H - pad - bb - al.length * 38 - 18, I2, I1)
+        pageMark(I1)
       } else {
         const qo = st.logoOn && st.logoPos === 'tl' ? Math.round(W * 0.11) + 10 : 0
         ctx.fillStyle = I1
@@ -2000,18 +2129,15 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           ctx.fillStyle = I2
           ctx.font = '900 200px Roboto, sans-serif'
           ctx.fillText('«', pad - 10, top0 + 450)
-          const yQ2 = top0 + 470,
-            rateH2 = slide.ratings ? 56 : 0
-          ctx.fillStyle = PA
-          const fq3 = fitText(ctx, qt, '900', W - pad * 2, H - yQ2 - pad - bb - 90 - rateH2, 64, 30, 1.15)
-          drawLines(ctx, fq3, pad, yQ2 + fq3.size, 1.15)
+          setQuote(PA)
           ctx.fillStyle = PA
           ctx.font = '700 32px Roboto, sans-serif'
-          const al3 = wrapLines(ctx, au, W - pad * 2).slice(0, 2)
+          const al3 = wrapLines(ctx, au, auW).slice(0, 2)
           for (let aj = 0; aj < al3.length; aj++)
             ctx.fillText(al3[aj], pad, H - pad - bb - (al3.length - 1 - aj) * 40)
           if (slide.ratings)
             this.ratingRow(ctx, slide.rating, slide.ratings, pad, H - pad - bb - al3.length * 40 - 18, I2, PA)
+          pageMark(PA)
         } else {
           const qh = String(slide.head || '').trim()
           let qhLines = []
@@ -2030,14 +2156,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           ctx.fillStyle = I2
           ctx.font = '900 320px Roboto, sans-serif'
           ctx.fillText('«', pad - 14, pad + 260 + qo + qhOff)
-          ctx.fillStyle = PA
-          const fq2 = fitText(ctx, qt, '900', W - pad * 2, H - 360 - qo - qhOff - 160 - bb, 76, 34, 1.15)
-          drawLines(ctx, fq2, pad, 360 + qo + qhOff + fq2.size, 1.15)
+          setQuote(PA)
           ctx.fillStyle = PA
           ctx.font = '700 32px Roboto, sans-serif'
-          const al2 = wrapLines(ctx, au, W - pad * 2).slice(0, 2)
+          const al2 = wrapLines(ctx, au, auW).slice(0, 2)
           for (let aj = 0; aj < al2.length; aj++)
             ctx.fillText(al2[aj], pad, H - pad - bb - (al2.length - 1 - aj) * 40)
+          pageMark(PA)
         }
       }
     } else if (slide.kind === 'umfrage') {
@@ -6555,6 +6680,14 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       ? st.newsList.filter((n) => n.slug === st.newsOne)
       : pickedNews(st.newsList, st.newsPick)
   }
+  newsSlidesNow() {
+    const st = this.state,
+      f = socialFormat(st.newsFormat),
+      ctx = (this.measureCtx = this.measureCtx || document.createElement('canvas').getContext('2d'))
+    return newsSlides(st.newsMode, this.newsItems(), st.newsWithText, (it) =>
+      newsTextFlow(ctx, it, f.w, f.h, formatInset(f.w, f.h))
+    )
+  }
   newsRef(key, slide) {
     this.newsEls = this.newsEls || {}
     this.newsSpecs = this.newsSpecs || {}
@@ -6633,7 +6766,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
   }
   async saveNews(only) {
     const st = this.state,
-      slides = newsSlides(st.newsMode, this.newsItems(), st.newsWithText)
+      slides = this.newsSlidesNow()
     const pngOf = (slide) =>
       new Promise((res, rej) => {
         const cv = document.createElement('canvas')
@@ -6677,7 +6810,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
   renderNewsTool(): ReactNode {
     const st = this.state
     const items = this.newsItems(),
-      slides = newsSlides(st.newsMode, items, st.newsWithText)
+      slides = this.newsSlidesNow()
     const LBL = 'font-size: 14px; font-weight: 500'
     const btn = (on) =>
       css(
@@ -6715,7 +6848,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             ? 'Titelslide mit dem Datum, eine Slide pro Meldung, Schluss mit «Link in Bio». Vorausgewählt sind die letzten sieben Tage, höchstens ' +
               NEWS_WEEK_MAX +
               '.'
-            : 'Eine Meldung als Karte: Dachzeile, Titel und Lead, auf Wunsch eine zweite Slide mit dem Text.'}
+            : 'Eine Meldung als Karte: Dachzeile, Titel und Lead, auf Wunsch dahinter der ganze Text, bei langen Meldungen auf mehreren Slides.'}
         </div>
         {!week ? (
           <label style={css('display: flex; gap: 8px; align-items: center; font-size: 14px')}>
@@ -6724,7 +6857,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
               checked={st.newsWithText}
               onChange={(e) => this.setState({ newsWithText: e.target.checked })}
             />
-            Zweite Slide mit dem Text
+            Dahinter der ganze Text
           </label>
         ) : null}
         <div style={css('display: flex; justify-content: space-between; align-items: center; gap: 8px')}>
@@ -11189,15 +11322,21 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   )}
                 />
               ) : null}
-              <textarea
-                value={s.text}
-                onChange={s.onText}
-                rows={5}
-                aria-label={s.textAria}
-                style={css(
-                  "resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 8px; font: 400 13px/1.4 'Roboto', sans-serif"
-                )}
-              />
+              {s.cont ? (
+                <div style={css(HINT)}>
+                  Fortsetzung. Den Text änderst du auf der ersten Slide dieses Zitats.
+                </div>
+              ) : (
+                <textarea
+                  value={s.text}
+                  onChange={s.onText}
+                  rows={5}
+                  aria-label={s.textAria}
+                  style={css(
+                    "resize: vertical; border: 1px solid #c9b2aa; border-radius: 6px; padding: 8px; font: 400 13px/1.4 'Roboto', sans-serif"
+                  )}
+                />
+              )}
             </div>
           ))}
         </div>
@@ -12975,7 +13114,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         rating: s.rating,
         ratings: s.ratings,
         answers: s.answers || undefined,
-        stance: s.answers && s.stance >= 0 && s.answers[s.stance] ? s.answers[s.stance].answer : ''
+        stance: s.answers && s.stance >= 0 && s.answers[s.stance] ? s.answers[s.stance].answer : '',
+        part: (s.page || 0) + 1,
+        parts: s.pages
       })
     )
     const kinds = {
@@ -13551,13 +13692,16 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             (s.kind === 'detail' && s.region && s.region.label ? ': ' + s.region.label : '') +
             (s.kind === 'foto' ? ' ' + (s.photo + 1) : '') +
             (s.kind === 'zitat' && s.author ? ': ' + s.author.split(',')[0] : '') +
+            (s.pages > 1 ? ' ' + (s.page + 1) + '/' + s.pages : '') +
             (s.custom || s.tstyle ? ' · angepasst' : ''),
           aria: 'Slide ' + (i + 1) + ': ' + s.text,
           textAria: 'Text von Slide ' + (i + 1),
           alt: alts[i],
           copyAlt: () => self.copyText(alts[i], i + 1),
           ratio: f.w + ' / ' + f.h,
-          text: s.text,
+          // A quote over several slides is edited as a whole on its first one.
+          text: s.whole || s.text,
+          cont: s.page > 0,
           num: i + 1,
           head: s.head || '',
           headable: typeof s.field === 'number',
@@ -13572,7 +13716,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             h[s.field] = e.target.value
             self.setDeck({ heads: h })
           },
-          editable: s.kind !== 'end' && s.kind !== 'umfrage',
+          editable: s.kind !== 'end' && s.kind !== 'umfrage' && !s.page,
           editLabel: isOpen ? 'Wird bearbeitet' : 'Bild & Ausschnitte bearbeiten',
           editBg: isOpen ? '#FF0D63' : '#ffffff',
           editFg: isOpen ? '#ffffff' : '#770A6A',

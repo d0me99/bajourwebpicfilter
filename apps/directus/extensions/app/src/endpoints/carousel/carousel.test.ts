@@ -23,8 +23,7 @@ import {
   slugFromLink,
   tagIdOf,
   withPhotos,
-  normalizeNews,
-  shortenAtSentence
+  normalizeNews
 } from './wepublish'
 
 describe('slugFromLink', () => {
@@ -518,23 +517,8 @@ describe('normalizeNews', () => {
     expect(p?.credit).not.toMatch(/©/)
   })
 
-  it('keeps long texts short', () => {
-    expect(news.every((n) => n.text.length <= 702)).toBe(true)
-  })
-})
-
-describe('shortenAtSentence', () => {
-  it('cuts after the last full sentence that fits', () => {
-    expect(
-      shortenAtSentence(
-        'Eins ist kurz. Zwei ist auch kurz. Drei ist viel zu lang für das Limit.',
-        40
-      )
-    ).toBe('Eins ist kurz. Zwei ist auch kurz.')
-  })
-
-  it('leaves short text alone and falls back to a word cut', () => {
-    expect(shortenAtSentence('Kurz.', 40)).toBe('Kurz.')
-    expect(shortenAtSentence('einwortohnepunkt '.repeat(10), 40)).toMatch(/ …$/)
+  it('keeps the whole text', () => {
+    expect(news.every((n) => !n.text.endsWith('…'))).toBe(true)
+    expect(news.some((n) => n.text.length > 702)).toBe(true)
   })
 })

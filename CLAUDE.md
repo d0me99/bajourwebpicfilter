@@ -289,6 +289,10 @@ Interviews (bold questions, answers starting «Name:»; `interview` in the artic
 payload, `interviewOf` in `wepublish.ts`) become quote slides of the answers with
 the question small above and the speaker's portrait from a caption naming them.
 Struck-through text is dropped everywhere.
+Long texts are never cut off with «…» (`flowText` in `lib/carousel/flow.ts`, decided by the owner): the type gets
+smaller down to `MIN_TEXT` (32 px), then the text goes on on another slide after a full sentence, with «1/2 →».
+Used by the quote slides (`quotePages`/`quoteBox` in the generator; `whole` is the full text, continuation slides have
+`page` > 0 and are edited on the first one) and the Kurz-News text (`newsTextFlow`). New text slides should use it too.
 Every slide gets an alt text (`altText` in `text.ts`: picture, then every word on
 the slide), copyable per slide or all at once below the caption.
 Nothing is stored. Every Claude feature has a no-AI fallback, and the AI buttons

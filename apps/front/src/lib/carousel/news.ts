@@ -4,6 +4,7 @@
 // nothing is written by AI. Pure functions here, plus `drawNewsSlide`, which only paints.
 
 import { drawLogo, fitText, wrapLines } from './engine'
+import { flowText, MIN_TEXT, type Flow } from './flow'
 import type { Inset } from './formats'
 import { boxLines, creditTag, dotField, dotRows, SERIES_H, SERIES_W } from './series'
 
@@ -34,7 +35,8 @@ export type NewsMode = 'woche' | 'einzel'
 export type NewsSlide =
   | { type: 'cover'; range: string; count: number }
   | { type: 'news'; item: NewsItem; index: number; total: number }
-  | { type: 'text'; item: NewsItem }
+  /** The text, or one part of it when it needs several slides (`page` from 0); `size` from the flow. */
+  | { type: 'text'; item: NewsItem; text: string; page: number; pages: number; size?: number }
   | { type: 'end'; weekly: boolean }
 
 const MONTHS = [
@@ -108,14 +110,25 @@ export function pickedNews(items: NewsItem[], slugs: string[]): NewsItem[] {
 
 /**
  * Slides of a post. «woche»: cover with the dates, one slide per item (oldest first, as the week
- * went), end slide. «einzel»: the card, then the text (when `withText` and there is one).
+ * went), end slide. «einzel»: the card, then the text (when `withText` and there is one), on as many
+ * slides as `flow` needs (`newsTextFlow`; one without it).
  */
-export function newsSlides(mode: NewsMode, items: NewsItem[], withText = true): NewsSlide[] {
+export function newsSlides(
+  mode: NewsMode,
+  items: NewsItem[],
+  withText = true,
+  flow?: (item: NewsItem) => Flow
+): NewsSlide[] {
   if (mode === 'einzel') {
     const it = items[0]
     if (!it) return []
     const out: NewsSlide[] = [{ type: 'news', item: it, index: 0, total: 1 }]
-    if (withText && it.text.trim()) out.push({ type: 'text', item: it })
+    if (withText && it.text.trim()) {
+      const f = flow ? flow(it) : { pages: [it.text], size: undefined }
+      f.pages.forEach((text, page) =>
+        out.push({ type: 'text', item: it, text, page, pages: f.pages.length, size: f.size })
+      )
+    }
     return out
   }
   if (!items.length) return []
@@ -150,7 +163,10 @@ export function newsAlt(s: NewsSlide): string {
   if (s.type === 'cover') return `Kurz-News. Die Woche in Basel, ${s.range}. ${s.count} Meldungen.`
   if (s.type === 'end') return 'Alle Kurz-News auf bajour.ch. Link in Bio.'
   const it = s.item
-  if (s.type === 'text') return [it.title + '.', it.text].join(' ')
+  if (s.type === 'text')
+    return [it.title + '.', s.pages > 1 ? `Teil ${s.page + 1} von ${s.pages}.` : '', s.text]
+      .filter(Boolean)
+      .join(' ')
   const pic = it.photo ? 'Gerastertes Foto' + (it.photo.caption ? ': ' + it.photo.caption : '') + '. ' : ''
   return (pic + ['Kurz-News', it.pre, it.title, it.lead].filter(Boolean).join('. ') + '.').replace(
     /\.\./g,
@@ -208,6 +224,35 @@ function lines(ctx: Ctx, f: { size: number; lines: string[] }, x: number, y: num
   return f.lines.length * f.size * lh
 }
 
+const TEXT_MAX = 44
+const TEXT_LH = 1.42
+
+/** Where the text of a text slide stands: below the title on its first page, at the top on the next ones. */
+function textGeometry(ctx: Ctx, it: NewsItem, page: number, W: number, H: number, inset?: Inset) {
+  const pad = 72,
+    T = inset?.top ?? 0,
+    B = H - (inset?.bottom ?? 0)
+  const titleY = T + pad + 100
+  const title = page === 0 ? fit(ctx, it.title, '900', W - pad * 2 - 120, 220, 64, 40, 1.1) : null
+  const y = title ? titleY + title.lines.length * title.size * 1.1 + 90 : T + pad + 170
+  return { title, titleY, y, h: B - y - pad - 90 }
+}
+
+/** The text of an item set into as many slides as it needs in this format. */
+export function newsTextFlow(ctx: Ctx, it: NewsItem, W = NEWS_W, H = NEWS_H, inset?: Inset): Flow {
+  const first = textGeometry(ctx, it, 0, W, H, inset),
+    next = textGeometry(ctx, it, 1, W, H, inset)
+  return flowText(
+    (t, size) => {
+      ctx.font = `500 ${size}px Roboto, sans-serif`
+      return ctx.measureText(t).width
+    },
+    it.text,
+    (page) => ({ w: W - 144, h: page === 0 ? first.h : next.h }),
+    { max: TEXT_MAX, lh: TEXT_LH }
+  )
+}
+
 /** Draws one slide, 1080 × 1350 by default (any social format; see formats.ts). */
 export function drawNewsSlide(ctx: Ctx, s: NewsSlide, d: NewsDraw, W = NEWS_W, H = NEWS_H) {
   const P = d.pal,
@@ -244,23 +289,31 @@ export function drawNewsSlide(ctx: Ctx, s: NewsSlide, d: NewsDraw, W = NEWS_W, H
   ctx.fillStyle = P.bg
   ctx.fillRect(0, 0, W, H)
   if (s.type === 'text') {
+    const g = textGeometry(ctx, it, s.page, W, H, d.inset)
     drawLogo(ctx, W - pad - 96, T + pad, 96, '#000000', '#FFFFFF')
     ctx.fillStyle = P.dark
     ctx.font = '700 30px Roboto, sans-serif'
     ctx.fillText(it.pre.toUpperCase(), pad, T + pad + 60)
-    const t = fit(ctx, it.title, '900', W - pad * 2 - 120, 220, 64, 40, 1.1)
-    ctx.fillStyle = '#1A1A1A'
-    let y = T + pad + 100
-    y += lines(ctx, t, pad, y, 1.1) + 40
+    if (g.title) {
+      ctx.fillStyle = '#1A1A1A'
+      ctx.font = `900 ${g.title.size}px Roboto, sans-serif`
+      lines(ctx, g.title, pad, g.titleY, 1.1)
+    }
     ctx.fillStyle = P.accent
-    ctx.fillRect(pad, y, 120, 10)
-    y += 50
-    const body = fit(ctx, it.text, '500', W - pad * 2, B - y - pad - 90, 44, 28, 1.42)
+    ctx.fillRect(pad, g.y - 50, 120, 10)
+    const size = s.size ?? TEXT_MAX
+    const body = fit(ctx, s.text, '500', W - pad * 2, g.h, size, Math.min(size, MIN_TEXT), TEXT_LH)
     ctx.fillStyle = '#1A1A1A'
-    lines(ctx, body, pad, y, 1.42)
+    lines(ctx, body, pad, g.y, TEXT_LH)
     ctx.font = '700 30px Roboto, sans-serif'
     ctx.fillStyle = P.dark
-    ctx.fillText('Mehr auf bajour.ch', pad, B - pad)
+    const last = s.page === s.pages - 1
+    ctx.fillText(last ? 'Mehr auf bajour.ch' : 'Weiter auf der nächsten Slide →', pad, B - pad)
+    if (s.pages > 1) {
+      ctx.textAlign = 'right'
+      ctx.fillText(`${s.page + 1}/${s.pages}`, W - pad, B - pad)
+      ctx.textAlign = 'left'
+    }
     return
   }
   // A news item: picture strip on top when there is a photo, else the raster motif.

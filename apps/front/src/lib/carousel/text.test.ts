@@ -192,6 +192,8 @@ describe('Frage des Tages', () => {
     expect(out.every((t) => t.length <= 240 && /[.!?»…]$/.test(t))).toBe(true)
     expect(contextSlides('Kurz.')).toEqual(['Kurz.'])
     expect(contextSlides('')).toEqual([])
+    const one = 'Ein einziger Satz ' + 'mit noch einem Teil '.repeat(15) + 'am Ende.'
+    expect(contextSlides(one, 1, 200)).toEqual([one])
   })
   it('writes a caption with the result and a call to join', () => {
     const c = pollCaption('Soll der Import verboten werden?', [

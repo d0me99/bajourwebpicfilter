@@ -375,6 +375,8 @@ export interface AltInput {
   /** A quote that goes on over several slides: which part this is, from 1. */
   part?: number
   parts?: number
+  /** An answer shortened by the editor; the slide says where to find the whole one. */
+  cut?: boolean
 }
 
 const tidy = (t: string | undefined): string =>
@@ -427,6 +429,7 @@ export function altText(s: AltInput): string {
       const quote = text.replace(/^[«"„“]+|[»"“”]+$/g, '')
       if ((s.parts ?? 1) > 1) parts.push(`Teil ${s.part} von ${s.parts}.`)
       parts.push(`${s.author ? `Zitat von ${tidy(s.author)}` : 'Zitat'}: «${quote}»`)
+      if (s.cut) parts.push('Ganze Antwort auf bajour.ch.')
       if (s.ratings) {
         const n = s.ratings === 1 ? '1 Leser*in' : `${s.ratings} Leser*innen`
         parts.push(`Bewertet von ${n}, ${Math.round(s.rating ?? 0)} von 5 Punkten.`)

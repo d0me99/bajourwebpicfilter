@@ -293,6 +293,9 @@ Long texts are never cut off with «…» (`flowText` in `lib/carousel/flow.ts`,
 smaller down to `MIN_TEXT` (32 px), then the text goes on on another slide after a full sentence, with «1/2 →».
 Used by the quote slides (`quotePages`/`quoteBox` in the generator; `whole` is the full text, continuation slides have
 `page` > 0 and are edited on the first one) and the Kurz-News text (`newsTextFlow`). New text slides should use it too.
+Answers of a «Frage des Tages» go on the slide whole; «Ausschnitt» (`lib/carousel/excerpt.ts`, `keep` = the sentences
+that stay) shortens one on purpose, gaps marked «[…]», «Ganze Antwort auf bajour.ch» below. `quoteState` compares the
+slide with the original (`full`): whole, shortened or changed by hand. No AI here: a reworded answer is no quote.
 Every slide gets an alt text (`altText` in `text.ts`: picture, then every word on
 the slide), copyable per slide or all at once below the caption.
 Nothing is stored. Every Claude feature has a no-AI fallback, and the AI buttons

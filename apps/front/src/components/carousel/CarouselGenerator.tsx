@@ -56,6 +56,7 @@ import {
   paragraphs,
   pollCaption,
   pollShares,
+  sentences,
   shortenTo,
   slideFileName,
   slidesFromArticle,
@@ -169,6 +170,7 @@ import {
   newsTextFlow,
   pickedNews
 } from '@/lib/carousel/news'
+import { excerpt, firstSentences, quoteState, toggleSentence } from '@/lib/carousel/excerpt'
 import { flowText } from '@/lib/carousel/flow'
 import {
   CHART_BGS,
@@ -455,6 +457,9 @@ function makePollDeck(art) {
     on: k < 4,
     src: answerKey(c.author, c.text || c.title),
     text: '«' + (c.text || c.title) + '»',
+    // The answer as written; `keep` = the sentences of an excerpt, null = the whole answer.
+    full: c.text || c.title,
+    keep: null,
     author: c.author,
     photo: photoOf(c),
     rating: c.rating,
@@ -1092,6 +1097,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   rating: q.rating || 0,
                   ratings: q.ratings || 0,
                   stance: q.stance >= 0 ? q.stance : -1,
+                  cut: !!q.full && quoteState(q.text, q.full) === 'gekuerzt',
                   answers: d.poll.answers
                 }
               : {})
@@ -1163,7 +1169,9 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       logo = st.logoOn && st.logoWhere === 'alle' ? Math.round(W * 0.11) + 24 : 0,
       bb = st.logoPos.charAt(0) === 'b' ? logo : 0,
       lt = st.logoPos.charAt(0) === 't' ? logo : 0,
-      w = W - pad * 2
+      w = W - pad * 2,
+      // «Ganze Antwort auf bajour.ch» below a shortened answer
+      note = s.cut ? 60 : 0
     const headLines = (size, width, n) => {
       const q = String(s.head || '').trim()
       if (!q) return 0
@@ -1172,17 +1180,17 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     }
     if (page > 0) {
       const y = pad + Math.max(110, lt + 20)
-      return { y, w, h: H - y - pad - bb - 70, max: 64 }
+      return { y, w, h: H - y - pad - bb - 70 - note, max: 64 }
     }
     if (s.photo >= 0) {
       const ph = Math.round(H * 0.42),
         n = s.answers ? 0 : headLines(28, w, 2),
         y = ph + 200 + (n ? 46 + n * 34 : 0)
-      return { y, w, h: H - y - 140 - bb - (s.ratings ? 52 : 0), max: 60 }
+      return { y, w, h: H - y - 140 - bb - (s.ratings ? 52 : 0) - note, max: 60 }
     }
     if (s.mono !== undefined) {
       const y = pad + lt + 470
-      return { y, w, h: H - y - pad - bb - 90 - (s.ratings ? 56 : 0), max: 64 }
+      return { y, w, h: H - y - pad - bb - 90 - (s.ratings ? 56 : 0) - note, max: 64 }
     }
     const tr = logo && st.logoPos === 'tr' ? Math.round(W * 0.11) + 20 : 0,
       n = headLines(32, w - tr, 3),
@@ -1726,6 +1734,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       slide.pages,
       slide.size,
       slide.onPaper,
+      slide.cut,
       slide.fact,
       slide.answers,
       slide.frage,
@@ -2029,6 +2038,10 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         ctx.fillStyle = color
         const fq = fitText(ctx, qt, '900', box.w, box.h, size, Math.min(size, 20), 1.15)
         drawLines(ctx, fq, pad, box.y + fq.size, 1.15)
+        if (slide.cut && page === pages - 1) {
+          ctx.font = '500 28px Roboto, sans-serif'
+          ctx.fillText('Ganze Antwort auf bajour.ch', pad, box.y + fq.lines.length * fq.size * 1.15 + 48)
+        }
       }
       if (page > 0) {
         // Continuation: only text, who speaks small above it.
@@ -12175,9 +12188,66 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                       ))}
                     </div>
                   ) : null}
-                  <div className="clamp4" style={css('font-size: 13px; font-weight: 700; line-height: 1.35')}>
-                    {q.text}
-                  </div>
+                  {q.state && q.canCut ? (
+                    <div
+                      role="group"
+                      aria-label="Länge der Antwort"
+                      style={css('display: flex; flex-wrap: wrap; gap: 4px; align-items: center')}
+                    >
+                      <span style={css('font-size: 12px; font-weight: 500')}>Antwort</span>
+                      {[
+                        ['Ganz', q.state === 'ganz', q.whole],
+                        ['Ausschnitt', !!q.sentences && q.state !== 'ganz', q.part]
+                      ].map(([name, on, pick]) => (
+                        <button
+                          key={name}
+                          type="button"
+                          className="btn"
+                          onClick={pick}
+                          aria-pressed={on}
+                          style={css(
+                            `min-height: 30px; padding: 0 10px; border-radius: 15px; border: 2px solid ${on ? '#770A6A' : '#c9b2aa'}; background: ${on ? '#770A6A' : '#ffffff'}; color: ${on ? '#ffffff' : '#3d3d3d'}; font: 500 12px 'Roboto', sans-serif; cursor: pointer`
+                          )}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {q.sentences ? (
+                    <div style={css('display: flex; flex-direction: column; gap: 4px')}>
+                      <div style={css(HINT)}>
+                        Klicke die Sätze an, die bleiben. Was fehlt, steht als «[…]» auf der Slide.
+                      </div>
+                      {q.sentences.map((sn, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          className="btn"
+                          onClick={sn.toggle}
+                          aria-pressed={sn.on}
+                          style={css(
+                            `text-align: left; padding: 6px 8px; border-radius: 6px; border: 1px solid ${sn.on ? '#770A6A' : '#e6d8d2'}; background: ${sn.on ? '#f7e9ef' : '#ffffff'}; color: ${sn.on ? '#1a1a1a' : '#6b6b6b'}; font: ${sn.on ? 700 : 400} 13px/1.35 'Roboto', sans-serif; cursor: pointer`
+                          )}
+                        >
+                          {sn.text}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div
+                      className="clamp4"
+                      style={css('font-size: 13px; font-weight: 700; line-height: 1.35')}
+                    >
+                      {q.text}
+                    </div>
+                  )}
+                  {q.state === 'geaendert' ? (
+                    <div style={css('font-size: 12px; font-weight: 700; color: #c4004a')}>
+                      Von Hand geändert: Der Wortlaut stimmt nicht mehr mit der Antwort überein.
+                      {q.canCut ? ' «Ganz» stellt sie wieder her.' : ''}
+                    </div>
+                  ) : null}
                   <label htmlFor={q.authorId} style={css('font-size: 12px; font-weight: 500')}>
                     Wer spricht
                   </label>
@@ -13116,7 +13186,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         answers: s.answers || undefined,
         stance: s.answers && s.stance >= 0 && s.answers[s.stance] ? s.answers[s.stance].answer : '',
         part: (s.page || 0) + 1,
-        parts: s.pages
+        parts: s.pages,
+        cut: !!s.cut && s.page === s.pages - 1
       })
     )
     const kinds = {
@@ -13190,7 +13261,25 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       })),
       quotes: d.quotes.map((q, k) => {
         const hasAuthor = !!String(q.author || '').trim()
+        const setKeep = (keep) =>
+          self.setQuote(k, { keep, text: '«' + (keep ? excerpt(q.full, keep) : q.full) + '»' })
         return {
+          ...(q.full
+            ? {
+                state: quoteState(q.text, q.full),
+                whole: () => setKeep(null),
+                part: () => setKeep(q.keep || firstSentences(q.full)),
+                // One sentence cannot be shortened by leaving sentences out.
+                canCut: sentences(q.full).length > 1,
+                sentences: q.keep
+                  ? sentences(q.full).map((text, i) => ({
+                      text,
+                      on: q.keep.includes(i),
+                      toggle: () => setKeep(toggleSentence(q.keep, i))
+                    }))
+                  : null
+              }
+            : {}),
           text: q.text,
           author: q.author,
           authorId: 'sc-qa-' + k,

@@ -1,5 +1,6 @@
 import {
   dayLabel,
+  fit,
   lastWeek,
   newsAlt,
   newsCaption,
@@ -104,5 +105,30 @@ describe('caption, alt text and file names', () => {
 
   it('numbers the files', () => {
     expect(newsFileName('woche', 0)).toBe('kurz-news-woche-01.png')
+  })
+})
+
+describe('fit', () => {
+  // Every letter half as wide as the type is high.
+  const ctx = {
+    font: '',
+    measureText(this: { font: string }, t: string) {
+      return { width: t.length * 0.5 * Number(/(\d+)px/.exec(this.font)?.[1]) }
+    }
+  } as unknown as CanvasRenderingContext2D
+  const text = 'Der Grosse Rat hat am Mittwoch entschieden. '.repeat(14).trim()
+
+  it('makes the type smaller instead of cutting the text off', () => {
+    const f = fit(ctx, text, '500', 936, 560, 44, 28, 1.42)
+    expect(f.lines.join(' ')).toBe(text)
+    expect(f.size).toBeLessThan(44)
+    expect(f.size).toBeGreaterThanOrEqual(28)
+  })
+
+  it('keeps a short text large and goes below the minimum before it loses words', () => {
+    expect(fit(ctx, 'Kurz.', '500', 936, 560, 44, 28, 1.42).size).toBe(44)
+    const f = fit(ctx, text, '500', 936, 330, 44, 28, 1.42)
+    expect(f.size).toBeLessThan(28)
+    expect(f.lines.join(' ')).toBe(text)
   })
 })

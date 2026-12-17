@@ -3,7 +3,7 @@
 // carousel with a cover and one slide each. Texts come from the article (`GET /carousel/news`);
 // nothing is written by AI. Pure functions here, plus `drawNewsSlide`, which only paints.
 
-import { drawLogo, fitText } from './engine'
+import { drawLogo, fitText, wrapLines } from './engine'
 import type { Inset } from './formats'
 import { boxLines, creditTag, dotField, dotRows, SERIES_H, SERIES_W } from './series'
 
@@ -180,8 +180,12 @@ export interface NewsDraw {
 
 type Ctx = CanvasRenderingContext2D
 
-/** Text that fits the box, smaller until even its longest word fits the width («Nationalratskandidat*innen»). */
-function fit(
+/**
+ * The largest size between `max` and `min` at which the whole text fits the box, height and width
+ * (the longest word too: «Nationalratskandidat*innen»). A text too long even for `min` gets smaller
+ * still, down to 20 px, before a word is lost.
+ */
+export function fit(
   ctx: Ctx,
   text: string,
   weight: string,
@@ -190,11 +194,11 @@ function fit(
   max: number,
   min: number,
   lh: number
-) {
-  for (let size = max; size > min; size -= 2) {
-    const f = fitText(ctx, text, weight, w, h, size, size, lh) as { size: number; lines: string[] }
+): { size: number; lines: string[] } {
+  for (let size = max; size >= Math.min(min, 20); size -= 2) {
     ctx.font = `${weight} ${size}px Roboto, sans-serif`
-    if (f.lines.length * size * lh <= h && f.lines.every((l) => ctx.measureText(l).width <= w)) return f
+    const l = wrapLines(ctx, text, w) as string[]
+    if (l.length * size * lh <= h && l.every((x) => ctx.measureText(x).width <= w)) return { size, lines: l }
   }
   return fitText(ctx, text, weight, w, h, min, min, lh) as { size: number; lines: string[] }
 }

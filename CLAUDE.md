@@ -220,6 +220,8 @@ Portfolio previews always draw 4:5. The carousel offers 4:5, 3:4 and 1:1 (`FORMA
 tag «Kurz-News», `GET /carousel/news`, text and first picture, no AI) as a weekly carousel (cover with the
 dates, one slide per item oldest first, «Link in Bio» end; the last seven days preselected, at most
 `NEWS_WEEK_MAX`) or one item as a card with an optional text slide; ZIP, caption, alt texts.
+Each picked item can get its own photo (`newsPhotos` by slug, `withNewsPhotos`; `renderNewsPhoto`: upload, credit, crop, «Ohne Foto»,
+back to bajour.ch's).
 «Grafik & Statistik» (`renderChartTool`, `lib/carousel/chart.ts`), in «Web» and «Social» with the same
 chart: bars, columns, line, ring, 100-dot grid, big number; bars are
 dots growing to solid towards their end, marked values solid in their mark colour. Data sits in input fields, one label

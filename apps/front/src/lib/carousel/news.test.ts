@@ -8,6 +8,7 @@ import {
   newsSlides,
   pickedNews,
   weekRange,
+  withNewsPhotos,
   type NewsItem
 } from './news'
 
@@ -60,6 +61,16 @@ describe('picking', () => {
       )
     ).toHaveLength(8)
     expect(pickedNews(items, ['a', 'c']).map((n) => n.slug)).toEqual(['c', 'a'])
+  })
+})
+
+describe('withNewsPhotos', () => {
+  it('replaces or removes the photo of an item and leaves the others alone', () => {
+    const own = { img: 'blob:x', credit: 'Demo', caption: '', own: true }
+    const list = [items[0]!, { ...items[1]!, photo: { img: 'y', credit: '', caption: '' } }, items[2]!]
+    const out = withNewsPhotos(list, { c: own, b: null })
+    expect(out.map((n) => n.photo?.img ?? null)).toEqual(['blob:x', null, null])
+    expect(out[2]).toBe(items[2])
   })
 })
 

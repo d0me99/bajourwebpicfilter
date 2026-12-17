@@ -17,6 +17,12 @@ export interface NewsPhoto {
   img: string
   credit: string
   caption: string
+  /** Uploaded by hand. */
+  own?: boolean
+  /** Crop set by hand: centre (0 … 1) and zoom (0 = as much as fits … 1 = three times). */
+  cx?: number
+  cy?: number
+  zoom?: number
 }
 
 export interface NewsItem {
@@ -106,6 +112,14 @@ export function lastWeek(items: NewsItem[], now: Date): string[] {
 /** The picked items in the order of the list (newest first), at most NEWS_WEEK_MAX. */
 export function pickedNews(items: NewsItem[], slugs: string[]): NewsItem[] {
   return items.filter((n) => slugs.includes(n.slug)).slice(0, NEWS_WEEK_MAX)
+}
+
+/** The items with the photos chosen by hand: an upload, or null for none; others keep their own. */
+export function withNewsPhotos(items: NewsItem[], photos: Record<string, NewsPhoto | null>): NewsItem[] {
+  return items.map((n) => {
+    const p = photos[n.slug]
+    return p === undefined ? n : { ...n, photo: p }
+  })
 }
 
 /**
@@ -322,7 +336,12 @@ export function drawNewsSlide(ctx: Ctx, s: NewsSlide, d: NewsDraw, W = NEWS_W, H
   const has = !!it.photo && d.photo(it, 0, 0, W, photoH)
   let y: number
   if (has) {
-    creditTag(ctx, it.photo && it.photo.credit ? 'Foto: ' + it.photo.credit : '', 0, photoH)
+    creditTag(
+      ctx,
+      it.photo?.credit ? 'Foto: ' + it.photo.credit : it.photo?.own ? 'Foto: Credit fehlt' : '',
+      0,
+      photoH
+    )
     drawLogo(ctx, W - pad - 96, T + pad - 20, 96, '#000000', '#FFFFFF')
     y = photoH + 60
   } else {

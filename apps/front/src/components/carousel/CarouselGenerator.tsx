@@ -168,6 +168,7 @@ import {
   newsFileName,
   newsSlides,
   newsTextFlow,
+  withNewsPhotos,
   pickedNews
 } from '@/lib/carousel/news'
 import { excerpt, firstSentences, quoteState, toggleSentence } from '@/lib/carousel/excerpt'
@@ -605,6 +606,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       newsMode: 'woche',
       newsPick: [],
       newsOne: '',
+      // Photos chosen by hand per news item (slug): an upload, or null for «ohne Foto».
+      newsPhotos: {},
       newsWithText: true,
       chartFormat: 'web',
       chartBg: 'papier',
@@ -6704,9 +6707,128 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
   }
   newsItems() {
     const st = this.state
-    return st.newsMode === 'einzel'
-      ? st.newsList.filter((n) => n.slug === st.newsOne)
-      : pickedNews(st.newsList, st.newsPick)
+    const items =
+      st.newsMode === 'einzel'
+        ? st.newsList.filter((n) => n.slug === st.newsOne)
+        : pickedNews(st.newsList, st.newsPick)
+    return withNewsPhotos(items, st.newsPhotos)
+  }
+  setNewsPhoto(slug, photo) {
+    this.setState((s) => {
+      const newsPhotos = { ...s.newsPhotos }
+      if (photo === undefined) delete newsPhotos[slug]
+      else newsPhotos[slug] = photo
+      return { newsPhotos }
+    })
+  }
+  /** The picture of one news item: upload, credit, crop, back to bajour.ch's own or none. */
+  renderNewsPhoto(n): ReactNode {
+    const st = this.state,
+      own = st.newsPhotos[n.slug],
+      ph = own === undefined ? n.photo : own
+    const small = BTN_OUTLINE + '; min-height: 32px; padding: 0 10px; font-size: 13px'
+    const set = (patch) => this.setNewsPhoto(n.slug, { ...ph, ...patch })
+    const slider = (id, label, value, on) => (
+      <label
+        key={id}
+        style={css('display: flex; gap: 8px; align-items: center; font-size: 12px; font-weight: 500')}
+      >
+        <span style={css('flex: 0 0 76px')}>{label}</span>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(value * 100)}
+          onChange={(e) => on(Number(e.target.value) / 100)}
+        />
+      </label>
+    )
+    return (
+      <div
+        style={css(
+          'display: flex; flex-direction: column; gap: 6px; padding: 4px 8px 8px 30px; margin-top: -2px'
+        )}
+      >
+        <div style={css('display: flex; flex-wrap: wrap; gap: 6px')}>
+          <label
+            className="btn"
+            style={css(
+              small +
+                '; position: relative; display: inline-flex; align-items: center; justify-content: center; border-style: dashed'
+            )}
+          >
+            {ph ? 'Anderes Foto hochladen …' : 'Foto hochladen …'}
+            <input
+              type="file"
+              accept="image/*,.heic,.heif"
+              aria-label={'Foto hochladen für «' + n.title + '»'}
+              onChange={(e) =>
+                this.takeUpload(e, (p) =>
+                  this.setNewsPhoto(n.slug, { img: p.img, credit: '', caption: '', own: true })
+                )
+              }
+              style={css('position: absolute; width: 1px; height: 1px; opacity: 0')}
+            />
+          </label>
+          {ph ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => this.setNewsPhoto(n.slug, null)}
+              style={css(small)}
+            >
+              Ohne Foto
+            </button>
+          ) : null}
+          {own !== undefined && n.photo ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => this.setNewsPhoto(n.slug, undefined)}
+              style={css(small)}
+            >
+              Foto von bajour.ch
+            </button>
+          ) : null}
+        </div>
+        {ph && ph.own ? (
+          <>
+            <input
+              type="text"
+              aria-label="Credit des Fotos"
+              value={ph.credit}
+              placeholder="Credit, z. B. Name / Agentur"
+              onChange={(e) => set({ credit: e.target.value })}
+              style={css(
+                `min-height: 34px; box-sizing: border-box; border: 2px solid ${ph.credit.trim() ? '#c9b2aa' : '#FF0D63'}; border-radius: 6px; padding: 0 8px; font: 400 14px 'Roboto', sans-serif`
+              )}
+            />
+            {ph.credit.trim() ? null : (
+              <div style={css('font-size: 12px; font-weight: 700; color: #c4004a')}>
+                Credit fehlt. Ohne Credit nicht posten.
+              </div>
+            )}
+            <input
+              type="text"
+              aria-label="Was ist auf dem Foto zu sehen? (Alt-Text)"
+              value={ph.caption}
+              placeholder="Was ist zu sehen? (Alt-Text)"
+              onChange={(e) => set({ caption: e.target.value })}
+              style={css(
+                "min-height: 34px; box-sizing: border-box; border: 2px solid #c9b2aa; border-radius: 6px; padding: 0 8px; font: 400 14px 'Roboto', sans-serif"
+              )}
+            />
+          </>
+        ) : null}
+        {ph ? (
+          <>
+            {slider('y', 'Höhe', ph.cy == null ? 0.45 : ph.cy, (v) => set({ cy: v }))}
+            {slider('x', 'Seite', ph.cx == null ? 0.5 : ph.cx, (v) => set({ cx: v }))}
+            {slider('z', 'Zoom', ph.zoom || 0, (v) => set({ zoom: v }))}
+          </>
+        ) : null}
+      </div>
+    )
   }
   newsSlidesNow() {
     const st = this.state,
@@ -6777,7 +6899,14 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           if (!img) return false
           const p = { img: item.photo.img, full: true, regions: [] }
           const fr = this.frame(img, true),
-            rect = this.cropRect(fr, 0.5, 0.45, 1, w / h)
+            rect = this.cropRect(
+              fr,
+              item.photo.cx == null ? 0.5 : item.photo.cx,
+              item.photo.cy == null ? 0.45 : item.photo.cy,
+              // The slider goes up to three times; a crop is never wider than the photo.
+              Math.min(1, fr.sw / fr.sh / (w / h)) / (1 + 2 * (item.photo.zoom || 0)),
+              w / h
+            )
           ctx.putImageData(
             this.rasterLayer(p, rect, Math.round(w), Math.round(h), 'weingart', [], 'collage', true, 'news', {
               noCut: true
@@ -6909,39 +7038,45 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
         >
           {st.newsList.map((n) => {
             const on = week ? st.newsPick.includes(n.slug) : st.newsOne === n.slug
+            const ph = n.slug in st.newsPhotos ? st.newsPhotos[n.slug] : n.photo
             return (
-              <label
-                key={n.slug}
-                style={css(
-                  `display: flex; gap: 8px; align-items: flex-start; padding: 8px; border-radius: 8px; cursor: pointer; background: ${on ? '#f7e9ef' : '#ffffff'}; border: 1px solid ${on ? '#770A6A' : '#e6d8d2'}`
-                )}
-              >
-                <input
-                  type={week ? 'checkbox' : 'radio'}
-                  name="news-one"
-                  checked={on}
-                  disabled={week && !on && full}
-                  onChange={() =>
-                    week
-                      ? this.setState((s) => ({
-                          newsPick: on ? s.newsPick.filter((x) => x !== n.slug) : s.newsPick.concat([n.slug])
-                        }))
-                      : this.setState({ newsOne: n.slug })
-                  }
-                  style={css('margin-top: 3px')}
-                />
-                <span style={css('display: flex; flex-direction: column; gap: 2px')}>
-                  <span style={css('font-size: 12px; color: #3d3d3d')}>
-                    {dayLabel(n.publishedAt)}
-                    {n.pre ? ' · ' + n.pre : ''}
-                    {n.photo ? ' · mit Foto' : ''}
+              <Fragment key={n.slug}>
+                <label
+                  style={css(
+                    `display: flex; gap: 8px; align-items: flex-start; padding: 8px; border-radius: 8px; cursor: pointer; background: ${on ? '#f7e9ef' : '#ffffff'}; border: 1px solid ${on ? '#770A6A' : '#e6d8d2'}`
+                  )}
+                >
+                  <input
+                    type={week ? 'checkbox' : 'radio'}
+                    name="news-one"
+                    checked={on}
+                    disabled={week && !on && full}
+                    onChange={() =>
+                      week
+                        ? this.setState((s) => ({
+                            newsPick: on
+                              ? s.newsPick.filter((x) => x !== n.slug)
+                              : s.newsPick.concat([n.slug])
+                          }))
+                        : this.setState({ newsOne: n.slug })
+                    }
+                    style={css('margin-top: 3px')}
+                  />
+                  <span style={css('display: flex; flex-direction: column; gap: 2px')}>
+                    <span style={css('font-size: 12px; color: #3d3d3d')}>
+                      {dayLabel(n.publishedAt)}
+                      {n.pre ? ' · ' + n.pre : ''}
+                      {ph ? (ph.own ? ' · mit eigenem Foto' : ' · mit Foto') : ''}
+                    </span>
+                    <span style={css('font-size: 14px; font-weight: 700; line-height: 1.3')}>{n.title}</span>
                   </span>
-                  <span style={css('font-size: 14px; font-weight: 700; line-height: 1.3')}>{n.title}</span>
-                </span>
-              </label>
+                </label>
+                {on ? this.renderNewsPhoto(n) : null}
+              </Fragment>
             )
           })}
         </div>
+        {st.uploadStatus ? <div style={css(HINT)}>{st.uploadStatus}</div> : null}
         <div role="status" style={css(STATUS)}>
           {st.newsStatus}
         </div>

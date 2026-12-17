@@ -1,4 +1,4 @@
-import { breakAt, flowText, MIN_TEXT, type Measure } from './flow'
+import { breakAt, deckNotes, flowText, MIN_TEXT, type Measure } from './flow'
 
 // Every letter half as wide as the type is high.
 const measure: Measure = (t, size) => t.length * size * 0.5
@@ -57,5 +57,24 @@ describe('breakAt', () => {
 
   it('falls back to a clause', () => {
     expect(breakAt('eins zwei drei vier, fünf sechs'.split(' '), 5)).toBe(4)
+  })
+})
+
+describe('deckNotes', () => {
+  it('says nothing about a normal carousel', () => {
+    expect(deckNotes({ count: 8 })).toEqual([])
+  })
+
+  it('warns about too many slides, missing and changed words', () => {
+    expect(deckNotes({ count: 12 })).toMatchObject([{ warn: false }])
+    expect(deckNotes({ count: 21 })[0]).toEqual({
+      warn: true,
+      text: '21 Slides: Instagram erlaubt höchstens 20.'
+    })
+    const n = deckNotes({ count: 8, cut: [2], changed: [4, 5], shortened: [6, 7, 8] })
+    expect(n.map((x) => x.warn)).toEqual([true, true, false])
+    expect(n[0]!.text).toMatch(/^Slide 2: /)
+    expect(n[1]!.text).toMatch(/^Slides 4 und 5: /)
+    expect(n[2]!.text).toMatch(/^Slides 6, 7 und 8: /)
   })
 })

@@ -171,7 +171,7 @@ import {
   pickedNews
 } from '@/lib/carousel/news'
 import { excerpt, firstSentences, quoteState, toggleSentence } from '@/lib/carousel/excerpt'
-import { flowText } from '@/lib/carousel/flow'
+import { deckNotes, flowText } from '@/lib/carousel/flow'
 import {
   CHART_BGS,
   CHART_EXAMPLES,
@@ -492,6 +492,9 @@ function makePollDeck(art) {
 
 // ---------------------------------------------------------------------------------
 
+/** `fitText` under another name, for `drawSlide`, which wraps it to notice lost words. */
+const fitToBox = fitText
+
 /** Example question for the «Frage des Tages» title image in the portfolio. */
 const PF_QUESTION = 'Braucht Basel mehr Grün in der Innenstadt?'
 const PF_COLORS = [
@@ -539,6 +542,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       link: '',
       linkStatus: '',
       editKey: null,
+      // Slides (from 1) where a text ends in «…», found while drawing.
+      cutSlides: [],
       logoOn: true,
       logoPos: 'tr',
       logoColor: 'schwarz',
@@ -1098,6 +1103,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
                   ratings: q.ratings || 0,
                   stance: q.stance >= 0 ? q.stance : -1,
                   cut: !!q.full && quoteState(q.text, q.full) === 'gekuerzt',
+                  changed: !!q.full && quoteState(q.text, q.full) === 'geaendert',
                   answers: d.poll.answers
                 }
               : {})
@@ -1767,6 +1773,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     el.width = W
     el.height = H
     el._win = null
+    el._cut = false
+    // Remembers when a text did not fit and lost words, for the note before the export.
+    const fitText = (...a) => {
+      const r = fitToBox(...a)
+      if (r.cut) el._cut = true
+      return r
+    }
     const ctx = el.getContext('2d'),
       fr = img ? this.frame(img, photo.full) : null,
       regs = this.onRegs(photo)
@@ -2450,6 +2463,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       const el = this.slideEls[i]
       if (el) this.drawSlide(el, plan[i], i, plan.length)
     }
+    const cut = plan.map((_, i) => i + 1).filter((n) => this.slideEls[n - 1] && this.slideEls[n - 1]._cut)
+    if (cut.join() !== this.state.cutSlides.join()) this.setState({ cutSlides: cut })
     for (const k in this.webEls) if (this.webEls[k]) this.drawWeb(this.webEls[k], Number(k))
     if (this.fdtEl) this.drawFdt(this.fdtEl)
     if (this.reelEl) this.drawReel(this.reelEl)
@@ -6940,6 +6955,13 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     const right = slides.length ? (
       <>
         {this.formatPicker(SOCIAL_FORMATS, nfmt.id, (id) => this.setState({ newsFormat: id }))}
+        <div style={css('font-size: 14px; color: #3d3d3d')}>
+          {slides.length + (slides.length === 1 ? ' Slide' : ' Slides')}
+          {slides.some((sl) => sl.pages > 1)
+            ? ', der Text läuft über ' + slides.find((sl) => sl.pages > 1).pages + ' davon'
+            : ''}
+        </div>
+        {this.renderNotes(deckNotes({ count: slides.length }))}
         <div style={css('display: flex; flex-wrap: wrap; gap: 16px')}>
           {slides.map((sl, i) => (
             <figure
@@ -11378,6 +11400,20 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
     return this.columns(left, right)
   }
 
+  /** Hints before the export (`deckNotes`): too many slides, missing, shortened or changed words. */
+  renderNotes(notes): ReactNode {
+    return notes.map((n) => (
+      <div
+        key={n.text}
+        style={css(
+          `font-size: 13px; line-height: 1.4; font-weight: ${n.warn ? 700 : 400}; color: ${n.warn ? '#c4004a' : '#3d3d3d'}`
+        )}
+      >
+        {n.text}
+      </div>
+    ))
+  }
+
   deckHead(v, withSave): ReactNode {
     const st = this.state
     return (
@@ -11388,6 +11424,7 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       >
         <div style={css('display: flex; flex-direction: column; gap: 2px')}>
           <div style={css('font-size: 14px; color: #3d3d3d')}>{v.deckInfo}</div>
+          {this.renderNotes(v.notes)}
           {withSave ? (
             <div role="status" style={css('font-size: 13px; color: #3d3d3d')}>
               {st.saveStatus}
@@ -13217,8 +13254,19 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
       bg: on ? '#770A6A' : 'transparent',
       fg: on ? '#ffffff' : '#770A6A'
     })
+    const numbers = (test) => plan.map((s, i) => (test(s) ? i + 1 : 0)).filter(Boolean)
+    const perQuote = {}
+    plan.forEach((s) => {
+      if (s.kind === 'zitat') perQuote[s.qi] = s.pages
+    })
     return {
       es,
+      notes: deckNotes({
+        count: plan.length,
+        cut: st.cutSlides.filter((n) => n <= plan.length),
+        shortened: numbers((s) => s.cut),
+        changed: numbers((s) => s.changed)
+      }),
       bodyText: d.body,
       onBody: (e) => self.setDeck({ body: e.target.value }),
       onFallback: () => {
@@ -13295,7 +13343,11 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
           authorBorder: hasAuthor ? '#c9b2aa' : '#FF0D63',
           authorHint: hasAuthor ? '' : 'Wer spricht? Bitte eintragen.',
           photoInfo: q.photo >= 0 && d.photos[q.photo] ? 'Mit Foto ' + (q.photo + 1) : 'Ohne Foto',
-          useLabel: q.on ? 'In Slides ✓' : 'Nicht in Slides',
+          useLabel: q.on
+            ? perQuote[k] > 1
+              ? 'Auf ' + perQuote[k] + ' Slides ✓'
+              : 'In Slides ✓'
+            : 'Nicht in Slides',
           usePressed: q.on,
           useBg: q.on ? '#FF0D63' : 'transparent',
           useFg: q.on ? '#ffffff' : '#3d3d3d',
@@ -13782,6 +13834,8 @@ export class CarouselGenerator extends Component<{ portfolio?: boolean; publicVi
             (s.kind === 'foto' ? ' ' + (s.photo + 1) : '') +
             (s.kind === 'zitat' && s.author ? ': ' + s.author.split(',')[0] : '') +
             (s.pages > 1 ? ' ' + (s.page + 1) + '/' + s.pages : '') +
+            (s.cut ? ' · gekürzt' : s.changed ? ' · geändert' : '') +
+            (st.cutSlides.includes(i + 1) ? ' · Text passt nicht' : '') +
             (s.custom || s.tstyle ? ' · angepasst' : ''),
           aria: 'Slide ' + (i + 1) + ': ' + s.text,
           textAria: 'Text von Slide ' + (i + 1),

@@ -296,6 +296,8 @@ Used by the quote slides (`quotePages`/`quoteBox` in the generator; `whole` is t
 Answers of a «Frage des Tages» go on the slide whole; «Ausschnitt» (`lib/carousel/excerpt.ts`, `keep` = the sentences
 that stay) shortens one on purpose, gaps marked «[…]», «Ganze Antwort auf bajour.ch» below. `quoteState` compares the
 slide with the original (`full`): whole, shortened or changed by hand. No AI here: a reworded answer is no quote.
+`deckNotes` (`flow.ts`) lists what to know before the export: more than 20 slides (Instagram) or 10 (some planners),
+texts that end in «…» (`fitText` returns `cut`, collected in `cutSlides` by `draw()`), shortened and changed quotes.
 Every slide gets an alt text (`altText` in `text.ts`: picture, then every word on
 the slide), copyable per slide or all at once below the caption.
 Nothing is stored. Every Claude feature has a no-AI fallback, and the AI buttons

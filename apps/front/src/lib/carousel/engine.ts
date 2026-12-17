@@ -1405,6 +1405,8 @@ function fitText(ctx, text, weight, maxW, maxH, maxSize, minSize, lh) {
   if (l.length > fitN) {
     l = l.slice(0, fitN)
     l[fitN - 1] = l[fitN - 1].replace(/\s*\S*$/, '') + ' …'
+    // The caller can warn: words are missing on the picture.
+    return { size: minSize, lines: l, cut: true }
   }
   return { size: minSize, lines: l }
 }

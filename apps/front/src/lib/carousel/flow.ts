@@ -119,3 +119,51 @@ export function flowText(
   }
   return { size: low, pages: least }
 }
+
+/** Instagram takes at most this many pictures in one carousel; several planning tools stop at ten. */
+export const CAROUSEL_MAX = 20
+export const PLANNER_MAX = 10
+
+export interface DeckCheck {
+  count: number
+  /** Slides (from 1) where a typed text does not fit and ends in «…». */
+  cut?: number[]
+  /** Quotes shortened on purpose, and quotes whose wording no longer matches the original. */
+  shortened?: number[]
+  changed?: number[]
+}
+
+export interface DeckNote {
+  /** Something is wrong or missing, not just good to know. */
+  warn: boolean
+  text: string
+}
+
+const slideList = (n: number[]): string =>
+  (n.length === 1 ? 'Slide ' : 'Slides ') +
+  (n.length > 1 ? n.slice(0, -1).join(', ') + ' und ' + n[n.length - 1] : String(n[0] ?? ''))
+
+/** What an editor should know before exporting a carousel. */
+export function deckNotes({ count, cut = [], shortened = [], changed = [] }: DeckCheck): DeckNote[] {
+  const out: DeckNote[] = []
+  if (count > CAROUSEL_MAX)
+    out.push({ warn: true, text: `${count} Slides: Instagram erlaubt höchstens ${CAROUSEL_MAX}.` })
+  else if (count > PLANNER_MAX)
+    out.push({
+      warn: false,
+      text: `${count} Slides: Auf Instagram geht das (höchstens ${CAROUSEL_MAX}), manche Planungstools nehmen nur ${PLANNER_MAX}.`
+    })
+  if (cut.length)
+    out.push({
+      warn: true,
+      text: `${slideList(cut)}: Der Text passt nicht ganz und endet mit «…». Bitte kürzen oder aufteilen.`
+    })
+  if (changed.length)
+    out.push({
+      warn: true,
+      text: `${slideList(changed)}: Zitat von Hand geändert, der Wortlaut stimmt nicht mehr.`
+    })
+  if (shortened.length)
+    out.push({ warn: false, text: `${slideList(shortened)}: Antwort gekürzt, mit «[…]».` })
+  return out
+}
